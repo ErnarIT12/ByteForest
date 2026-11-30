@@ -114,12 +114,12 @@ button.crumb:hover {
   border-radius: var(--radius-lg);
   background: var(--surface);
   box-shadow: var(--shadow);
-  font-size: 12px;
-  line-height: 17px;
+  font-size: 0.75rem;
+  line-height: 1.0625rem;
   pointer-events: none;
 }
 .tooltip-name {
-  font-size: 13px;
+  font-size: 0.8125rem;
   font-weight: 500;
   overflow-wrap: anywhere;
 }
@@ -129,12 +129,12 @@ button.crumb:hover {
   font-weight: 400;
 }
 .tooltip-path {
-  font: 400 13px var(--mono);
+  font: 400 0.8125rem var(--mono);
   margin: 2px 0 8px;
   color: var(--text-2);
   overflow-wrap: anywhere;
 }
-.tooltip-category { color: var(--text-2); font-size: 12px; }
+.tooltip-category { color: var(--text-2); font-size: 0.75rem; }
 .tooltip-size {
   font-family: var(--mono);
   display: flex;
@@ -156,7 +156,7 @@ button.crumb:hover {
   background: var(--surface-raised);
   border-bottom: 1px solid var(--border);
   color: var(--text-2);
-  font-size: 12px;
+  font-size: 0.75rem;
 }
 .treemap-legend li { display: flex; align-items: center; gap: 8px; }
 .legend-swatch {
@@ -165,7 +165,7 @@ button.crumb:hover {
   border-radius: 4px;
   border: 1px solid var(--border-strong);
 }
-.map-hint { color: var(--text-3); font-size: 12px; }
+.map-hint { color: var(--text-3); font-size: 0.75rem; }
 @media (max-width: 1120px) { .map-hint { display: none; } }
 
 /* Snapshot comparison: the key under the toolbar and the tooltip line. */
@@ -180,7 +180,3 @@ button.crumb:hover {
 .legend-mark[data-tone="shrunk"] { border-style: dashed; border-color: var(--delta-shrink); }
 .tooltip-diff { color: var(--delta-grow); font-weight: 500; font-variant-numeric: tabular-nums; }
 .tooltip-diff[data-tone="shrunk"] { color: var(--delta-shrink); }
-
-@media (prefers-reduced-motion: reduce) {
-  .crumb { transition: none; }
-}

@@ -25,9 +25,9 @@ import {
   House,
   Icon,
   Monitor,
+  Settings as SettingsGlyph,
   type LucideIcon,
 } from './Icon';
-import { SettingsPopover } from './SettingsPopover';
 import { RecentScans } from './RecentScans';
 import { TreeGlyph } from './TreeGlyph';
 
@@ -156,6 +156,25 @@ function LocationList({ locations, target, onChoose }: {
   );
 }
 
+function SettingsNavButton() {
+  const onSettings = useAppStore((s) => s.resultView === 'settings');
+  return (
+    <div className="settings">
+      <button
+        type="button"
+        className="sidebar-item"
+        title={strings.settings}
+        aria-label={strings.settings}
+        aria-current={onSettings ? 'page' : undefined}
+        onClick={() => useAppStore.setState({ resultView: 'settings' })}
+      >
+        <Icon icon={SettingsGlyph} className="sidebar-icon" />
+        <span className="sidebar-text">{strings.settings}</span>
+      </button>
+    </div>
+  );
+}
+
 /** Full-height left sidebar: brand header, workspace views, locations, recent scans and Settings. */
 export function Sidebar() {
   const hasScan = useAppStore((s) => s.root !== null);
@@ -246,7 +265,7 @@ export function Sidebar() {
         </section>
         {!hasScan && <RecentScans rail={rail} />}
       </div>
-      <SettingsPopover />
+      <SettingsNavButton />
     </nav>
   );
 }

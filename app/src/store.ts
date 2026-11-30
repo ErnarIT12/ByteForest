@@ -101,7 +101,7 @@ interface AppState {
   /** Finished scans, newest first (persisted). */
   recentScans: RecentScan[];
   /** Active screen in the main workspace (`overview` is the landing dashboard). */
-  resultView: 'overview' | 'map' | 'files' | 'dupes' | 'cleanup' | 'history';
+  resultView: 'overview' | 'map' | 'files' | 'dupes' | 'cleanup' | 'history' | 'settings';
   mapView: MapView;
   /** Location picked in the sidebar: a drive letter ("C") or a folder path. */
   target: string | null;

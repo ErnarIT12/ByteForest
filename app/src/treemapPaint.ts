@@ -2,7 +2,7 @@
  * Treemap geometry helpers and Canvas 2D painting. Everything works in device pixels:
  * rectangles are requested at `css size * devicePixelRatio` and drawn 1:1.
  */
-import type { FileCategory, Rect } from './api';
+import type { FileCategory, MapPalette, Rect } from './api';
 import { FOLDER_METALS, categoryColor, labelColors, treemapColor, type Role, type Theme } from './metals';
 import { UI_FONT, MONO_FONT } from './canvasFonts';
 import { formatBytes } from './format';
@@ -113,8 +113,11 @@ export function paintTreemap(
   theme: Theme,
   background: string,
   mode: ColorMode = 'depth',
+  palette: MapPalette = 'metals',
+  scale = 1,
 ): void {
-  const { rects, slot, dpr, header } = layout;
+  const { rects, slot, header } = layout;
+  const dpr = layout.dpr * scale;
   const cache = new Map<string, string>();
   const paint = (s: number, depth: number, role: Role, category: FileCategory | null = null) => {
     // In category mode only the category and role matter, not the slot or depth.
@@ -124,8 +127,8 @@ export function paintTreemap(
     if (c === undefined) {
       c =
         mode === 'category'
-          ? categoryColor(theme, category, role)
-          : treemapColor(theme, s, depth, role);
+          ? categoryColor(theme, category, role, palette)
+          : treemapColor(theme, s, depth, role, palette);
       cache.set(key, c);
     }
     return c;

@@ -5,44 +5,274 @@ use std::io::{self, Write};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
 
-use serde::{Deserialize, Serialize};
+use serde::de::DeserializeOwned;
+use serde::{Deserialize, Deserializer, Serialize};
 
 static TEMP_COUNTER: AtomicU64 = AtomicU64::new(0);
 
-/// User settings. Missing fields fall back to their defaults.
-#[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
-#[serde(default)]
-pub struct Settings {
-    /// Restart as administrator at every start.
-    pub always_elevated: bool,
-    /// Names, wildcards and absolute paths left out of every scan; see
-    /// [`bf_core::ExclusionSet::from_patterns`] for the syntax.
-    pub exclusions: Vec<String>,
-    /// How many automatic snapshots to keep (`0` turns them off).
-    pub auto_snapshot_keep: u8,
+/// Color theme choice (`dark` = Graphite, `light` = Silver, `system` = follow OS).
+#[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq, Eq, Default)]
+#[serde(rename_all = "snake_case")]
+pub enum ThemePreference {
+    #[default]
+    Dark,
+    Light,
+    System,
 }
+
+/// Curated metals accent choice.
+#[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq, Eq, Default)]
+#[serde(rename_all = "snake_case")]
+pub enum AccentPreference {
+    #[default]
+    Silver,
+    Copper,
+    Brass,
+}
+
+/// Surface background ramp (`graphite` = default, `carbon` = deeper / cool, `neutral` = zero tint / warm).
+#[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq, Eq, Default)]
+#[serde(rename_all = "snake_case")]
+pub enum BackgroundPreference {
+    #[default]
+    Graphite,
+    Carbon,
+    Neutral,
+}
+
+/// Disk map color palette.
+#[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq, Eq, Default)]
+#[serde(rename_all = "snake_case")]
+pub enum MapPalette {
+    #[default]
+    Metals,
+    Monochrome,
+    HighContrast,
+}
+
+/// How the disk map colors tiles (`depth` = by folder, `category` = by file type).
+#[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq, Eq, Default)]
+#[serde(rename_all = "snake_case")]
+pub enum MapColorMode {
+    #[default]
+    Depth,
+    Category,
+}
+
+/// Row height and spacing density.
+#[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq, Eq, Default)]
+#[serde(rename_all = "snake_case")]
+pub enum Density {
+    #[default]
+    Comfortable,
+    Compact,
+}
+
+/// Motion preference (`system` follows OS reduced-motion setting).
+#[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq, Eq, Default)]
+#[serde(rename_all = "snake_case")]
+pub enum ReduceMotion {
+    #[default]
+    System,
+    On,
+    Off,
+}
+
+/// Supported interface zoom levels (percent).
+pub const UI_SCALE_CHOICES: [u16; 4] = [90, 100, 110, 125];
+/// Default interface zoom level (percent).
+pub const DEFAULT_UI_SCALE: u16 = 100;
+
+/// Supported Overview polling intervals (seconds).
+pub const OVERVIEW_REFRESH_CHOICES: [u8; 3] = [1, 2, 5];
+/// Default Overview polling interval (seconds).
+pub const DEFAULT_OVERVIEW_REFRESH_SECS: u8 = 2;
 
 /// Automatic snapshots kept unless the user changes it.
 pub const DEFAULT_AUTO_SNAPSHOT_KEEP: u8 = 10;
 /// Most automatic snapshots that can be kept.
 pub const MAX_AUTO_SNAPSHOT_KEEP: u8 = 50;
 
+/// Snaps any percentage to the nearest supported interface scale (`90`, `100`, `110`, or `125`).
+pub fn sanitize_ui_scale(value: u16) -> u16 {
+    UI_SCALE_CHOICES
+        .into_iter()
+        .min_by_key(|&choice| (choice.abs_diff(value), std::cmp::Reverse(choice)))
+        .unwrap_or(DEFAULT_UI_SCALE)
+}
+
+/// Snaps any polling interval (seconds) to the nearest supported step (`1`, `2`, or `5`).
+pub fn sanitize_overview_refresh_secs(value: u8) -> u8 {
+    OVERVIEW_REFRESH_CHOICES
+        .into_iter()
+        .min_by_key(|&choice| (choice.abs_diff(value), std::cmp::Reverse(choice)))
+        .unwrap_or(DEFAULT_OVERVIEW_REFRESH_SECS)
+}
+
+fn de_or_default<'de, D, T>(deserializer: D) -> Result<T, D::Error>
+where
+    D: Deserializer<'de>,
+    T: DeserializeOwned + Default,
+{
+    let value = serde_json::Value::deserialize(deserializer)?;
+    Ok(serde_json::from_value(value).unwrap_or_default())
+}
+
+fn de_bool_default_true<'de, D>(deserializer: D) -> Result<bool, D::Error>
+where
+    D: Deserializer<'de>,
+{
+    let value = serde_json::Value::deserialize(deserializer)?;
+    Ok(value.as_bool().unwrap_or(true))
+}
+
+fn de_exclusions<'de, D>(deserializer: D) -> Result<Vec<String>, D::Error>
+where
+    D: Deserializer<'de>,
+{
+    let value = serde_json::Value::deserialize(deserializer)?;
+    let Some(items) = value.as_array() else {
+        return Ok(Vec::new());
+    };
+    Ok(items
+        .iter()
+        .filter_map(|v| v.as_str().map(str::to_owned))
+        .collect())
+}
+
+fn de_auto_snapshot_keep<'de, D>(deserializer: D) -> Result<u8, D::Error>
+where
+    D: Deserializer<'de>,
+{
+    let value = serde_json::Value::deserialize(deserializer)?;
+    if let Some(n) = value.as_i64() {
+        Ok(n.clamp(0, i64::from(MAX_AUTO_SNAPSHOT_KEEP)) as u8)
+    } else if let Some(n) = value.as_u64() {
+        Ok(n.min(u64::from(MAX_AUTO_SNAPSHOT_KEEP)) as u8)
+    } else {
+        Ok(DEFAULT_AUTO_SNAPSHOT_KEEP)
+    }
+}
+
+fn de_ui_scale<'de, D>(deserializer: D) -> Result<u16, D::Error>
+where
+    D: Deserializer<'de>,
+{
+    let value = serde_json::Value::deserialize(deserializer)?;
+    if let Some(n) = value.as_i64() {
+        Ok(sanitize_ui_scale(n.clamp(0, i64::from(u16::MAX)) as u16))
+    } else if let Some(n) = value.as_u64() {
+        Ok(sanitize_ui_scale(n.min(u64::from(u16::MAX)) as u16))
+    } else {
+        Ok(DEFAULT_UI_SCALE)
+    }
+}
+
+fn de_overview_refresh_secs<'de, D>(deserializer: D) -> Result<u8, D::Error>
+where
+    D: Deserializer<'de>,
+{
+    let value = serde_json::Value::deserialize(deserializer)?;
+    if let Some(n) = value.as_i64() {
+        Ok(sanitize_overview_refresh_secs(
+            n.clamp(0, i64::from(u8::MAX)) as u8,
+        ))
+    } else if let Some(n) = value.as_u64() {
+        Ok(sanitize_overview_refresh_secs(
+            n.min(u64::from(u8::MAX)) as u8
+        ))
+    } else {
+        Ok(DEFAULT_OVERVIEW_REFRESH_SECS)
+    }
+}
+
+/// User settings. Missing or malformed fields fall back safely to their defaults.
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
+#[serde(default)]
+pub struct Settings {
+    /// Ignore legacy webview preferences after the first successful migration.
+    #[serde(deserialize_with = "de_or_default")]
+    pub legacy_preferences_migrated: bool,
+    /// Theme choice: Graphite (`dark`), Silver (`light`), or follow OS (`system`).
+    #[serde(deserialize_with = "de_or_default")]
+    pub theme: ThemePreference,
+    /// Accent color (`silver`, `copper`, or `brass`).
+    #[serde(deserialize_with = "de_or_default")]
+    pub accent: AccentPreference,
+    /// Surface background ramp (`graphite`, `carbon`, or `neutral`).
+    #[serde(deserialize_with = "de_or_default")]
+    pub background: BackgroundPreference,
+    /// Disk map color palette (`metals`, `monochrome`, or `high_contrast`).
+    #[serde(deserialize_with = "de_or_default")]
+    pub map_palette: MapPalette,
+    /// Disk map coloring mode (`depth` for folders, `category` for file types).
+    #[serde(deserialize_with = "de_or_default")]
+    pub map_color_mode: MapColorMode,
+    /// Interface row density (`comfortable` or `compact`).
+    #[serde(deserialize_with = "de_or_default")]
+    pub density: Density,
+    /// Interface zoom percentage (`90`, `100`, `110`, or `125`).
+    #[serde(deserialize_with = "de_ui_scale")]
+    pub ui_scale: u16,
+    /// Motion preference (`system`, `on`, or `off`).
+    #[serde(deserialize_with = "de_or_default")]
+    pub reduce_motion: ReduceMotion,
+    /// Restart as administrator at every start.
+    #[serde(deserialize_with = "de_or_default")]
+    pub always_elevated: bool,
+    /// Names, wildcards and absolute paths left out of every scan; see
+    /// [`bf_core::ExclusionSet::from_patterns`] for the syntax.
+    #[serde(deserialize_with = "de_exclusions")]
+    pub exclusions: Vec<String>,
+    /// Default value for including hidden and system files in duplicate searches.
+    #[serde(deserialize_with = "de_or_default")]
+    pub include_hidden_by_default: bool,
+    /// How many automatic snapshots to keep (`0` turns them off).
+    #[serde(deserialize_with = "de_auto_snapshot_keep")]
+    pub auto_snapshot_keep: u8,
+    /// Overview system metrics refresh interval in seconds (`1`, `2`, or `5`).
+    #[serde(deserialize_with = "de_overview_refresh_secs")]
+    pub overview_refresh_secs: u8,
+    /// Pause Overview polling while the window is hidden.
+    #[serde(deserialize_with = "de_bool_default_true")]
+    pub overview_pause_hidden: bool,
+    /// Ask for confirmation before moving items to the Recycle Bin / Trash.
+    #[serde(deserialize_with = "de_bool_default_true")]
+    pub confirm_before_trash: bool,
+}
+
 impl Default for Settings {
     fn default() -> Self {
         Settings {
+            legacy_preferences_migrated: false,
+            theme: ThemePreference::default(),
+            accent: AccentPreference::default(),
+            background: BackgroundPreference::default(),
+            map_palette: MapPalette::default(),
+            map_color_mode: MapColorMode::default(),
+            density: Density::default(),
+            ui_scale: DEFAULT_UI_SCALE,
+            reduce_motion: ReduceMotion::default(),
             always_elevated: false,
             exclusions: Vec::new(),
+            include_hidden_by_default: false,
             auto_snapshot_keep: DEFAULT_AUTO_SNAPSHOT_KEEP,
+            overview_refresh_secs: DEFAULT_OVERVIEW_REFRESH_SECS,
+            overview_pause_hidden: true,
+            confirm_before_trash: true,
         }
     }
 }
 
 impl Settings {
-    /// The settings with `exclusions` trimmed, deduplicated and capped and the snapshot
-    /// count limited to `0..=50`.
+    /// The settings with `exclusions` trimmed, deduplicated and capped, snapshot count
+    /// clamped to `0..=50`, `ui_scale` snapped to `90|100|110|125`, and
+    /// `overview_refresh_secs` snapped to `1|2|5`.
     pub fn sanitized(mut self) -> Self {
         self.exclusions = bf_core::normalize_patterns(&self.exclusions);
         self.auto_snapshot_keep = self.auto_snapshot_keep.min(MAX_AUTO_SNAPSHOT_KEEP);
+        self.ui_scale = sanitize_ui_scale(self.ui_scale);
+        self.overview_refresh_secs = sanitize_overview_refresh_secs(self.overview_refresh_secs);
         self
     }
 }
@@ -108,10 +338,10 @@ pub fn save(path: &Path, s: &Settings) -> io::Result<()> {
     })
 }
 
-/// `%APPDATA%\ByteForest\settings.json`, or `None` when `APPDATA` is unset or empty.
+/// Platform configuration base, or `None` when the configured location is not absolute.
 /// There is deliberately no fallback to the current folder: an elevated process often
 /// starts in `C:\Windows\System32`.
-pub fn settings_path() -> Option<PathBuf> {
+pub(crate) fn config_base() -> Option<PathBuf> {
     #[cfg(windows)]
     let base = std::env::var_os("APPDATA");
     #[cfg(target_os = "macos")]
@@ -119,13 +349,16 @@ pub fn settings_path() -> Option<PathBuf> {
     #[cfg(all(unix, not(target_os = "macos")))]
     let base = std::env::var_os("XDG_CONFIG_HOME")
         .or_else(|| std::env::home_dir().map(|p| p.join(".config").into_os_string()));
-    path_in(base)
+    absolute_base(base)
+}
+
+fn absolute_base(base: Option<std::ffi::OsString>) -> Option<PathBuf> {
+    base.map(PathBuf::from).filter(|path| path.is_absolute())
 }
 
 /// Settings file below the given `APPDATA` value.
-fn path_in(appdata: Option<std::ffi::OsString>) -> Option<PathBuf> {
-    let base = PathBuf::from(appdata.filter(|v| !v.is_empty())?);
-    Some(base.join("ByteForest").join("settings.json"))
+pub fn settings_path() -> Option<PathBuf> {
+    Some(config_base()?.join("ByteForest").join("settings.json"))
 }
 
 /// Loads the settings from the default path, or the defaults when there is none.
@@ -182,15 +415,14 @@ mod tests {
     }
 
     #[test]
-    #[cfg(windows)]
-    fn no_appdata_means_no_settings_path() {
-        assert_eq!(path_in(None), None);
-        assert_eq!(path_in(Some(std::ffi::OsString::new())), None);
+    fn config_base_must_be_absolute() {
+        assert_eq!(absolute_base(None), None);
+        assert_eq!(absolute_base(Some("".into())), None);
+        assert_eq!(absolute_base(Some("relative".into())), None);
+        let base = temp_dir();
         assert_eq!(
-            path_in(Some(r"C:\Users\x\AppData\Roaming".into())),
-            Some(PathBuf::from(
-                r"C:\Users\x\AppData\Roaming\ByteForest\settings.json"
-            ))
+            absolute_base(Some(base.path().into())),
+            Some(base.path().into())
         );
     }
 
@@ -227,14 +459,167 @@ mod tests {
         let dir = temp_dir();
         let path = dir.path().join("sub").join("settings.json");
         let s = Settings {
+            legacy_preferences_migrated: true,
+            theme: ThemePreference::Light,
+            accent: AccentPreference::Copper,
+            background: BackgroundPreference::Carbon,
+            map_palette: MapPalette::HighContrast,
+            map_color_mode: MapColorMode::Category,
+            density: Density::Compact,
+            ui_scale: 110,
+            reduce_motion: ReduceMotion::On,
             always_elevated: true,
             exclusions: vec!["node_modules".to_string(), r"C:\Windows\WinSxS".to_string()],
+            include_hidden_by_default: true,
             auto_snapshot_keep: 20,
+            overview_refresh_secs: 5,
+            overview_pause_hidden: false,
+            confirm_before_trash: false,
         };
         save(&path, &s).unwrap();
         assert_eq!(load(&path), s);
         let text = std::fs::read_to_string(&path).unwrap();
         assert!(text.contains("\"always_elevated\""), "{text}");
+        assert!(
+            text.contains("\"map_palette\": \"high_contrast\""),
+            "{text}"
+        );
+        assert!(text.contains("\"ui_scale\": 110"), "{text}");
+    }
+
+    #[test]
+    fn old_v05_file_loads_with_new_defaults() {
+        let dir = temp_dir();
+        let path = dir.path().join("settings.json");
+        std::fs::write(
+            &path,
+            r#"{"always_elevated": true, "exclusions": ["*.tmp"], "auto_snapshot_keep": 15}"#,
+        )
+        .unwrap();
+        let loaded = load(&path);
+        assert_eq!(
+            loaded,
+            Settings {
+                always_elevated: true,
+                exclusions: vec!["*.tmp".to_string()],
+                auto_snapshot_keep: 15,
+                ..Settings::default()
+            }
+        );
+        assert_eq!(loaded.theme, ThemePreference::Dark);
+        assert_eq!(loaded.accent, AccentPreference::Silver);
+        assert_eq!(loaded.background, BackgroundPreference::Graphite);
+        assert_eq!(loaded.map_palette, MapPalette::Metals);
+        assert_eq!(loaded.map_color_mode, MapColorMode::Depth);
+        assert_eq!(loaded.density, Density::Comfortable);
+        assert_eq!(loaded.ui_scale, 100);
+        assert_eq!(loaded.reduce_motion, ReduceMotion::System);
+        assert!(!loaded.include_hidden_by_default);
+        assert_eq!(loaded.overview_refresh_secs, 2);
+        assert!(loaded.overview_pause_hidden);
+        assert!(loaded.confirm_before_trash);
+    }
+
+    #[test]
+    fn sanitized_clamps_scale_and_refresh_interval() {
+        assert_eq!(sanitize_ui_scale(0), 90);
+        assert_eq!(sanitize_ui_scale(50), 90);
+        assert_eq!(sanitize_ui_scale(90), 90);
+        assert_eq!(sanitize_ui_scale(95), 100);
+        assert_eq!(sanitize_ui_scale(100), 100);
+        assert_eq!(sanitize_ui_scale(105), 110);
+        assert_eq!(sanitize_ui_scale(110), 110);
+        assert_eq!(sanitize_ui_scale(118), 125);
+        assert_eq!(sanitize_ui_scale(125), 125);
+        assert_eq!(sanitize_ui_scale(400), 125);
+        assert!(UI_SCALE_CHOICES.contains(&DEFAULT_UI_SCALE));
+
+        assert_eq!(sanitize_overview_refresh_secs(0), 1);
+        assert_eq!(sanitize_overview_refresh_secs(1), 1);
+        assert_eq!(sanitize_overview_refresh_secs(2), 2);
+        assert_eq!(sanitize_overview_refresh_secs(3), 2);
+        assert_eq!(sanitize_overview_refresh_secs(4), 5);
+        assert_eq!(sanitize_overview_refresh_secs(5), 5);
+        assert_eq!(sanitize_overview_refresh_secs(99), 5);
+        assert!(OVERVIEW_REFRESH_CHOICES.contains(&DEFAULT_OVERVIEW_REFRESH_SECS));
+
+        let s = Settings {
+            ui_scale: 999,
+            overview_refresh_secs: 60,
+            auto_snapshot_keep: 120,
+            ..Settings::default()
+        }
+        .sanitized();
+        assert_eq!(s.ui_scale, 125);
+        assert_eq!(s.overview_refresh_secs, 5);
+        assert_eq!(s.auto_snapshot_keep, 50);
+    }
+
+    #[test]
+    fn malformed_fields_fall_back_without_wiping_valid_siblings() {
+        let dir = temp_dir();
+        let path = dir.path().join("settings.json");
+        let raw = serde_json::json!({
+            "theme": "neon-blue",
+            "accent": 42,
+            "background": "rainbow",
+            "map_palette": "invalid",
+            "map_color_mode": null,
+            "density": "ultra",
+            "ui_scale": "huge",
+            "reduce_motion": 1,
+            "always_elevated": true,
+            "exclusions": ["node_modules", 123, "  .git  "],
+            "include_hidden_by_default": "yes",
+            "auto_snapshot_keep": -10,
+            "overview_refresh_secs": "fast",
+            "overview_pause_hidden": "nope",
+            "confirm_before_trash": 0
+        });
+        std::fs::write(&path, raw.to_string()).unwrap();
+        let loaded = load(&path);
+        assert!(loaded.always_elevated);
+        assert_eq!(loaded.exclusions, vec!["node_modules", ".git"]);
+        assert_eq!(loaded.theme, ThemePreference::Dark);
+        assert_eq!(loaded.accent, AccentPreference::Silver);
+        assert_eq!(loaded.background, BackgroundPreference::Graphite);
+        assert_eq!(loaded.map_palette, MapPalette::Metals);
+        assert_eq!(loaded.map_color_mode, MapColorMode::Depth);
+        assert_eq!(loaded.density, Density::Comfortable);
+        assert_eq!(loaded.ui_scale, 100);
+        assert_eq!(loaded.reduce_motion, ReduceMotion::System);
+        assert!(!loaded.include_hidden_by_default);
+        assert_eq!(loaded.auto_snapshot_keep, 0);
+        assert_eq!(loaded.overview_refresh_secs, 2);
+        assert!(loaded.overview_pause_hidden);
+        assert!(loaded.confirm_before_trash);
+    }
+
+    #[test]
+    fn numeric_extremes_on_disk_are_clamped_without_panic() {
+        let dir = temp_dir();
+        let path = dir.path().join("settings.json");
+        let raw = serde_json::json!({
+            "ui_scale": -50,
+            "overview_refresh_secs": 999999,
+            "auto_snapshot_keep": 999999
+        });
+        std::fs::write(&path, raw.to_string()).unwrap();
+        let loaded = load(&path);
+        assert_eq!(loaded.ui_scale, 90);
+        assert_eq!(loaded.overview_refresh_secs, 5);
+        assert_eq!(loaded.auto_snapshot_keep, 50);
+
+        let raw2 = serde_json::json!({
+            "ui_scale": 999999,
+            "overview_refresh_secs": -5,
+            "auto_snapshot_keep": 2.5
+        });
+        std::fs::write(&path, raw2.to_string()).unwrap();
+        let loaded2 = load(&path);
+        assert_eq!(loaded2.ui_scale, 125);
+        assert_eq!(loaded2.overview_refresh_secs, 1);
+        assert_eq!(loaded2.auto_snapshot_keep, 10);
     }
 
     #[test]

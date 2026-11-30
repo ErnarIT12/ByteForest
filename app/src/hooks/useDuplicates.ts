@@ -29,6 +29,7 @@ import {
   type KeepRule,
 } from '../dupesModel';
 import { useAppStore } from '../store';
+import { useIncludeHiddenDefault } from './useSettings';
 
 export const DEFAULT_MIN_SIZE = 1024 * 1024;
 
@@ -70,10 +71,12 @@ export function useDuplicates(scanId: number, rootId: number) {
   const generation = useAppStore((s) => s.generation);
   const preset = useAppStore((s) => s.dupesPreset);
 
+  const defaultIncludeHidden = useIncludeHiddenDefault();
   const [name, setNameState] = useState('');
   const [minSize, setMinSizeState] = useState(DEFAULT_MIN_SIZE);
   const [category, setCategoryState] = useState<FileCategory | ''>('');
-  const [includeHidden, setIncludeHiddenState] = useState(false);
+  const [includeHiddenOverride, setIncludeHiddenOverride] = useState<boolean | null>(null);
+  const includeHidden = includeHiddenOverride ?? defaultIncludeHidden;
   const [scopeOverride, setScopeOverride] = useState<{ seq: number; value: DupesScope | null } | null>(null);
 
   const presetSeq = preset?.seq ?? 0;
@@ -256,7 +259,7 @@ export function useDuplicates(scanId: number, rootId: number) {
 
   const setIncludeHidden = (value: boolean) => {
     stopActiveJob();
-    setIncludeHiddenState(value);
+    setIncludeHiddenOverride(value);
   };
 
   const clearScope = () => {

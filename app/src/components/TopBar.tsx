@@ -17,6 +17,7 @@ export function TopBar() {
   const resultTarget = useAppStore((s) => s.resultTarget);
   const lastScan = useAppStore((s) => s.recentScans.find((entry) => entry.target === s.resultTarget));
   const isSnapshot = source.kind === 'snapshot';
+  const onSettings = view === 'settings';
   const onOverview = !scanning && view === 'overview';
   // A snapshot view shows what the snapshot holds, not the sidebar selection.
   const shownTarget = isSnapshot && resultTarget !== null
@@ -24,7 +25,12 @@ export function TopBar() {
     : target === null ? null : scanTargetFor(target);
   return (
     <header className="topbar" data-tauri-drag-region>
-      {onOverview ? (
+      {onSettings ? (
+        <>
+          <h1 className="topbar-title" data-tauri-drag-region>{strings.settings}</h1>
+          {scanning && <ScanProgressText />}
+        </>
+      ) : onOverview ? (
         <span className="topbar-title" data-tauri-drag-region>{strings.overviewTitle}</span>
       ) : !hasResults && !scanning ? (
         <span className="topbar-title" data-tauri-drag-region>Disk map</span>

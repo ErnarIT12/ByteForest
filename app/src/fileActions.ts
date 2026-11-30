@@ -13,6 +13,7 @@ import {
 } from './api';
 import type { MenuAction } from './contextMenu';
 import { useDiscardPile } from './discardPile';
+import { useSettingsStore } from './hooks/useSettings';
 import { canChangeDisk } from './snapshotsModel';
 import { useAppStore } from './store';
 import { strings } from './strings';
@@ -63,6 +64,31 @@ export const useFileActions = create<FileActionsState>()((set, get) => {
       set({ notice: success });
     } catch (error) {
       set({ notice: message(error) });
+    }
+  };
+
+  const executeTrash = async (scanId: number, details: NodeDetails) => {
+    const bin = strings.trashBinName(useAppStore.getState().isMac);
+    try {
+      const result = await moveNodeToTrash(scanId, details.node.id);
+      if (useAppStore.getState().resultScanId === scanId) {
+        useAppStore.getState().applyRemoval(details.node.id, result);
+      }
+      set({ notice: strings.movedToTrash(details.node.name, bin) });
+    } catch (error) {
+      set({ notice: strings.trashFailed(message(error)) });
+    }
+  };
+
+  const trashOrConfirm = async (scanId: number, details: NodeDetails) => {
+    const app = useAppStore.getState();
+    if (app.resultScanId !== scanId) return;
+    if (!canChangeDisk(app.resultSource)) {
+      set({ notice: strings.snapshotReadOnly });
+    } else if (useSettingsStore.getState().settings.confirm_before_trash) {
+      set({ confirm: { scanId, details, busy: false } });
+    } else {
+      await executeTrash(scanId, details);
     }
   };
 
@@ -126,11 +152,7 @@ export const useFileActions = create<FileActionsState>()((set, get) => {
           if (useAppStore.getState().resultScanId === scanId) useDiscardPile.getState().remove(id);
           break;
         case 'trash':
-          if (!canChangeDisk(useAppStore.getState().resultSource)) {
-            set({ notice: strings.snapshotReadOnly });
-            break;
-          }
-          set({ confirm: { scanId, details, busy: false } });
+          void trashOrConfirm(scanId, details);
           break;
       }
     },
@@ -143,8 +165,8 @@ export const useFileActions = create<FileActionsState>()((set, get) => {
       set({ notice: '' });
       try {
         const details = await nodeDetails(scanId, id);
-        if (useAppStore.getState().resultScanId !== scanId) return;
-        set({ menu: null, confirm: { scanId, details, busy: false } });
+        set({ menu: null });
+        await trashOrConfirm(scanId, details);
       } catch (error) {
         set({ notice: message(error) });
       }
@@ -158,17 +180,10 @@ export const useFileActions = create<FileActionsState>()((set, get) => {
       const confirm = get().confirm;
       if (!confirm || confirm.busy) return;
       const { scanId, details } = confirm;
-      const bin = strings.trashBinName(useAppStore.getState().isMac);
-      set({ confirm: { ...confirm, busy: true } });
-      try {
-        const result = await moveNodeToTrash(scanId, details.node.id);
-        if (useAppStore.getState().resultScanId === scanId) {
-          useAppStore.getState().applyRemoval(details.node.id, result);
-        }
-        set({ confirm: null, notice: strings.movedToTrash(details.node.name, bin) });
-      } catch (error) {
-        set({ confirm: null, notice: strings.trashFailed(message(error)) });
-      }
+      const pending = { ...confirm, busy: true };
+      set({ confirm: pending });
+      await executeTrash(scanId, details);
+      if (get().confirm === pending) set({ confirm: null });
     },
 
     setNotice: (notice) => set({ notice }),

@@ -1,8 +1,8 @@
 import type { NodeView } from '../api';
 import { useDiscardPile } from '../discardPile';
 import { formatBytes, formatInt } from '../format';
-import { useColorScheme } from '../hooks/useColorScheme';
 import { MIN_SIZES, useDuplicates } from '../hooks/useDuplicates';
+import { useEffectiveTheme, useMapPalette } from '../hooks/useSettings';
 import { useAppStore } from '../store';
 import { strings } from '../strings';
 import { CATEGORIES, categoryColor } from '../metals';
@@ -33,7 +33,8 @@ export function DuplicatesView({ scanId, root, onOpen, opening, navigationError 
   opening: boolean;
   navigationError: string | null;
 }) {
-  const theme = useColorScheme();
+  const theme = useEffectiveTheme();
+  const palette = useMapPalette();
   const busy = useDiscardPile((s) => s.busy);
   const d = useDuplicates(scanId, root.id);
 
@@ -133,7 +134,7 @@ export function DuplicatesView({ scanId, root, onOpen, opening, navigationError 
                 aria-pressed={d.category === type}
                 onClick={() => d.setCategory(d.category === type ? '' : type)}
               >
-                <span className="category-dot" aria-hidden="true" style={{ background: categoryColor(theme, type, 'file') }} />
+                <span className="category-dot" aria-hidden="true" style={{ background: categoryColor(theme, type, 'file', palette) }} />
                 {strings.categoryNames[type]}
               </button>
             ))}

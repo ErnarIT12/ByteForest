@@ -14,7 +14,7 @@ import { useDiscardPile } from '../discardPile';
 import { useFileActions } from '../fileActions';
 import { formatBytes } from '../format';
 import { useCanvasFontsReady } from '../hooks/useCanvasFontsReady';
-import { useColorScheme } from '../hooks/useColorScheme';
+import { useUiScale, useEffectiveTheme, useAccent, useBackground, useMapPalette } from '../hooks/useSettings';
 import { useDebouncedSize } from '../hooks/useDebouncedSize';
 import { useTreemapColorMode } from '../hooks/useTreemapColorMode';
 import { useAppStore } from '../store';
@@ -48,7 +48,11 @@ export function SunburstCanvas() {
   const comparing = useAppStore((s) => s.baseline !== null);
   const canGoUp = useAppStore((s) => s.focusPath.length > 1);
   const queuedIds = useDiscardPile((s) => s.idSet);
-  const theme = useColorScheme();
+  const theme = useEffectiveTheme();
+  const scale = useUiScale() / 100;
+  const accent = useAccent();
+  const surfaceBg = useBackground();
+  const mapPalette = useMapPalette();
   const colorMode = useTreemapColorMode();
   const fontsReady = useCanvasFontsReady();
 
@@ -125,8 +129,10 @@ export function SunburstCanvas() {
             halo: token('--tm-sel-inner'),
           }
         : null,
+      mapPalette,
+      scale,
     );
-  }, [layout, theme, colorMode, comparing, fontsReady]);
+  }, [layout, theme, surfaceBg, mapPalette, colorMode, comparing, fontsReady, scale]);
 
   // Overlay: hover, selection and Discard Pile markers.
   const hoverIndex = hover?.hit.zone === 'arc' ? hover.hit.index : -1;
@@ -160,7 +166,7 @@ export function SunburstCanvas() {
       selectedInner: token('--tm-sel-inner'),
       queued: token('--tm-discard'),
     });
-  }, [layout, hoverIndex, hoverCenter, selectedIndex, queuedIndexes, theme]);
+  }, [layout, hoverIndex, hoverCenter, selectedIndex, queuedIndexes, theme, accent, surfaceBg]);
 
   const hitAt = (e: MouseEvent<HTMLElement>): SunburstHit => {
     if (!layout) return { zone: 'none' };
