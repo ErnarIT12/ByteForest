@@ -73,7 +73,7 @@ Single-machine numbers, not a formal benchmark. Measure your own volumes with `b
 
 - **Largest files and presets**: Filter the scan by name, extension, type, or size, or click one-row presets (`Cache folders`, `node_modules`, `target`, `.venv`, `.git`, `Disk images`, `Over 1 GB`) with reclaimable totals.
 - **Exact duplicate finder**: Open **Duplicates** or **Find duplicates here** on any folder to verify exact matches with BLAKE3 hashing, filter results, and apply **Keep oldest**, **Keep newest**, or **Keep shortest path**.
-- **Staged Cleanup**: Queue items from any view (`Delete` or right-click), review paths and total size in **Cleanup**, and move them to the Recycle Bin or Trash in one confirmed step.
+- **Staged Cleanup**: Queue items from any view (`Delete` or right-click), review paths and total size in **Cleanup**, and move them to the Recycle Bin or Trash together, with confirmation enabled by default.
 
 | Largest files and cache presets | Verified BLAKE3 duplicates |
 | --- | --- |
@@ -103,6 +103,7 @@ Single-machine numbers, not a formal benchmark. Measure your own volumes with `b
 ### Themes and offline privacy
 
 - **Graphite and Silver themes**: Ships with **Graphite** (dark, default), **Silver** (light), and system theme support, WCAG AA contrast, tabular numbers, and reduced-motion support.
+- **Settings** brings appearance, scan defaults, snapshot retention, Overview refresh and cleanup confirmations together in one page.
 - **Fully offline**: No telemetry, accounts, or update checks; the window's Content Security Policy allows local Rust IPC only.
 - **Local storage paths**:
   - Settings: `%APPDATA%\ByteForest\settings.json` (Windows) · `~/Library/Application Support/ByteForest/settings.json` (macOS)

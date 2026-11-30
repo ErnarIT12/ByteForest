@@ -28,12 +28,16 @@ pub fn init() -> Option<WorkerGuard> {
     None
 }
 
-fn log_dir() -> Option<PathBuf> {
+pub(crate) fn log_base() -> Option<PathBuf> {
     #[cfg(windows)]
     let base = PathBuf::from(std::env::var_os("LOCALAPPDATA")?);
     #[cfg(target_os = "macos")]
     let base = std::env::home_dir()?.join("Library/Logs");
     #[cfg(all(unix, not(target_os = "macos")))]
     let base = std::env::home_dir()?.join(".local/share");
-    Some(base.join("ByteForest").join("logs"))
+    base.is_absolute().then_some(base)
+}
+
+pub(crate) fn log_dir() -> Option<PathBuf> {
+    Some(log_base()?.join("ByteForest").join("logs"))
 }

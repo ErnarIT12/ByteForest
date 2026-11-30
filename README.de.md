@@ -73,7 +73,7 @@ Dies sind Messwerte einzelner Rechner, kein formaler Benchmark. Messen Sie Ihre 
 
 - **Größte Dateien und Vorlagen**: Filtert nach Name, Erweiterung, Typ oder Größe oder nutzt einzeilige Vorlagen (`Cache folders`, `node_modules`, `target`, `.venv`, `.git`, `Disk images`, `Over 1 GB`) mit freigebbarer Summe.
 - **Exakte Duplikatsuche**: Öffnen Sie **Duplicates** oder **Find duplicates here** für einen Ordner, um Treffer per BLAKE3 zu prüfen, zu filtern und **Keep oldest**, **Keep newest** oder **Keep shortest path** anzuwenden.
-- **Gestufte Bereinigung (Cleanup)**: Einträge aus jeder Ansicht vormerken (`Delete` oder Rechtsklick), Pfade und Summe in **Cleanup** prüfen und alles in einem bestätigten Schritt in den Papierkorb verschieben.
+- **Gestufte Bereinigung (Cleanup)**: Einträge aus jeder Ansicht vormerken (`Delete` oder Rechtsklick), Pfade und Summe in **Cleanup** prüfen und alles gemeinsam in den Papierkorb verschieben. Standardmäßig ist dafür eine Bestätigung erforderlich.
 
 | Größte Dateien und Cache-Vorlagen | Per BLAKE3 geprüfte Duplikate |
 | --- | --- |
@@ -103,6 +103,7 @@ Dies sind Messwerte einzelner Rechner, kein formaler Benchmark. Messen Sie Ihre 
 ### Designs und Offline-Datenschutz
 
 - **Graphite- und Silver-Design**: Bietet **Graphite** (dunkel, Standard), **Silver** (hell) und Systemdesign, WCAG-AA-Kontrast, Tabellenziffern und reduzierte Bewegung.
+- Unter **Einstellungen** lassen sich das Erscheinungsbild, die Scan-Vorgaben, die Anzahl gespeicherter Snapshots, das Aktualisierungsintervall der Übersicht und die Bestätigung vor dem Aufräumen anpassen.
 - **Vollständig offline**: Keine Telemetrie, kein Konto, keine Update-Prüfung; die Content Security Policy erlaubt ausschließlich lokales Rust-IPC.
 - **Lokale Speicherorte**:
   - Einstellungen: `%APPDATA%\ByteForest\settings.json` (Windows) · `~/Library/Application Support/ByteForest/settings.json` (macOS)

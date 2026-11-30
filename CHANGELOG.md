@@ -8,6 +8,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Added
 
+- The new Settings page puts appearance, scanning, snapshots, Overview, cleanup and app information in the sidebar. Preview theme, accent, background and disk map colors, adjust density and interface size (90–125%), and choose reduced motion. Set the duplicate finder's hidden-file default, the Overview refresh interval (1, 2 or 5 seconds), whether to pause it while hidden, and whether moving items to the trash requires confirmation. Preferences are saved in `settings.json`; existing theme and map color preferences migrate on first use.
 - **Top apps on Overview**: processes sharing an executable (for example 24 `chrome.exe` helpers) are grouped into one row with a muted `×24` count, summed memory, and summed CPU. Click a group to see its processes (PID, CPU, memory), up to 10 with a quiet `+N more`. Every row now shows a CPU % column, and a **Memory / CPU** toggle ranks the list and bars by either metric; the choice is remembered.
 
 ### Changed

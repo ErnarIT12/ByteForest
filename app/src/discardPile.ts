@@ -12,6 +12,7 @@ import {
   type FailedItem,
 } from './api';
 import { addIds, pruneIds, removeId, removeIds } from './discardModel';
+import { useSettingsStore } from './hooks/useSettings';
 import { canChangeDisk } from './snapshotsModel';
 import { useAppStore } from './store';
 
@@ -130,7 +131,13 @@ export const useDiscardPile = create<DiscardState>()((set, get) => {
 
     requestMoveAll: () => {
       const { summary, busy } = get();
-      if (!busy && summary && summary.count > 0) set({ confirming: true, outcome: null });
+      if (busy || !summary || summary.count === 0) return;
+      if (useSettingsStore.getState().settings.confirm_before_trash) {
+        set({ confirming: true, outcome: null });
+      } else {
+        set({ outcome: null });
+        void get().confirmMoveAll();
+      }
     },
 
     cancelMoveAll: () => {

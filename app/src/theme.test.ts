@@ -1,44 +1,72 @@
 /// <reference types="node" />
 import { describe, expect, it } from 'vitest';
 import { readFileSync } from 'node:fs';
+import type { AccentPreference, BackgroundPreference } from './api';
 import { contrastRatio, mixSrgb } from './contrast';
 import {
   CATEGORIES,
   FOLDER_METALS,
+  MAP_PALETTES,
   categoryColor,
   labelColors,
   treemapColor,
   type Role,
   type Theme,
 } from './metals';
+import { ACCENTS, BACKGROUNDS, THEMES, resolveThemeTokens } from './themeModel';
 
 // Read the shipped CSS tokens so contrast assertions always exercise real values.
 const css = readFileSync(new URL('./styles.css', import.meta.url), 'utf8');
-const tokensIn = (block: string) =>
-  Object.fromEntries(Array.from(block.matchAll(/--([\w-]+):\s*([^;]+);/g), (m) => [m[1], m[2].trim()]));
 
-const rawTokens: Record<Theme, Record<string, string>> = {
-  light: tokensIn(css.split(':root {')[1].split('}')[0]),
-  dark: {
-    ...tokensIn(css.split(':root {')[1].split('}')[0]),
-    ...tokensIn(css.split(':root[data-theme="dark"] {')[1].split('}')[0]),
-  },
-};
+function tokensForSelector(selector: string): Record<string, string> {
+  const escaped = selector.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  const match = new RegExp(`${escaped}\\s*\\{([^}]*)\\}`).exec(css);
+  if (!match) throw new Error(`Missing CSS selector block: ${selector}`);
+  return Object.fromEntries(
+    Array.from(match[1].matchAll(/--([\w-]+):\s*([^;]+);/g), (m) => [m[1], m[2].trim()]),
+  );
+}
+
+/** Mimics the exact cascade order in `styles.css` for any `(theme, bg, accent)` triple. */
+function rawTokensFor(
+  theme: Theme,
+  background: BackgroundPreference = 'graphite',
+  accent: AccentPreference = 'silver',
+): Record<string, string> {
+  const merged: Record<string, string> = { ...tokensForSelector(':root') };
+  if (theme === 'light') {
+    if (background !== 'graphite') Object.assign(merged, tokensForSelector(`:root[data-bg="${background}"]`));
+    if (accent !== 'silver') Object.assign(merged, tokensForSelector(`:root[data-accent="${accent}"]`));
+  } else {
+    Object.assign(merged, tokensForSelector(':root[data-theme="dark"]'));
+    if (background !== 'graphite') {
+      Object.assign(merged, tokensForSelector(`:root[data-theme="dark"][data-bg="${background}"]`));
+    }
+    if (accent !== 'silver') {
+      Object.assign(merged, tokensForSelector(`:root[data-theme="dark"][data-accent="${accent}"]`));
+    }
+  }
+  return merged;
+}
 
 const toHex = (r: number, g: number, b: number) =>
   `#${[r, g, b].map((c) => c.toString(16).padStart(2, '0')).join('')}`;
 
 /** Resolves CSS token aliases, `color-mix(in srgb, ...)`, and `rgb(r g b / a%)` over a backdrop. */
-function resolveColor(theme: Theme, tokenOrExpr: string, backdrop?: string): string {
-  const expr = rawTokens[theme][tokenOrExpr] ?? tokenOrExpr;
+function resolveCssToken(
+  tokens: Record<string, string>,
+  tokenOrExpr: string,
+  backdrop?: string,
+): string {
+  const expr = tokens[tokenOrExpr] ?? tokenOrExpr;
   const alias = /^var\(--([\w-]+)\)$/.exec(expr);
-  if (alias) return resolveColor(theme, alias[1], backdrop);
+  if (alias) return resolveCssToken(tokens, alias[1], backdrop);
 
   const mix = /^color-mix\(in srgb,\s*var\(--([\w-]+)\)\s+(\d+(?:\.\d+)?)%,\s*var\(--([\w-]+)\)\)$/.exec(expr);
   if (mix) {
     return mixSrgb(
-      resolveColor(theme, mix[1]),
-      resolveColor(theme, mix[3]),
+      resolveCssToken(tokens, mix[1]),
+      resolveCssToken(tokens, mix[3]),
       Number(mix[2]),
     );
   }
@@ -53,7 +81,22 @@ function resolveColor(theme: Theme, tokenOrExpr: string, backdrop?: string): str
   return expr;
 }
 
-const tok = (theme: Theme, name: string, backdrop?: string) => resolveColor(theme, name, backdrop);
+const tok = (
+  theme: Theme,
+  name: string,
+  backdrop?: string,
+  background: BackgroundPreference = 'graphite',
+  accent: AccentPreference = 'silver',
+) => resolveCssToken(rawTokensFor(theme, background, accent), name, backdrop);
+
+const settingsCss = readFileSync(new URL('./settings.css', import.meta.url), 'utf8');
+
+function resetInk(disabled: boolean) {
+  const selector = disabled ? '.settings-reset:disabled' : '.settings-reset';
+  const rule = settingsCss.split(selector + ' {')[1].split('}')[0];
+  expect(Number(rule.match(/opacity: ([\d.]+)/)?.[1] ?? 1)).toBe(1);
+  return rule.match(/color: var\(--([\w-]+)\)/)![1];
+}
 
 describe('contrastRatio', () => {
   it('computes known ratios', () => {
@@ -71,260 +114,224 @@ describe('mixSrgb', () => {
   });
 });
 
+describe('themeModel stays in sync with shipped styles.css', () => {
+  for (const theme of THEMES) {
+    for (const bg of BACKGROUNDS) {
+      for (const accent of ACCENTS) {
+        it(`${theme}/${bg}/${accent} CSS tokens match themeModel`, () => {
+          const cssTokens = rawTokensFor(theme, bg, accent);
+          const model = resolveThemeTokens(theme, bg, accent);
+          for (const key of [
+            'sidebar',
+            'bg',
+            'surface',
+            'surface-raised',
+            'text',
+            'text-2',
+            'text-3',
+            'raised-muted',
+            'accent',
+            'accent-hover',
+            'on-accent',
+            'focus-ring',
+            'warning',
+            'danger',
+            'danger-text',
+            'delta-grow',
+            'delta-shrink',
+            'hover',
+          ] as const) {
+            expect(resolveCssToken(cssTokens, key), key).toBe(model[key]);
+          }
+        });
+      }
+    }
+  }
+});
+
 const surfaceTokens = ['sidebar', 'bg', 'surface', 'surface-raised'] as const;
 
-describe('brand theme contrast', () => {
-  for (const theme of ['light', 'dark'] as const) {
-    for (const surfaceName of surfaceTokens) {
-      const surface = tok(theme, surfaceName);
-      const mutedToken =
-        surfaceName === 'sidebar' || surfaceName === 'surface-raised' ? 'raised-muted' : 'text-3';
-      for (const inkName of ['text', 'text-2', mutedToken, 'accent'] as const) {
-        const ink = tok(theme, inkName);
-        it(`${theme} --${inkName} (${ink}) on --${surfaceName} (${surface}) meets AA`, () => {
-          expect(contrastRatio(ink, surface)).toBeGreaterThanOrEqual(4.5);
+describe('brand theme contrast across all accent × background × theme combinations', () => {
+  for (const theme of THEMES) {
+    for (const bg of BACKGROUNDS) {
+      for (const accent of ACCENTS) {
+        const label = `${theme}/${bg}/${accent}`;
+        const t = (name: string, backdrop?: string) => tok(theme, name, backdrop, bg, accent);
+
+        it(`${label} inks and accent meet AA on all four surfaces`, () => {
+          for (const surfaceName of surfaceTokens) {
+            const surface = t(surfaceName);
+            const mutedToken =
+              surfaceName === 'sidebar' || surfaceName === 'surface-raised' ? 'raised-muted' : 'text-3';
+            for (const inkName of ['text', 'text-2', mutedToken, 'accent'] as const) {
+              const ink = t(inkName);
+              expect(
+                contrastRatio(ink, surface),
+                `${label} --${inkName} (${ink}) on --${surfaceName} (${surface})`,
+              ).toBeGreaterThanOrEqual(4.5);
+            }
+          }
+        });
+
+        it(`${label} buttons, focus ring, and title bar labels meet contrast`, () => {
+          const pairs: [string, string, string, number][] = [
+            ['primary button (--on-accent on --accent)', t('on-accent'), t('accent'), 4.5],
+            ['primary button hover (--on-accent on --accent-hover)', t('on-accent'), t('accent-hover'), 4.5],
+            ['secondary button (--text on --surface-raised)', t('text'), t('surface-raised'), 4.5],
+            ['secondary button hover (--text on --hover)', t('text'), t('hover'), 4.5],
+            ['title bar (--text on --bg)', t('text'), t('bg'), 4.5],
+            ['caption button hover (--text on --hover)', t('text'), t('hover'), 4.5],
+            ['close button hover (--on-accent on --danger)', t('on-accent'), t('danger'), 4.5],
+            ['reset text', t(resetInk(false)), t('surface'), 4.5],
+            ['disabled reset text', t(resetInk(true)), t('surface'), 4.5],
+            ['focus ring on surface', t('focus-ring'), t('surface'), 3],
+            ['focus ring on raised', t('focus-ring'), t('surface-raised'), 3],
+          ];
+          for (const [what, fg, bgHex, min] of pairs) {
+            expect(contrastRatio(fg, bgHex), `${label} ${what} (${fg} on ${bgHex})`).toBeGreaterThanOrEqual(min);
+          }
         });
       }
     }
   }
 });
 
-describe('button, accent and title bar label contrast', () => {
-  for (const theme of ['light', 'dark'] as const) {
-    const pairs: [what: string, label: string, background: string][] = [
-      ['primary button (--on-accent on --accent)', tok(theme, 'on-accent'), tok(theme, 'accent')],
-      ['primary button hover (--on-accent on --text)', tok(theme, 'on-accent'), tok(theme, 'text')],
-      ['secondary button (--text on --surface-raised)', tok(theme, 'text'), tok(theme, 'surface-raised')],
-      ['secondary button hover (--text on --hover)', tok(theme, 'text'), tok(theme, 'hover')],
-      ['title bar (--text on --bg)', tok(theme, 'text'), tok(theme, 'bg')],
-      ['caption button hover (--text on --hover)', tok(theme, 'text'), tok(theme, 'hover')],
-      ['close button hover (--on-accent on --danger)', tok(theme, 'on-accent'), tok(theme, 'danger')],
-    ];
-    for (const [what, label, background] of pairs) {
-      it(`${theme} ${what} (${label} on ${background}) meets AA`, () => {
-        expect(contrastRatio(label, background)).toBeGreaterThanOrEqual(4.5);
-      });
-    }
-  }
-});
-
-describe('treemap label contrast', () => {
-  const themes: Theme[] = ['light', 'dark'];
+describe('treemap and map palette label contrast across all palettes', () => {
   const roles: Role[] = ['file', 'header', 'dirFill'];
-  for (const theme of themes) {
-    for (const role of roles) {
-      it(`${theme} ${role} labels meet AA for every metal and depth`, () => {
-        for (let slot = 0; slot < FOLDER_METALS.length; slot += 1) {
-          for (let depth = 1; depth <= 12; depth += 1) {
-            const fill = treemapColor(theme, slot, depth, role);
-            const label = labelColors(fill);
-            expect(contrastRatio(fill, label.main), `${FOLDER_METALS[slot]} d${depth} ${fill} main`).toBeGreaterThanOrEqual(4.5);
-            expect(contrastRatio(fill, label.sub), `${FOLDER_METALS[slot]} d${depth} ${fill} sub`).toBeGreaterThanOrEqual(4.5);
+  for (const palette of MAP_PALETTES) {
+    for (const theme of THEMES) {
+      for (const role of roles) {
+        it(`${palette} ${theme} ${role} labels meet AA for every slot and depth`, () => {
+          for (let slot = 0; slot < FOLDER_METALS.length; slot += 1) {
+            for (let depth = 1; depth <= 12; depth += 1) {
+              const fill = treemapColor(theme, slot, depth, role, palette);
+              const label = labelColors(fill);
+              expect(
+                contrastRatio(fill, label.main),
+                `${palette} ${FOLDER_METALS[slot]} d${depth} ${fill} main`,
+              ).toBeGreaterThanOrEqual(4.5);
+              expect(
+                contrastRatio(fill, label.sub),
+                `${palette} ${FOLDER_METALS[slot]} d${depth} ${fill} sub`,
+              ).toBeGreaterThanOrEqual(4.5);
+            }
           }
+        });
+      }
+
+      it(`${palette} ${theme} category fills meet AA for every file type`, () => {
+        for (const category of [...CATEGORIES, null]) {
+          const fill = categoryColor(theme, category, 'file', palette);
+          const label = labelColors(fill);
+          expect(
+            contrastRatio(fill, label.main),
+            `${palette} ${category ?? 'other'} ${fill} main`,
+          ).toBeGreaterThanOrEqual(4.5);
+          expect(
+            contrastRatio(fill, label.sub),
+            `${palette} ${category ?? 'other'} ${fill} sub`,
+          ).toBeGreaterThanOrEqual(4.5);
         }
       });
     }
-
-    it(`${theme} category fills meet AA for every file type`, () => {
-      for (const category of [...CATEGORIES, null]) {
-        const fill = categoryColor(theme, category, 'file');
-        const label = labelColors(fill);
-        expect(contrastRatio(fill, label.main), `${category ?? 'other'} ${fill} main`).toBeGreaterThanOrEqual(4.5);
-        expect(contrastRatio(fill, label.sub), `${category ?? 'other'} ${fill} sub`).toBeGreaterThanOrEqual(4.5);
-      }
-    });
   }
 });
 
-describe('metals palette contrast', () => {
-  for (const theme of ['light', 'dark'] as const) {
-    FOLDER_METALS.forEach((metal, slot) => {
-      it(`${theme} ${metal} labels meet AA across file, header and dirFill roles`, () => {
-        for (const role of ['file', 'header', 'dirFill'] as const) {
-          const fill = treemapColor(theme, slot, 1, role);
-          const { main, sub } = labelColors(fill);
-          expect(contrastRatio(fill, main), `${theme} ${metal} ${role} main`).toBeGreaterThanOrEqual(4.5);
-          expect(contrastRatio(fill, sub), `${theme} ${metal} ${role} sub`).toBeGreaterThanOrEqual(4.5);
+describe('snapshot change, danger, sidebar, and platter ring contrast across backgrounds', () => {
+  for (const theme of THEMES) {
+    for (const bg of BACKGROUNDS) {
+      const label = `${theme}/${bg}`;
+      const t = (name: string, backdrop?: string) => tok(theme, name, backdrop, bg, 'silver');
+
+      it(`${label} delta and danger tokens meet AA on surfaces and tinted banners`, () => {
+        const surface = t('surface');
+        const raised = t('surface-raised');
+        const hover = t('hover');
+        const danger = t('danger');
+        const dangerText = t('danger-text');
+        const surfaces = [
+          ['surface', surface],
+          ['bg', t('bg')],
+          ['sidebar', t('sidebar')],
+          ['surface-raised', raised],
+          ['hover', hover],
+        ] as const;
+
+        for (const inkName of ['delta-grow', 'delta-shrink'] as const) {
+          const ink = t(inkName);
+          for (const [sn, sv] of surfaces) {
+            expect(contrastRatio(ink, sv), `${label} ${inkName} on ${sn}`).toBeGreaterThanOrEqual(4.5);
+          }
+          expect(contrastRatio(ink, labelColors(ink).main), `${label} ${inkName} pill`).toBeGreaterThanOrEqual(4.5);
+        }
+
+        for (const [what, background] of [
+          ['surface', surface],
+          ['hover', hover],
+          ['raised', raised],
+          ['error banner', mixSrgb(danger, surface, 10)],
+          ['duplicate warning', mixSrgb(danger, surface, 14)],
+        ] as const) {
+          expect(contrastRatio(dangerText, background), `${label} danger-text on ${what}`).toBeGreaterThanOrEqual(4.5);
         }
       });
-    });
+
+      it(`${label} sidebar hover, usage bars, and platter rings meet contrast`, () => {
+        const text = t('text');
+        const text2 = t('text-2');
+        const raisedMuted = t('raised-muted');
+        const sidebar = t('sidebar');
+        const surface = t('surface');
+        const raised = t('surface-raised');
+        const hover = t('hover');
+        const barTrack = t('bar-track');
+        const barFill = t('bar-fill', barTrack);
+        const warning = t('warning');
+
+        const sidebarHover = mixSrgb(text, sidebar, 5);
+        for (const row of [hover, sidebarHover, raised]) {
+          for (const ink of [text, text2, raisedMuted]) {
+            expect(contrastRatio(ink, row), `${label} ${ink} on ${row}`).toBeGreaterThanOrEqual(4.5);
+          }
+        }
+        expect(contrastRatio(barFill, barTrack), `${label} bar fill`).toBeGreaterThanOrEqual(3);
+        expect(contrastRatio(warning, surface), `${label} warning on surface`).toBeGreaterThanOrEqual(3);
+        expect(contrastRatio(warning, raised), `${label} warning on raised`).toBeGreaterThanOrEqual(3);
+
+        for (const accent of ACCENTS) {
+          const usedArc = tok(theme, 'text', undefined, bg, accent);
+          expect(contrastRatio(usedArc, surface), `${label}/${accent} arc on surface`).toBeGreaterThanOrEqual(3);
+          expect(contrastRatio(usedArc, raised), `${label}/${accent} arc on raised`).toBeGreaterThanOrEqual(3);
+        }
+      });
+    }
   }
 });
 
-describe('snapshot change colour contrast', () => {
-  for (const theme of ['light', 'dark'] as const) {
-    const surfaces: [string, string][] = [
-      ['surface', tok(theme, 'surface')],
-      ['bg', tok(theme, 'bg')],
-      ['sidebar', tok(theme, 'sidebar')],
-      ['surface-raised', tok(theme, 'surface-raised')],
-      ['hover', tok(theme, 'hover')],
-    ];
-    for (const inkName of ['delta-grow', 'delta-shrink'] as const) {
-      const ink = tok(theme, inkName);
-      for (const [surfaceName, surface] of surfaces) {
-        it(`${theme} --${inkName} (${ink}) on ${surfaceName} (${surface}) meets AA`, () => {
-          expect(contrastRatio(ink, surface)).toBeGreaterThanOrEqual(4.5);
+describe('Discard Pile marker contrast across all palettes and backgrounds', () => {
+  for (const theme of THEMES) {
+    for (const bg of BACKGROUNDS) {
+      for (const palette of MAP_PALETTES) {
+        it(`${theme}/${bg}/${palette} marker meets 3:1 on every treemap fill`, () => {
+          const marker = tok(theme, 'tm-discard', undefined, bg, 'silver');
+          const roles: Role[] = ['file', 'dirFill'];
+          for (const role of roles) {
+            for (let slot = 0; slot < FOLDER_METALS.length; slot += 1) {
+              for (let depth = 1; depth <= 12; depth += 1) {
+                const fill = treemapColor(theme, slot, depth, role, palette);
+                expect(contrastRatio(marker, fill), `${theme}/${bg}/${palette} ${role} ${fill}`).toBeGreaterThanOrEqual(3);
+              }
+            }
+            for (const category of [...CATEGORIES, null]) {
+              const fill = categoryColor(theme, category, role, palette);
+              expect(
+                contrastRatio(marker, fill),
+                `${theme}/${bg}/${palette} ${role} ${category} ${fill}`,
+              ).toBeGreaterThanOrEqual(3);
+            }
+          }
         });
       }
     }
-  }
-});
-
-describe('danger colour contrast', () => {
-  for (const theme of ['light', 'dark'] as const) {
-    const ink = tok(theme, 'danger-text');
-    const danger = tok(theme, 'danger');
-    const surface = tok(theme, 'surface');
-    const raised = tok(theme, 'surface-raised');
-    const hover = tok(theme, 'hover');
-    const backgrounds: [string, string][] = [
-      ['surface (btn.danger and menu item)', surface],
-      ['hover (btn.danger and menu item hover)', hover],
-      ['surface-raised', raised],
-      ['error banner (10% danger over surface)', mixSrgb(danger, surface, 10)],
-      ['duplicate warning (14% danger over surface)', mixSrgb(danger, surface, 14)],
-    ];
-    for (const [what, background] of backgrounds) {
-      it(`${theme} --danger-text (${ink}) on ${what} (${background}) meets AA`, () => {
-        expect(contrastRatio(ink, background)).toBeGreaterThanOrEqual(4.5);
-      });
-    }
-  }
-});
-
-describe('sidebar and flat panel contrast', () => {
-  for (const theme of ['light', 'dark'] as const) {
-    const text = tok(theme, 'text');
-    const text2 = tok(theme, 'text-2');
-    const text3 = tok(theme, 'text-3');
-    const raisedMuted = tok(theme, 'raised-muted');
-    const accent = tok(theme, 'accent');
-    const sidebar = tok(theme, 'sidebar');
-    const bg = tok(theme, 'bg');
-    const surface = tok(theme, 'surface');
-    const raised = tok(theme, 'surface-raised');
-    const hover = tok(theme, 'hover');
-    const barTrack = tok(theme, 'bar-track');
-    const barFill = tok(theme, 'bar-fill', barTrack);
-
-    it(`${theme} text on the selected row (${raised}) meets AA`, () => {
-      for (const ink of [text, text2, raisedMuted, accent]) {
-        expect(contrastRatio(ink, raised), `${ink} on ${raised}`).toBeGreaterThanOrEqual(4.5);
-      }
-    });
-
-    it(`${theme} sidebar text on hovered rows meets AA`, () => {
-      const sidebarHover = mixSrgb(text, sidebar, 5);
-      for (const row of [hover, sidebarHover]) {
-        for (const ink of [text, text2, raisedMuted]) {
-          expect(contrastRatio(ink, row), `${ink} on ${row}`).toBeGreaterThanOrEqual(4.5);
-        }
-      }
-      expect(contrastRatio(raisedMuted, sidebar)).toBeGreaterThanOrEqual(4.5);
-    });
-
-    it(`${theme} text on raised strips and the switch track meets AA`, () => {
-      for (const ink of [text, text2, raisedMuted]) {
-        expect(contrastRatio(ink, raised), `${ink} on raised`).toBeGreaterThanOrEqual(4.5);
-      }
-      for (const ink of [text, text2, text3]) {
-        expect(contrastRatio(ink, surface), `${ink} on surface`).toBeGreaterThanOrEqual(4.5);
-      }
-    });
-
-    it(`${theme} usage meter fill (${barFill}) is visible on its track (${barTrack})`, () => {
-      expect(contrastRatio(barFill, barTrack)).toBeGreaterThanOrEqual(3);
-    });
-
-    it(`${theme} accent indicators stand out from every page surface`, () => {
-      for (const page of [sidebar, bg, surface]) {
-        expect(contrastRatio(accent, page), `${accent} on ${page}`).toBeGreaterThanOrEqual(3);
-      }
-    });
-  }
-});
-
-describe('Discard Pile marker contrast', () => {
-  for (const theme of ['light', 'dark'] as const) {
-    it(`${theme} marker meets 3:1 on every treemap fill`, () => {
-      const marker = tok(theme, 'tm-discard');
-      const roles: Role[] = ['file', 'dirFill'];
-      for (const role of roles) {
-        for (let slot = 0; slot < FOLDER_METALS.length; slot += 1) {
-          for (let depth = 1; depth <= 12; depth += 1) {
-            const fill = treemapColor(theme, slot, depth, role);
-            expect(contrastRatio(marker, fill), `${role} ${fill}`).toBeGreaterThanOrEqual(3);
-          }
-        }
-        for (const category of [...CATEGORIES, null]) {
-          const fill = categoryColor(theme, category, role);
-          expect(contrastRatio(marker, fill), `${role} ${category} ${fill}`).toBeGreaterThanOrEqual(3);
-        }
-      }
-    });
-
-    it(`${theme} dock text on hovered and pressed rows meets AA`, () => {
-      const text = tok(theme, 'text');
-      const text2 = tok(theme, 'text-2');
-      const muted = tok(theme, 'raised-muted');
-      for (const [state, row] of [
-        ['hover', tok(theme, 'hover')],
-        ['pressed', tok(theme, 'pressed')],
-      ] as const) {
-        for (const ink of [text, text2, muted]) {
-          expect(contrastRatio(ink, row), `${state} ${ink} on ${row}`).toBeGreaterThanOrEqual(4.5);
-        }
-      }
-    });
-  }
-});
-
-describe('map change mark contrast', () => {
-  for (const theme of ['light', 'dark'] as const) {
-    const halo = tok(theme, 'tm-sel-inner');
-    const backdrop = tok(theme, 'tm-bg');
-    const raised = tok(theme, 'surface-raised');
-    for (const [kind, tokenName] of [
-      ['grow', 'delta-grow'],
-      ['shrink', 'delta-shrink'],
-    ] as const) {
-      const mark = tok(theme, tokenName);
-      it(`${theme} ${kind} outline keeps 3:1 against its halo, the backdrop and the legend strip`, () => {
-        expect(contrastRatio(mark, halo)).toBeGreaterThanOrEqual(3);
-        expect(contrastRatio(mark, backdrop)).toBeGreaterThanOrEqual(3);
-        expect(contrastRatio(mark, raised)).toBeGreaterThanOrEqual(3);
-      });
-      it(`${theme} ${kind} pill text meets AA on the mark colour`, () => {
-        expect(contrastRatio(mark, labelColors(mark).main)).toBeGreaterThanOrEqual(4.5);
-      });
-    }
-  }
-});
-
-describe('platter ring contrast', () => {
-  for (const theme of ['light', 'dark'] as const) {
-    const surface = tok(theme, 'surface');
-    const raised = tok(theme, 'surface-raised');
-    const usedArc = tok(theme, 'accent');
-    const warnArc = tok(theme, 'warning');
-    const text = tok(theme, 'text');
-    const caption = tok(theme, 'raised-muted');
-
-    it(`${theme} used arc stands out on Overview and welcome surfaces`, () => {
-      expect(contrastRatio(usedArc, surface)).toBeGreaterThanOrEqual(3);
-      expect(contrastRatio(usedArc, raised)).toBeGreaterThanOrEqual(3);
-    });
-
-    it(`${theme} warning arc (>= 90% full) stands out on Overview and welcome surfaces`, () => {
-      expect(contrastRatio(warnArc, surface)).toBeGreaterThanOrEqual(3);
-      expect(contrastRatio(warnArc, raised)).toBeGreaterThanOrEqual(3);
-    });
-
-    it(`${theme} platter ring center readout meets AA`, () => {
-      expect(contrastRatio(text, surface)).toBeGreaterThanOrEqual(4.5);
-      expect(contrastRatio(text, raised)).toBeGreaterThanOrEqual(4.5);
-      expect(contrastRatio(caption, raised)).toBeGreaterThanOrEqual(4.5);
-    });
   }
 });

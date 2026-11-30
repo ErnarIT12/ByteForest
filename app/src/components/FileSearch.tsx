@@ -1,8 +1,8 @@
 import { useMemo, useState } from 'react';
 import type { FileCategory, FileFilter, SearchKind } from '../api';
 import { formatBytes, formatInt } from '../format';
-import { useColorScheme } from '../hooks/useColorScheme';
 import { useFileSearch } from '../hooks/useFileSearch';
+import { useEffectiveTheme, useMapPalette } from '../hooks/useSettings';
 import { presetFilter, type SearchPresetId } from '../searchPresets';
 import { useAppStore, type SearchPreset } from '../store';
 import { strings } from '../strings';
@@ -35,7 +35,8 @@ export function FileSearch(props: FileSearchProps) {
 function FileSearchBody({ scanId, active, onOpen, opening, navigationError, initialPreset }: FileSearchProps & {
   initialPreset: SearchPreset | null;
 }) {
-  const theme = useColorScheme();
+  const theme = useEffectiveTheme();
+  const palette = useMapPalette();
   const isMac = useAppStore((s) => s.isMac);
   const isLive = useAppStore((s) => s.resultSource.kind === 'live');
   const writable = useAppStore((s) => !s.scanning && s.resultSource.kind === 'live');
@@ -258,7 +259,7 @@ function FileSearchBody({ scanId, active, onOpen, opening, navigationError, init
                   <span
                     className="category-dot"
                     aria-hidden="true"
-                    style={{ background: categoryColor(theme, type, 'file') }}
+                    style={{ background: categoryColor(theme, type, 'file', palette) }}
                   />
                   {strings.categoryNames[type]}
                   {count !== undefined && count > 0 && <small>{formatInt(count)}</small>}
