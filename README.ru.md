@@ -1,186 +1,239 @@
 <p align="center">
-  <img src="assets/logo.png" alt="Логотип ByteForest" width="120">
+  <img src="assets/logo.png" alt="Логотип ByteForest" width="112">
 </p>
 
 <h1 align="center">ByteForest</h1>
 
-<p align="center"><b>Быстрый анализатор дискового пространства с открытым исходным кодом для Windows и macOS.</b></p>
-
-<p align="center"><a href="README.md">English</a> | <b>Русский</b> | <a href="README.kk.md">Қазақша</a> | <a href="README.zh-CN.md">简体中文</a> | <a href="README.es.md">Español</a> | <a href="README.de.md">Deutsch</a> | <a href="README.ja.md">日本語</a></p>
+<p align="center">Офлайн-анализатор дискового пространства для Windows и macOS на Rust с настольным интерфейсом и CLI.</p>
 
 <p align="center">
-  <a href="https://github.com/ErnarIT12/byteforest/actions/workflows/ci.yml"><img alt="CI" src="https://img.shields.io/github/actions/workflow/status/ErnarIT12/byteforest/ci.yml?branch=main&label=CI"></a>
-  <a href="https://github.com/ErnarIT12/byteforest/releases"><img alt="Release" src="https://img.shields.io/github/v/release/ErnarIT12/byteforest?include_prereleases"></a>
-  <a href="#лицензия"><img alt="License: MIT OR Apache-2.0" src="https://img.shields.io/badge/license-MIT%20OR%20Apache--2.0-blue"></a>
-  <img alt="Platform: Windows 10/11" src="https://img.shields.io/badge/platform-Windows%2010%2F11-0078D4">
-  <img alt="Platform: macOS 15+ beta" src="https://img.shields.io/badge/macOS-15%2B%20beta-444444">
+  <a href="https://github.com/ErnarIT12/ByteForest/actions/workflows/ci.yml"><img alt="Статус CI" src="https://img.shields.io/github/actions/workflow/status/ErnarIT12/ByteForest/ci.yml?branch=main&style=flat-square&label=CI"></a>
+  <a href="https://github.com/ErnarIT12/ByteForest/releases"><img alt="Последний релиз" src="https://img.shields.io/github/v/release/ErnarIT12/ByteForest?include_prereleases&style=flat-square&label=release"></a>
+  <a href="https://github.com/ErnarIT12/ByteForest/releases"><img alt="Всего загрузок" src="https://img.shields.io/github/downloads/ErnarIT12/ByteForest/total?style=flat-square&label=downloads"></a>
+  <a href="#лицензия"><img alt="Лицензия: MIT OR Apache-2.0" src="https://img.shields.io/badge/license-MIT%20OR%20Apache--2.0-blue?style=flat-square"></a>
+  <img alt="Платформы: Windows и macOS" src="https://img.shields.io/badge/platforms-Windows%20%7C%20macOS-555555?style=flat-square">
 </p>
 
-## Первое сканирование
+<p align="center">
+  <a href="#загрузка">Загрузка</a> ·
+  <a href="#возможности">Возможности</a> ·
+  <a href="#cli">CLI</a> ·
+  <a href="#сборка-из-исходников">Сборка из исходников</a> ·
+  <a href="#участие-в-проекте">Участие в проекте</a>
+</p>
 
-1. [Скачать ByteForest](https://github.com/ErnarIT12/ByteForest/releases).
-2. Нажмите **Choose folder…**, чтобы проверить одну папку, или **Scan drive**, чтобы просканировать выбранный диск.
-3. Дважды щёлкните папку на карте, чтобы открыть её. Вернуться на уровень выше можно по пути над картой.
+<p align="center">
+  <a href="README.md">English</a> ·
+  <a href="README.ru.md">Русский</a> ·
+  <a href="README.kk.md">Қазақша</a> ·
+  <a href="README.zh-CN.md">简体中文</a> ·
+  <a href="README.es.md">Español</a> ·
+  <a href="README.de.md">Deutsch</a> ·
+  <a href="README.ja.md">日本語</a>
+</p>
 
-![Первый запуск в Windows](docs/screenshots/windows-first-scan.png)
+![Карта диска ByteForest с treemap, деревом папок и панелью сведений в теме Graphite](docs/screenshots/macos-treemap-graphite.png)
 
-## Крупные файлы
+*Скриншоты сделаны на вымышленных демо-данных.*
 
-Откройте **Largest files**, чтобы отфильтровать текущий скан по типу или размеру. Отметьте файлы и перейдите в **Cleanup**, чтобы проверить пути перед перемещением в Корзину.
+## Зачем нужен ByteForest
 
-![Крупные файлы](docs/screenshots/windows-largest-files.png)
+Поиск того, что занимает диск, идёт медленно, когда анализатор обходит сотни тысяч файлов и папок по одной. На томах NTFS в Windows с правами администратора ByteForest читает главную таблицу файлов (MFT) напрямую, а при необходимости переходит на чтение по одной записи или параллельный обход каталогов.
 
-![ByteForest в macOS с картой Treemap, деревом папок и панелью сведений в теме Graphite](docs/screenshots/macos-treemap-graphite.png)
+Интерактивные карты treemap и sunburst синхронизированы с деревом папок, а очередь Cleanup переносит выбранные элементы в Корзину только после подтверждения. Автоматические снимки `.bfsnap` отслеживают изменения во времени, и всё работает офлайн на вашем компьютере.
 
-*Скриншоты сделаны в macOS на вымышленных демо-данных.*
-
-## Молниеносное сканирование: MFT и обход папок, с исключениями
-
-На томах NTFS ByteForest читает главную таблицу файлов (MFT) напрямую, а не спрашивает Windows о каждой папке по очереди. Это разница между секундами и минутами.
+### Производительность
 
 | Скан | Режим | Записей | Время |
-|---|---|---|---|
+| --- | --- | --- | --- |
 | `C:` на ПК с Windows 11 | MFT (запись за записью), с правами администратора | ~1,25 млн | ~2,2 с |
 | Раннер GitHub Actions | MFT | ~1,2 млн файлов | 11,6 с |
 | Раннер GitHub Actions | Обход папок | ~1,2 млн файлов | 541 с |
 
-Это цифры с отдельных машин, а не формальный бенчмарк; измерьте свои командой `byteforest bench` (см. [Использование](#использование)).
+Это цифры с отдельных машин, а не формальный бенчмарк. Измерьте свои тома командой `byteforest bench C: --runs 3`.
 
-- **Сканирование MFT** томов NTFS. Нужны Windows и права администратора.
-- **Запасной режим по одной записи**, когда прямое чтение тома заблокировано (например, античит-драйверами): MFT читается запись за записью через файловую систему, и это всё ещё быстро.
-- **Обход папок** без прав администратора, на томах не NTFS и всегда на macOS, где сканирования MFT нет. На больших томах он заметно медленнее.
-- **Кнопка «Fast scan (admin)»** (Windows): перезапускает ByteForest с правами администратора и сама продолжает скан. Настройка **«Always run as administrator»** делает быстрым каждый запуск.
-- **Исключения из скана**: в настройках можно исключить имена и шаблоны (`*` и `?`, например `node_modules` или `*.tmp`), которые срабатывают в любой папке, либо абсолютный путь внутри сканируемой папки. Исключённое не входит ни в какие итоги, а в строке состояния видно, сколько оставлено за бортом.
-- **Поиск по всему скану** в **Largest Files**: по имени, расширению и минимальному размеру, а также пресеты в один клик для типичных «пожирателей места» (`node_modules`, `target`, `.venv`, `.git`, образы дисков, файлы больше 1 ГБ) с суммарным размером, который можно освободить.
-- **Отчёты CSV и JSON** по любой папке для таблиц и скриптов (**Export report…**).
-- **Консольная утилита**: диски, сканирование, снимки, исключения, отчёты, замеры.
+## Возможности
 
-## Интерактивное исследование: Treemap и Sunburst
+### Сканирование
 
-- **Дерево папок** с размером, долей от родителя, числом файлов и датой изменения.
-- **Squarified treemap** и **диаграмма Sunburst**; переключатель **Treemap | Sunburst** находится над картой. Обе карты поддерживают увеличение папки, «хлебные крошки», подсказки, управление с клавиатуры и контекстное меню.
-- **Синхронное выделение** в дереве, на карте и в строке состояния. Двойной щелчок открывает папку; вернуться можно через «хлебные крошки», стрелку вверх или колесо мыши.
-- **Разбивка по типам файлов** для выбранной папки (категории и самые крупные расширения) и режим цвета карт **Folders / File types** с легендой.
-- **Контекстное меню** (правая кнопка, также Shift+F10) в дереве и на картах: открыть, показать в Проводнике/Finder, скопировать путь или переместить в Корзину после подтверждения. Всё обновляется сразу, без повторного скана.
+- **Сканирование NTFS MFT (Windows)**: при правах администратора читает MFT блоками напрямую, переключаясь на чтение по одной записи, если прямой доступ к тому заблокирован.
+- **Параллельный обход каталогов**: автоматически используется без прав администратора, на томах не NTFS и в macOS.
+- **Повышение прав (Windows)**: **Fast scan (admin)** перезапускает приложение с повышенными правами и продолжает скан; в настройках есть **Always run as administrator**.
+- **Исключения из скана**: пропускайте имена, шаблоны (`*`, `?`, например `node_modules` или `*.tmp`) или конкретные абсолютные пути; объём исключённого виден в строке состояния.
 
-![ByteForest в macOS с диаграммой Sunburst и панелью сведений в теме Silver](docs/screenshots/macos-sunburst-silver.png)
+### Визуализация
 
-## Cleanup, автоснимки и сравнение
+- **Treemap и Sunburst**: переключение между squarified treemap и 6-кольцевой диаграммой sunburst с увеличением двойным щелчком, «хлебными крошками», подсказками и навигацией с клавиатуры.
+- **Синхронизированное дерево и инспектор**: выделение синхронизировано между деревом, картой и панелью сведений (размер, оценка занятого места, доля, число файлов, дата изменения, типы файлов).
+- **Режимы цвета и отчёты**: раскраска карт по **Folders** или **File types** с легендой и экспорт любой папки в CSV или JSON через **Export report…**.
 
-- **Cleanup (список на удаление)**: добавляйте файлы и папки из дерева, с карт или из инспектора (клавиша Delete или правая кнопка), следите за общим размером в разделе Cleanup и переносите всё в Корзину одним подтверждённым действием. Пока вы не подтвердите, ничего не удаляется, а то, что не удалось переместить, остаётся в списке с указанием причины.
-- **Снимки**: сохраните скан в небольшой файл `.bfsnap`, а позже сравните с ним новый скан и увидите, что выросло, уменьшилось или появилось. Представление Changes показывает самый большой прирост.
-- **Подсветка различий на обеих картах**: при сравнении выросшие, новые и уменьшившиеся элементы обводятся в treemap и sunburst (сплошной, точечной и пунктирной линией) с подписью изменения размера.
-- **Автоматические снимки**: каждый завершённый скан сохраняется в фоне (по умолчанию последние 10; в настройках от 0 до 50 или выключено). Откройте любой из боковой панели мгновенно и только для чтения, без повторного сканирования, либо сравните с текущим сканом.
-- **Сравнение в CLI**: `byteforest scan <target> --save-snapshot <FILE>` и `--diff <FILE>` (см. [Использование](#использование)).
+![Диаграмма Sunburst, дерево папок и панель сведений ByteForest в теме Silver](docs/screenshots/macos-sunburst-silver.png)
 
-## Минималистичный интерфейс и 100% офлайн-приватность
+### Поиск и очистка
 
-- **Минималистичный интерфейс в духе Radix** с единой левой боковой панелью: диски, «Рабочий стол», «Загрузки» и «Документы», недавние сканы и Cleanup; панель сворачивается в рейку значков.
-- Темы **Graphite (тёмная, по умолчанию) и Silver (светлая)** или выбор по системной теме, с контрастом по WCAG AA. Эффекты наведения учитывают настройку уменьшения анимации.
-- **Полностью офлайн.** Нет телеметрии, учётной записи и проверки обновлений, а код не делает сетевых запросов. Окно приложения может обращаться только к локальному Rust-бэкенду; Content Security Policy ничего другого не разрешает.
-- **Ваши данные остаются на вашем компьютере.** Настройки хранятся в `%APPDATA%\ByteForest\settings.json`, логи в `%LOCALAPPDATA%\ByteForest\logs`. Автоматические снимки (имена и размеры просканированных элементов) лежат в `%LOCALAPPDATA%\dev.byteforest.app\snapshots\auto` (на macOS `~/Library/Application Support/dev.byteforest.app/snapshots/auto`); их можно отключить или ограничить в настройках.
+- **Крупные файлы и пресеты**: фильтрация по имени, расширению, типу или размеру, а также пресеты в одну строку (`Cache folders`, `node_modules`, `target`, `.venv`, `.git`, `Disk images`, `Over 1 GB`) с освобождаемым объёмом.
+- **Поиск точных дубликатов**: откройте **Duplicates** или **Find duplicates here** для любой папки, чтобы проверить совпадения по BLAKE3, отфильтровать результаты и применить **Keep oldest**, **Keep newest** или **Keep shortest path**.
+- **Поэтапная очистка (Cleanup)**: добавляйте элементы в очередь из любого вида (`Delete` или правый клик), проверяйте пути и суммарный размер в **Cleanup** и переносите всё в Корзину одним подтверждённым действием.
 
-## Установка
+| Крупные файлы и пресеты кешей | Проверенные дубликаты BLAKE3 |
+| --- | --- |
+| ![Таблица крупных файлов и пресеты в теме Graphite](docs/screenshots/windows-largest-files.png) | ![Поиск дубликатов с группами BLAKE3 в теме Graphite](docs/screenshots/duplicates-graphite.png) |
 
-1. Откройте страницу [Releases](https://github.com/ErnarIT12/byteforest/releases).
-2. Скачайте одно из:
-   - установщик: `ByteForest_<версия>_x64-setup.exe` (NSIS) или `ByteForest_<версия>_x64_en-US.msi`;
-   - портативную консольную утилиту: `byteforest-cli-v<версия>-x64.zip`.
-3. При желании сверьте загрузку с `SHA256SUMS.txt` из того же релиза: `Get-FileHash <файл> -Algorithm SHA256`.
+### Сравнение во времени
 
-Сборки **пока не подписаны**, поэтому Windows SmartScreen покажет предупреждение. Выберите «Подробнее», затем «Выполнить в любом случае», если доверяете загрузке.
+- **Снимки и Changes**: сохраните любой скан в `.bfsnap` и сравните с более поздним сканом, чтобы увидеть итоговую разницу, наибольший прирост (**Changes**) и удалённые элементы.
+- **Подсветка различий на картах**: treemap и sunburst обводят выросшие (сплошной), новые (точечной) и уменьшившиеся (пунктирной) элементы с подписями изменения размера.
+- **Автоматические снимки**: завершённые сканы сохраняются в фоне (последние 10 по умолчанию; 0–50 или **Off** в настройках) и открываются из **Scan history** только для чтения без пересканирования.
 
-Установщик ставит ByteForest для всех пользователей, в Program Files.
+### Обзор системы
 
-Требования: Windows 10/11 x64 и WebView2 (на Windows 11 установлен заранее; на Windows 10 установщик загрузит его при необходимости).
+- **Индикаторы ресурсов**: при запуске открывается **Overview** с кольцевыми индикаторами ЦП, памяти и дисков (нажатие на диск запускает скан) и предупреждающим тоном при заполнении диска от 90%.
+- **Единый график Load**: один широкий 60-секундный график отображает ЦП и память вместе с живой легендой.
+- **Группировка Top apps**: объединяет процессы одного исполняемого файла со счётчиком (например, `×24`), суммарной памятью и % ЦП; по клику раскрывается до 10 процессов, доступна сортировка **Memory** / **CPU**.
+- **Опрос только пока окно видимо**: переиспользуемый сборщик `sysinfo` в Rust опрашивается каждые 2 секунды только пока открыта вкладка **Overview** и окно видимо.
 
-### Бета-версия для macOS
+![Панель Overview в ByteForest в теме Graphite](docs/screenshots/overview-graphite.png)
 
-Скачайте универсальный DMG из [GitHub Releases](https://github.com/ErnarIT12/byteforest/releases), сверьте его с SHA256SUMS.txt и перенесите ByteForest в «Программы». Бета работает на Apple Silicon и Intel с macOS 15 или новее. У сборки ad hoc-подпись. Поскольку она не нотариализована Apple, Gatekeeper может запросить подтверждение первого запуска в разделе «Конфиденциальность и безопасность». [Инструкция Apple](https://support.apple.com/en-us/102445)
+### Командная строка
 
-ByteForest предлагает домашнюю папку, том данных Mac, локальные диски и системный выбор папки. Приложение сканирует с правами текущего пользователя. Число пропущенных записей видно в строке состояния. Занятое место показано приблизительно. Клоны APFS, общие блоки и снимки могут влиять на расхождение с общим объёмом тома.
+- **Автоматизация и скрипты**: список дисков, сканирование с исключениями, экспорт CSV/JSON, сохранение и сравнение снимков `.bfsnap`, поиск дубликатов BLAKE3 и замеры `byteforest bench`. См. [CLI](#cli).
 
-## Использование
+### Темы и офлайн-приватность
 
-После сканирования откройте **Largest Files**, чтобы найти файлы по имени, расширению или размеру во всех просканированных папках. Выберите результат, чтобы перейти к нему в дереве и на карте. В панели сведений можно скопировать путь или показать элемент в Проводнике или Finder.
+- **Темы Graphite и Silver**: встроенные **Graphite** (тёмная, по умолчанию), **Silver** (светлая) и системная тема, контрастность WCAG AA, табличные цифры и поддержка уменьшения анимации.
+- **Полностью офлайн**: нет телеметрии, учётных записей и проверки обновлений; Content Security Policy окна разрешает только локальный IPC с Rust.
+- **Локальное хранение данных**:
+  - Настройки: `%APPDATA%\ByteForest\settings.json` (Windows) · `~/Library/Application Support/ByteForest/settings.json` (macOS)
+  - Логи: `%LOCALAPPDATA%\ByteForest\logs` (Windows) · `~/Library/Logs/ByteForest/logs` (macOS)
+  - Автоматические снимки: `%LOCALAPPDATA%\dev.byteforest.app\snapshots\auto` (Windows) · `~/Library/Application Support/dev.byteforest.app/snapshots/auto` (macOS)
 
-**Приложение.** Выберите диск и нажмите **Scan** или **Fast scan (admin)**, чтобы перезапуститься с повышенными правами и сразу просканировать. Выделяйте папки в дереве или прямоугольники в treemap (выделение синхронно). Двойной щелчок по папке на карте открывает её; вернуться можно через «хлебные крошки», стрелку вверх или колесо мыши.
+## Загрузка
 
-**Исключения.** В настройках (**Excluded from scans**) добавьте имена или шаблоны (`node_modules`, `*.tmp`, `$RECYCLE.BIN`): они срабатывают в любой папке. Полный путь (`C:\Windows\WinSxS`) исключает только эту папку. Правила действуют со следующего скана; пути вне сканируемого места игнорируются. В строке состояния видно, сколько исключено.
+Скачайте файлы последнего релиза на странице [GitHub Releases](https://github.com/ErnarIT12/ByteForest/releases).
 
-**CLI.**
+| Платформа | Архитектура | Файл | Формат |
+| --- | --- | --- | --- |
+| Windows 10/11 | x64 | `ByteForest_<version>_x64-setup.exe` | Установщик NSIS (Program Files, для всех пользователей) |
+| Windows 10/11 | x64 | `ByteForest_<version>_x64_en-US.msi` | Установщик MSI (Program Files, для всех пользователей) |
+| Windows 10/11 | x64 | `byteforest-cli-v<version>-x64.zip` | Портативный CLI `byteforest.exe` |
+| macOS 15+ (бета) | Apple Silicon и Intel | `ByteForest_<version>_universal.dmg` | Универсальный образ диска (`ByteForest.app`) |
 
-```text
-byteforest drives                    # список доступных дисков
-byteforest scan C: --top 20          # скан и 20 самых больших элементов
-byteforest scan C: --top 20 --json   # то же, в JSON
-byteforest bench C: --runs 3         # замер скана три раза
-byteforest scan C: --save-snapshot before.bfsnap                         # сохранить снимок скана
-byteforest scan C: --diff before.bfsnap                                  # показать изменения с момента снимка
-byteforest scan C: --exclude node_modules --exclude "C:\Windows\WinSxS"  # пропустить имена и пути
-byteforest scan D:\Projects --export report.csv --export-depth 3         # записать отчёт CSV (можно и .json)
+Каждый релиз содержит файл `SHA256SUMS.txt` для проверки контрольных сумм:
+
+```powershell
+# Windows (PowerShell)
+Get-FileHash <file> -Algorithm SHA256
 ```
 
-Для MFT-сканера запускайте CLI из терминала с правами администратора.
+```bash
+# macOS
+shasum -a 256 <file>
+```
+
+### Примечания для Windows
+
+- Требуются Windows 10/11 x64 и WebView2 (в Windows 11 установлен заранее; в Windows 10 установщик скачает его при отсутствии).
+- Сборки пока не имеют цифровой подписи, поэтому Windows SmartScreen может показать предупреждение. После сверки контрольной суммы выберите **Подробнее**, затем **Выполнить в любом случае**.
+- Установщики устанавливают программу на весь компьютер в каталог Program Files.
+- Прямое сканирование NTFS MFT требует прав администратора; без них и на томах не NTFS используется обход каталогов.
+
+### Примечания для macOS (бета)
+
+- Требуется macOS 15 или новее на Apple Silicon или Intel. Откройте DMG и перетащите `ByteForest.app` в папку **Программы**.
+- Сборки имеют ad hoc-подпись и не нотариализованы Apple, поэтому при первом запуске Gatekeeper может запросить разрешение в разделе **Конфиденциальность и безопасность** ([инструкция Apple](https://support.apple.com/en-us/102445)).
+- ByteForest сканирует домашнюю папку, том данных Mac, локальные диски и любые папки из системного диалога методом обхода каталогов с правами текущего пользователя. Пропущенные записи отображаются в строке состояния, а клоны APFS, общие блоки и снимки могут вызывать расхождение сумм скана с общим занятым местом тома.
+
+## Быстрый старт
+
+1. Установите ByteForest со страницы [GitHub Releases](https://github.com/ErnarIT12/ByteForest/releases) и запустите приложение.
+2. На экране **Overview** оцените загрузку ЦП, памяти и дисков, затем нажмите на кольцо нужного диска или выберите расположение (**Choose folder…**) в боковой панели.
+3. На дисках NTFS в Windows нажмите **Fast scan (admin)**, чтобы перезапуститься с правами администратора для прямого сканирования MFT.
+4. Исследуйте результаты на карте **Treemap** или **Sunburst** (двойной щелчок открывает папку, «хлебные крошки» или колесо мыши возвращают на уровень выше), проверьте **Largest files** и **Duplicates**, а перед переносом в Корзину просмотрите очередь в **Cleanup**.
+
+## CLI
+
+Для использования сканера NTFS MFT в Windows запускайте `byteforest` из терминала с правами администратора.
+
+```text
+byteforest drives                                                     # список смонтированных дисков (поддерживается --json)
+byteforest scan C: --top 20                                           # сканирование и вывод 20 крупнейших элементов
+byteforest scan C: --top 20 --json                                    # тот же вывод в JSON
+byteforest scan C: --save-snapshot before.bfsnap                      # сохранение снимка .bfsnap
+byteforest scan C: --diff before.bfsnap                               # сравнение скана со снимком (поддерживается --json)
+byteforest scan C: --exclude node_modules --exclude "C:\Windows\WinSxS"
+byteforest scan D:\Projects --export report.csv --export-depth 3 --export-rows 10000
+byteforest dupes D:\Photos --min-size 10M --top 20                    # точные дубликаты BLAKE3 (--include-hidden, --exclude, --json)
+byteforest bench C: --runs 3                                          # несколько сканов с замером времени и памяти
+```
+
+Флаг `--export` записывает JSON, если путь заканчивается на `.json`, иначе CSV (`--export-depth` принимает значения `0..=16`, по умолчанию `2`; `--export-rows` — `1..=1000000`, по умолчанию `10000`).
 
 ## Сборка из исходников
 
-Нужно: Rust (тулчейн закреплён в `rust-toolchain.toml`), Visual Studio Build Tools с MSVC x64 и Windows SDK, Node.js LTS.
+Необходимые компоненты:
+
+- Rust stable (закреплён в `rust-toolchain.toml`)
+- Node.js 24 или новее
+- Windows: Visual Studio Build Tools (тулчейн MSVC x64 и Windows SDK)
+- macOS: Xcode Command Line Tools (и обе цели Rust `aarch64-apple-darwin` и `x86_64-apple-darwin` для универсальной сборки)
 
 ```powershell
-git clone https://github.com/ErnarIT12/byteforest.git
+git clone https://github.com/ErnarIT12/ByteForest.git
 cd byteforest
 npm --prefix app ci
-npm --prefix app run tauri build   # установщики
-cargo test --workspace             # тесты (сначала соберите фронтенд: npm --prefix app run build)
+npm --prefix app run build         # соберите фронтенд перед командами Cargo по всему workspace
+cargo test --workspace             # тесты Rust
+npm --prefix app test              # тесты фронтенда
+npm --prefix app run tauri build   # сборка установщиков
 ```
 
-Рабочий процесс и тесты, требующие прав администратора, описаны в [CONTRIBUTING.md](CONTRIBUTING.md).
+Запуск настольного приложения в режиме разработки:
 
-На macOS установите Xcode Command Line Tools и обе цели Rust. Для сборки используйте `npm --prefix app run tauri build -- --target universal-apple-darwin --bundles dmg`. [Руководство Tauri по сборке DMG](https://v2.tauri.app/distribute/dmg/)
-
-## Архитектура
-
-```mermaid
-flowchart LR
-  ntfs[bf-ntfs<br/>NTFS-разбор] --> scan[bf-scan<br/>сканеры]
-  core[bf-core<br/>дерево + раскладка treemap] --> scan
-  scan --> cli[bf-cli<br/>CLI byteforest]
-  scan --> app[app/src-tauri<br/>команды Tauri]
-  app --> ui[app/src<br/>интерфейс React]
+```powershell
+npm --prefix app run tauri dev
 ```
 
-- `bf-ntfs`: чистый разбор NTFS по срезам байтов, без Windows API.
-- `bf-core`: модель дерева, агрегаты размеров и раскладка treemap, без Windows API.
-- `bf-scan`: `MftScanner` и `WalkScanner`, плюс автоматический выбор режима.
-- `bf-cli`: консольная утилита `byteforest`.
-- `app`: оболочка Tauri (`src-tauri`) и интерфейс на React + TypeScript (`src`).
+Сборка универсального DMG на macOS:
 
-Просканированное дерево остаётся в Rust. Интерфейс запрашивает только срезы: потомков одной папки (не больше 1000 узлов) или прямоугольники одного вида treemap (не больше 20 000).
+```bash
+npm --prefix app run tauri build -- --target universal-apple-darwin --bundles dmg
+```
 
-## Планы
+Проверки стиля (`cargo fmt`, `cargo clippy`, `cargo deny check`, `typecheck`, `lint`) и интеграционные тесты MFT с правами администратора (`BF_ADMIN_TESTS=1`) описаны в [CONTRIBUTING.md](CONTRIBUTING.md).
 
-- Память не больше 120 байт на запись (сейчас около 400).
-- Инкрементальные пересканы по журналу USN в NTFS.
-- Локализованный интерфейс.
+## Структура проекта
+
+```text
+ByteForest/
+├── crates/
+│   ├── bf-ntfs/        # Чистый парсер томов NTFS и записей MFT (без Windows API)
+│   ├── bf-core/        # Дерево файлов, агрегаты, раскладки treemap/sunburst, снимки, отчёты (без Windows API)
+│   ├── bf-scan/        # Сканер NTFS MFT (прямой + по записям), параллельный обход каталогов, проверка дубликатов BLAKE3
+│   └── bf-cli/         # Консольная утилита `byteforest` (drives, scan, dupes, bench)
+└── app/
+    ├── src/            # Интерфейс React 19 + TypeScript, хранилища Zustand, тесты Vitest
+    └── src-tauri/      # Оболочка Tauri 2, команды IPC, сборщик sysinfo для Overview, интеграция с Корзиной
+```
+
+Просканированное дерево остаётся в памяти Rust; интерфейс запрашивает ограниченные срезы (до 1 000 дочерних элементов папки или до 20 000 элементов карты на один вид).
 
 ## Участие в проекте
 
-Issues и pull request'ы приветствуются. Сначала прочитайте [CONTRIBUTING.md](CONTRIBUTING.md) и [Кодекс поведения](CODE_OF_CONDUCT.md).
+Issues и pull request'ы приветствуются. Перед отправкой pull request ознакомьтесь с [CONTRIBUTING.md](CONTRIBUTING.md) и [Кодексом поведения](CODE_OF_CONDUCT.md).
 
 ## Безопасность
 
-О уязвимостях сообщайте приватно, как описано в [SECURITY.md](SECURITY.md).
+Об уязвимостях сообщайте приватно через GitHub Security Advisories, как описано в [SECURITY.md](SECURITY.md). Не открывайте публичные issue по вопросам безопасности.
 
 ## Лицензия
 
-Лицензируется на ваш выбор по одной из:
+Проект распространяется под двойной лицензией на ваш выбор:
 
 - Apache License, Version 2.0 ([LICENSE-APACHE](LICENSE-APACHE))
-- лицензия MIT ([LICENSE-MIT](LICENSE-MIT))
+- MIT License ([LICENSE-MIT](LICENSE-MIT))
 
-Если вы явно не указали иное, любой вклад, намеренно отправленный для включения в проект, лицензируется так же, как выше, без дополнительных условий.
+Если вы явно не указали иное, любой вклад, намеренно отправленный для включения в этот репозиторий, распространяется под обеими указанными лицензиями без дополнительных условий.
 
 ## Благодарности
 
-Вдохновлено анализаторами диска WinDirStat и WizTree. Минималистичный интерфейс вдохновлён UX проекта [Radix](https://github.com/colinvkim/Radix) (MIT); его код не используется. Значки взяты из [Lucide](https://lucide.dev) (ISC).
+Построено с использованием [Tauri](https://v2.tauri.app), [React](https://react.dev), [Zustand](https://zustand-demo.pmnd.rs), [TanStack Virtual](https://tanstack.com/virtual), [sysinfo](https://github.com/GuillaumeGomez/sysinfo), [BLAKE3](https://github.com/BLAKE3-team/BLAKE3), [Rayon](https://github.com/rayon-rs/rayon), [clap](https://github.com/clap-rs/clap) и [trash](https://github.com/Byron/trash-rs). Значки взяты из [Lucide](https://lucide.dev) (ISC). Проект вдохновлён WinDirStat и WizTree; минималистичный интерфейс заимствует идеи UX из [Radix](https://github.com/colinvkim/Radix) (MIT), код Radix не используется.

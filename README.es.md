@@ -1,186 +1,239 @@
 <p align="center">
-  <img src="assets/logo.png" alt="Logotipo de ByteForest" width="120">
+  <img src="assets/logo.png" alt="Logotipo de ByteForest" width="112">
 </p>
 
 <h1 align="center">ByteForest</h1>
 
-<p align="center"><b>Un analizador rápido y de código abierto del espacio en disco para Windows y macOS.</b></p>
-
-<p align="center"><a href="README.md">English</a> | <a href="README.ru.md">Русский</a> | <a href="README.kk.md">Қазақша</a> | <a href="README.zh-CN.md">简体中文</a> | <b>Español</b> | <a href="README.de.md">Deutsch</a> | <a href="README.ja.md">日本語</a></p>
+<p align="center">Analizador de espacio en disco sin conexión para Windows y macOS, escrito en Rust con interfaz de escritorio y CLI.</p>
 
 <p align="center">
-  <a href="https://github.com/ErnarIT12/byteforest/actions/workflows/ci.yml"><img alt="CI" src="https://img.shields.io/github/actions/workflow/status/ErnarIT12/byteforest/ci.yml?branch=main&label=CI"></a>
-  <a href="https://github.com/ErnarIT12/byteforest/releases"><img alt="Release" src="https://img.shields.io/github/v/release/ErnarIT12/byteforest?include_prereleases"></a>
-  <a href="#licencia"><img alt="License: MIT OR Apache-2.0" src="https://img.shields.io/badge/license-MIT%20OR%20Apache--2.0-blue"></a>
-  <img alt="Platform: Windows 10/11" src="https://img.shields.io/badge/platform-Windows%2010%2F11-0078D4">
-  <img alt="Platform: macOS 15+ beta" src="https://img.shields.io/badge/macOS-15%2B%20beta-444444">
+  <a href="https://github.com/ErnarIT12/ByteForest/actions/workflows/ci.yml"><img alt="Estado de CI" src="https://img.shields.io/github/actions/workflow/status/ErnarIT12/ByteForest/ci.yml?branch=main&style=flat-square&label=CI"></a>
+  <a href="https://github.com/ErnarIT12/ByteForest/releases"><img alt="Última versión" src="https://img.shields.io/github/v/release/ErnarIT12/ByteForest?include_prereleases&style=flat-square&label=release"></a>
+  <a href="https://github.com/ErnarIT12/ByteForest/releases"><img alt="Descargas totales" src="https://img.shields.io/github/downloads/ErnarIT12/ByteForest/total?style=flat-square&label=downloads"></a>
+  <a href="#licencia"><img alt="Licencia: MIT OR Apache-2.0" src="https://img.shields.io/badge/license-MIT%20OR%20Apache--2.0-blue?style=flat-square"></a>
+  <img alt="Plataformas: Windows y macOS" src="https://img.shields.io/badge/platforms-Windows%20%7C%20macOS-555555?style=flat-square">
 </p>
 
-## Primer escaneo
+<p align="center">
+  <a href="#descarga">Descarga</a> ·
+  <a href="#características">Características</a> ·
+  <a href="#cli">CLI</a> ·
+  <a href="#compilar-desde-el-código-fuente">Compilar desde el código fuente</a> ·
+  <a href="#contribuir">Contribuir</a>
+</p>
 
-1. [Descargar ByteForest](https://github.com/ErnarIT12/ByteForest/releases).
-2. Pulsa **Choose folder…** para analizar una carpeta o **Scan drive** para analizar la unidad seleccionada.
-3. Haz doble clic en una carpeta del mapa para abrirla. Usa la ruta sobre el mapa para volver.
+<p align="center">
+  <a href="README.md">English</a> ·
+  <a href="README.ru.md">Русский</a> ·
+  <a href="README.kk.md">Қазақша</a> ·
+  <a href="README.zh-CN.md">简体中文</a> ·
+  <a href="README.es.md">Español</a> ·
+  <a href="README.de.md">Deutsch</a> ·
+  <a href="README.ja.md">日本語</a>
+</p>
 
-![Primer escaneo en Windows](docs/screenshots/windows-first-scan.png)
+![Mapa de disco de ByteForest con treemap, árbol de carpetas y detalles de selección en el tema Graphite](docs/screenshots/macos-treemap-graphite.png)
 
-## Archivos grandes
+*Las capturas utilizan datos de demostración ficticios.*
 
-Abre **Largest files** para filtrar por tipo o tamaño. Marca los archivos y revisa sus rutas en **Cleanup** antes de moverlos a la Papelera.
+## Por qué ByteForest
 
-![Archivos grandes](docs/screenshots/windows-largest-files.png)
+Averiguar qué ocupa un disco resulta lento cuando un analizador recorre carpeta por carpeta cientos de miles de archivos. En volúmenes NTFS de Windows con permisos de administrador, ByteForest lee directamente la Master File Table (MFT) y recurre a la lectura registro por registro o a un recorrido paralelo de directorios cuando es necesario.
 
-![ByteForest en macOS con treemap, árbol de carpetas y panel de detalles en el tema Graphite](docs/screenshots/macos-treemap-graphite.png)
+Las vistas interactivas de treemap y sunburst se mantienen sincronizadas con el árbol de carpetas, mientras una cola de Cleanup mueve los elementos a la Papelera solo tras confirmar. Las instantáneas automáticas `.bfsnap` registran cambios en el tiempo, con todo ejecutándose sin conexión en tu equipo.
 
-*Capturas tomadas en macOS con datos de demostración ficticios.*
-
-## Análisis ultrarrápido: MFT y recorrido de directorios, con exclusiones
-
-En volúmenes NTFS, ByteForest lee directamente la Master File Table (MFT) en lugar de preguntarle a Windows por cada carpeta, una a una. Esa es la diferencia entre segundos y minutos.
+### Rendimiento
 
 | Análisis | Modo | Entradas | Tiempo |
-|---|---|---|---|
+| --- | --- | --- | --- |
 | `C:` en un PC con Windows 11 | MFT (registro a registro), con permisos de administrador | ~1,25 millones | ~2,2 s |
 | Runner de GitHub Actions | MFT | ~1,2 millones de archivos | 11,6 s |
 | Runner de GitHub Actions | Recorrido de directorios | ~1,2 millones de archivos | 541 s |
 
-Son cifras de máquinas concretas, no un benchmark formal; mide las tuyas con `byteforest bench` (consulta [Uso](#uso)).
+Son cifras de máquinas concretas, no un benchmark formal. Mide tus propios volúmenes con `byteforest bench C: --runs 3`.
 
-- **Análisis de la MFT** en volúmenes NTFS. Requiere Windows y permisos de administrador.
-- **Modo alternativo registro a registro** cuando la lectura directa del volumen está bloqueada (por ejemplo, por controladores anti-cheat): la MFT se lee un registro cada vez a través del sistema de archivos, y sigue siendo rápido.
-- **Recorrido de directorios** sin permisos de administrador, en volúmenes que no son NTFS y siempre en macOS, donde no hay análisis de la MFT. En volúmenes grandes es mucho más lento.
-- **Botón «Fast scan (admin)»** (Windows): reinicia ByteForest con permisos de administrador y reanuda el análisis automáticamente. El ajuste **«Always run as administrator»** hace que todos los inicios sean rápidos.
-- **Exclusiones del análisis**: en Ajustes puedes dejar fuera nombres y patrones (`*` y `?`, como `node_modules` o `*.tmp`) que coinciden en cualquier carpeta, o una ruta absoluta dentro de la carpeta analizada. Lo excluido no cuenta en ningún total y la barra de estado indica cuánto se ha dejado fuera.
-- **Búsqueda en todo el análisis** en **Largest Files** por nombre, extensión y tamaño mínimo, además de ajustes preestablecidos de un clic para los habituales devoradores de espacio (`node_modules`, `target`, `.venv`, `.git`, imágenes de disco, archivos de más de 1 GB) con el tamaño total que podrías recuperar.
-- **Informes CSV y JSON** de cualquier carpeta para hojas de cálculo y scripts (**Export report…**).
-- **Herramienta de línea de comandos** para unidades, análisis, instantáneas, exclusiones, informes y benchmarks.
+## Características
 
-## Exploración interactiva con Treemap y Sunburst
+### Análisis
 
-- **Árbol de carpetas** con tamaño, porcentaje respecto a la carpeta superior, número de archivos y fecha de modificación.
-- **Treemap squarified** y **gráfico Sunburst**, que se alternan con **Treemap | Sunburst** encima del mapa. Ambos permiten hacer zoom en una carpeta y ofrecen migas de pan, información emergente, navegación con teclado y menú contextual.
-- **Selección sincronizada** entre el árbol, el mapa y la barra de estado. Un doble clic abre una carpeta; para volver atrás usa las migas de pan, la flecha hacia arriba o la rueda del ratón.
-- **Desglose por tipo de archivo** de la carpeta seleccionada (categorías y extensiones principales) y modo de color **Folders / File types** para los mapas, con leyenda.
-- **Menú contextual** con clic derecho (también Mayús+F10) en el árbol y en los mapas: abrir, mostrar en el Explorador/Finder, copiar la ruta o mover a la Papelera tras confirmar. Todo se actualiza al instante, sin volver a analizar.
+- **Lectura NTFS MFT (Windows)**: Lee la MFT directamente en bloques con permisos elevados y pasa a lectura registro por registro si el acceso directo al volumen está bloqueado.
+- **Recorrido paralelo de directorios**: Se usa automáticamente sin permisos de administrador, en volúmenes no NTFS y en macOS.
+- **Controles de elevación (Windows)**: **Fast scan (admin)** reinicia con permisos elevados y reanuda el análisis; **Always run as administrator** está disponible en Ajustes.
+- **Exclusiones del análisis**: Omite nombres, comodines (`*`, `?`, como `node_modules` o `*.tmp`) o rutas absolutas concretas, mostrando el total excluido en la barra de estado.
 
-![ByteForest en macOS con el gráfico Sunburst y el panel de detalles en el tema Silver](docs/screenshots/macos-sunburst-silver.png)
+### Visualización
 
-## Cleanup, instantáneas automáticas y comparación
+- **Treemap y Sunburst**: Alterna entre un treemap squarified y un gráfico sunburst de 6 anillos con zoom por doble clic, migas de pan, información emergente y navegación por teclado.
+- **Árbol e inspector sincronizados**: La selección se mantiene sincronizada entre el árbol, el mapa y el panel de detalles (tamaño, tamaño asignado estimado, porcentaje, archivos, fecha y desglose por tipo).
+- **Modos de color e informes**: Colorea mapas por **Folders** o **File types** con leyenda y exporta cualquier carpeta a CSV o JSON con **Export report…**.
 
-- **Cleanup (pila de descarte)**: pon en cola archivos y carpetas desde el árbol, los mapas o el inspector (tecla Supr o clic derecho), consulta el total acumulado en Cleanup y mueve todo a la Papelera en un solo paso confirmado. No se borra nada hasta que confirmes, y lo que no se pueda mover permanece en la cola con el motivo.
-- **Instantáneas**: guarda un análisis en un archivo `.bfsnap` pequeño y compara con él un análisis posterior para ver qué ha crecido, disminuido o es nuevo. La vista Changes enumera los mayores aumentos.
-- **Resaltado de diferencias en ambos mapas**: al comparar, los elementos que han crecido, los nuevos y los que han disminuido se perfilan en el treemap y en el sunburst (trazo continuo, punteado y discontinuo, con el cambio de tamaño como etiqueta).
-- **Instantáneas automáticas**: cada análisis terminado se guarda en segundo plano (se conservan las últimas 10 por defecto; de 0 a 50 u Off en Ajustes). Reabre una desde la barra lateral al instante y en solo lectura, sin volver a analizar, o compárala con el análisis actual.
-- **Comparación desde la CLI**: `byteforest scan <target> --save-snapshot <FILE>` y `--diff <FILE>` (consulta [Uso](#uso)).
+![Gráfico sunburst, árbol de carpetas y detalles de selección de ByteForest en el tema Silver](docs/screenshots/macos-sunburst-silver.png)
 
-## Interfaz minimalista y privacidad 100 % sin conexión
+### Búsqueda y limpieza
 
-- **Interfaz minimalista inspirada en Radix** con una barra lateral izquierda unificada: tus unidades, Escritorio, Descargas y Documentos, análisis recientes y la Cleanup; se contrae en una columna de iconos.
-- Temas **Graphite (oscuro, el predeterminado) y Silver (claro)**, o seguir el del sistema, con contraste WCAG AA. Los efectos al pasar el cursor respetan el ajuste de movimiento reducido.
-- **Funciona totalmente sin conexión.** No hay telemetría, ni cuenta, ni comprobación de actualizaciones, y el código no hace peticiones de red. La ventana de la aplicación solo puede comunicarse con el backend local de Rust; la Content Security Policy no permite nada más.
-- **Tus datos se quedan en tu equipo.** Los ajustes se guardan en `%APPDATA%\ByteForest\settings.json` y los registros en `%LOCALAPPDATA%\ByteForest\logs`. Las instantáneas automáticas (nombres y tamaños de los elementos analizados) se guardan en `%LOCALAPPDATA%\dev.byteforest.app\snapshots\auto` (`~/Library/Application Support/dev.byteforest.app/snapshots/auto` en macOS) y se pueden desactivar o limitar en Ajustes.
+- **Archivos grandes y preajustes**: Filtra por nombre, extensión, tipo o tamaño, o usa preajustes en una fila (`Cache folders`, `node_modules`, `target`, `.venv`, `.git`, `Disk images`, `Over 1 GB`) con el espacio recuperable.
+- **Buscador de duplicados exactos**: Abre **Duplicates** o **Find duplicates here** en cualquier carpeta para verificar coincidencias exactas con BLAKE3, filtrar resultados y aplicar **Keep oldest**, **Keep newest** o **Keep shortest path**.
+- **Limpieza en cola (Cleanup)**: Pon elementos en cola desde cualquier vista (`Delete` o clic derecho), revisa rutas y tamaño total en **Cleanup** y muévelos a la Papelera en un solo paso confirmado.
 
-## Instalación
+| Archivos grandes y preajustes de caché | Duplicados verificados con BLAKE3 |
+| --- | --- |
+| ![Tabla de archivos grandes y preajustes en Graphite](docs/screenshots/windows-largest-files.png) | ![Buscador de duplicados con grupos BLAKE3 en Graphite](docs/screenshots/duplicates-graphite.png) |
 
-1. Abre la página de [Releases](https://github.com/ErnarIT12/byteforest/releases).
-2. Descarga uno de estos:
-   - el instalador: `ByteForest_<versión>_x64-setup.exe` (NSIS) o `ByteForest_<versión>_x64_en-US.msi`;
-   - la herramienta de línea de comandos portátil: `byteforest-cli-v<versión>-x64.zip`.
-3. Si quieres, verifica la descarga con `SHA256SUMS.txt` de la misma versión: `Get-FileHash <archivo> -Algorithm SHA256`.
+### Comparación en el tiempo
 
-Las compilaciones **aún no están firmadas**, así que Windows SmartScreen mostrará una advertencia. Elige «Más información» y después «Ejecutar de todas formas» si confías en la descarga.
+- **Instantáneas y Changes**: Guarda un análisis en `.bfsnap` y compáralo con uno posterior para ver el cambio neto, los mayores aumentos (**Changes**) y lo eliminado.
+- **Resaltado de diferencias en mapas**: Treemap y sunburst perfilan elementos crecidos (continua), nuevos (punteada) y reducidos (discontinua) con etiquetas de variación.
+- **Instantáneas automáticas**: Los análisis completados se guardan en segundo plano (últimas 10 por defecto; 0 a 50 u **Off** en Ajustes) y se reabren en solo lectura desde **Scan history** sin volver a analizar.
 
-El instalador instala ByteForest para todos los usuarios, en Program Files.
+### Resumen del sistema
 
-Requisitos: Windows 10/11 x64 y WebView2 (viene preinstalado en Windows 11; en Windows 10 el instalador lo descarga si falta).
+- **Indicadores en vivo**: Abre en **Overview** con indicadores radiales de CPU, memoria y discos (haz clic en un disco para analizar), destacando unidades al 90% o más.
+- **Gráfico único Load**: Un gráfico ancho de 60 segundos muestra CPU y memoria juntos con una leyenda en vivo.
+- **Top apps agrupadas**: Agrupa procesos de un mismo ejecutable con contador (`×24`), memoria sumada y % de CPU; haz clic para ver hasta 10 procesos y alterna la ordenación **Memory** / **CPU**.
+- **Muestreo solo cuando está visible**: Consulta un muestreador `sysinfo` reutilizable en Rust cada 2 segundos solo mientras **Overview** está abierto y la ventana es visible.
 
-### Beta para macOS
+![Panel Overview de ByteForest en el tema Graphite](docs/screenshots/overview-graphite.png)
 
-Descarga el DMG universal desde [GitHub Releases](https://github.com/ErnarIT12/byteforest/releases), verifícalo con SHA256SUMS.txt y arrastra ByteForest a Aplicaciones. La beta requiere macOS 15 o posterior y es compatible con Apple Silicon e Intel. La aplicación está firmada ad hoc. Como no está notarizada por Apple, es posible que Gatekeeper te pida aprobar el primer inicio en Privacidad y seguridad. [Instrucciones de Apple para el primer inicio](https://support.apple.com/en-us/102445)
+### Interfaz de línea de comandos
 
-ByteForest ofrece tu carpeta personal, el volumen de datos del Mac, los discos montados localmente y un selector de carpetas nativo. Recorre los directorios con los permisos del usuario actual. Las entradas omitidas se indican en la barra de estado. Los tamaños asignados son estimaciones. Los clones de APFS, los bloques compartidos y las instantáneas pueden hacer que los totales del análisis difieran del uso del volumen.
+- **Operaciones automatizables**: Lista unidades, analiza con exclusiones, exporta CSV/JSON, guarda y compara instantáneas `.bfsnap`, busca duplicados BLAKE3 y mide tiempos con `byteforest bench`. Ver [CLI](#cli).
 
-## Uso
+### Temas y privacidad sin conexión
 
-Después de analizar, abre **Largest Files** para buscar por nombre, extensión o tamaño en todas las carpetas analizadas. Elige un resultado para saltar a él en el árbol y en el mapa. Selecciona un archivo o una carpeta para copiar su ruta o mostrarlo en el Explorador o en Finder.
+- **Temas Graphite y Silver**: Incluye **Graphite** (oscuro, predeterminado), **Silver** (claro) y seguimiento del tema del sistema, contraste WCAG AA, cifras tabulares y movimiento reducido.
+- **Totalmente sin conexión**: Sin telemetría, cuentas ni comprobación de actualizaciones; la Content Security Policy solo permite IPC local con Rust.
+- **Rutas de almacenamiento local**:
+  - Ajustes: `%APPDATA%\ByteForest\settings.json` (Windows) · `~/Library/Application Support/ByteForest/settings.json` (macOS)
+  - Registros: `%LOCALAPPDATA%\ByteForest\logs` (Windows) · `~/Library/Logs/ByteForest/logs` (macOS)
+  - Instantáneas automáticas: `%LOCALAPPDATA%\dev.byteforest.app\snapshots\auto` (Windows) · `~/Library/Application Support/dev.byteforest.app/snapshots/auto` (macOS)
 
-**Aplicación.** Elige una unidad y pulsa **Scan**, o pulsa **Fast scan (admin)** para reiniciar con permisos elevados y analizar de inmediato. Selecciona carpetas en el árbol o rectángulos en el treemap (ambos se mantienen sincronizados). Haz doble clic en una carpeta del treemap para hacer zoom; vuelve atrás con las migas de pan, la flecha hacia arriba o la rueda del ratón.
+## Descarga
 
-**Exclusiones.** En los ajustes (**Excluded from scans**) añade nombres o patrones (`node_modules`, `*.tmp`, `$RECYCLE.BIN`) que coinciden en cualquier carpeta. Una ruta completa (`C:\Windows\WinSxS`) excluye solo esa carpeta. Las reglas se aplican desde el siguiente análisis; las rutas fuera de la ubicación analizada se ignoran. La barra de estado indica cuánto se dejó fuera.
+Descarga los archivos de la última versión en [GitHub Releases](https://github.com/ErnarIT12/ByteForest/releases).
 
-**CLI.**
+| Plataforma | Arquitectura | Archivo | Paquete |
+| --- | --- | --- | --- |
+| Windows 10/11 | x64 | `ByteForest_<version>_x64-setup.exe` | Instalador NSIS (Program Files, todos los usuarios) |
+| Windows 10/11 | x64 | `ByteForest_<version>_x64_en-US.msi` | Instalador MSI (Program Files, todos los usuarios) |
+| Windows 10/11 | x64 | `byteforest-cli-v<version>-x64.zip` | CLI portátil `byteforest.exe` |
+| macOS 15+ (beta) | Apple Silicon e Intel | `ByteForest_<version>_universal.dmg` | Imagen de disco universal (`ByteForest.app`) |
 
-```text
-byteforest drives                    # lista las unidades disponibles
-byteforest scan C: --top 20          # analiza e imprime los 20 elementos más grandes
-byteforest scan C: --top 20 --json   # lo mismo, en JSON
-byteforest bench C: --runs 3         # mide el análisis tres veces
-byteforest scan C: --save-snapshot before.bfsnap                         # guarda una instantánea del análisis
-byteforest scan C: --diff before.bfsnap                                  # muestra qué cambió desde la instantánea
-byteforest scan C: --exclude node_modules --exclude "C:\Windows\WinSxS"  # omite nombres y rutas
-byteforest scan D:\Projects --export report.csv --export-depth 3         # escribe un informe CSV (también .json)
+Cada versión incluye un archivo `SHA256SUMS.txt` para verificar las descargas:
+
+```powershell
+# Windows (PowerShell)
+Get-FileHash <file> -Algorithm SHA256
 ```
 
-Ejecuta la CLI desde un terminal con permisos de administrador para usar el escáner MFT.
+```bash
+# macOS
+shasum -a 256 <file>
+```
+
+### Notas para Windows
+
+- Requiere Windows 10/11 x64 y WebView2 (preinstalado en Windows 11; el instalador lo descarga en Windows 10 si falta).
+- Las compilaciones aún no tienen firma de código, por lo que Windows SmartScreen puede mostrar una advertencia. Tras verificar la suma de comprobación, elige **Más información** y luego **Ejecutar de todas formas**.
+- Los instaladores instalan la aplicación por equipo en Program Files.
+- El análisis directo de NTFS MFT requiere permisos de administrador; las sesiones sin elevación y los volúmenes no NTFS utilizan el recorrido de directorios.
+
+### Notas para macOS (beta)
+
+- Requiere macOS 15 o posterior en Apple Silicon o Intel. Abre el DMG y arrastra `ByteForest.app` a **Aplicaciones**.
+- Las compilaciones llevan firma ad hoc y no están notarizadas por Apple, así que Gatekeeper puede pedirte aprobar el primer inicio en **Privacidad y seguridad** ([instrucciones de Apple](https://support.apple.com/en-us/102445)).
+- ByteForest analiza tu carpeta personal, el volumen de datos del Mac, discos montados localmente o cualquier carpeta elegida en el diálogo del sistema recorriendo directorios con los permisos del usuario actual. Las entradas omitidas aparecen en la barra de estado, y los clones APFS, bloques compartidos e instantáneas pueden hacer que los totales difieran del uso del volumen.
+
+## Inicio rápido
+
+1. Instala ByteForest desde [GitHub Releases](https://github.com/ErnarIT12/ByteForest/releases) y abre la aplicación.
+2. Comienza en **Overview** para revisar CPU, memoria y discos en vivo; luego haz clic en un anillo de disco o elige una ubicación (**Choose folder…**) en la barra lateral.
+3. En unidades NTFS de Windows, pulsa **Fast scan (admin)** si deseas reiniciar con permisos elevados para el análisis directo de MFT.
+4. Explora los resultados en **Treemap** o **Sunburst** (doble clic para acercar; migas de pan o rueda del ratón para retroceder), revisa **Largest files** o **Duplicates** y comprueba la cola en **Cleanup** antes de mover elementos a la Papelera.
+
+## CLI
+
+Ejecuta `byteforest` desde un terminal con permisos de administrador en Windows para habilitar el escáner NTFS MFT.
+
+```text
+byteforest drives                                                     # listar unidades montadas (admite --json)
+byteforest scan C: --top 20                                           # analizar y mostrar los 20 elementos mayores
+byteforest scan C: --top 20 --json                                    # misma salida en JSON
+byteforest scan C: --save-snapshot before.bfsnap                      # guardar una instantánea .bfsnap
+byteforest scan C: --diff before.bfsnap                               # comparar análisis con una instantánea (admite --json)
+byteforest scan C: --exclude node_modules --exclude "C:\Windows\WinSxS"
+byteforest scan D:\Projects --export report.csv --export-depth 3 --export-rows 10000
+byteforest dupes D:\Photos --min-size 10M --top 20                    # duplicados exactos BLAKE3 (--include-hidden, --exclude, --json)
+byteforest bench C: --runs 3                                          # ejecutar varios análisis e informar tiempo y memoria
+```
+
+`--export` escribe JSON cuando la ruta de salida termina en `.json` y CSV en caso contrario (`--export-depth` acepta `0..=16`, predeterminado `2`; `--export-rows` acepta `1..=1000000`, predeterminado `10000`).
 
 ## Compilar desde el código fuente
 
-Requisitos previos: Rust (la toolchain está fijada en `rust-toolchain.toml`), Visual Studio Build Tools con la toolchain MSVC x64 y un SDK de Windows, y Node.js LTS.
+Requisitos previos:
+
+- Toolchain estable de Rust (fijada en `rust-toolchain.toml`)
+- Node.js 24 o posterior
+- Windows: Visual Studio Build Tools (toolchain MSVC x64 y Windows SDK)
+- macOS: Xcode Command Line Tools (y los destinos de Rust `aarch64-apple-darwin` y `x86_64-apple-darwin` para compilaciones universales)
 
 ```powershell
-git clone https://github.com/ErnarIT12/byteforest.git
+git clone https://github.com/ErnarIT12/ByteForest.git
 cd byteforest
 npm --prefix app ci
-npm --prefix app run tauri build   # instaladores
-cargo test --workspace             # pruebas (compila antes el frontend: npm --prefix app run build)
+npm --prefix app run build         # compilar el frontend antes de comandos Cargo en todo el workspace
+cargo test --workspace             # ejecutar pruebas de Rust
+npm --prefix app test              # ejecutar pruebas del frontend
+npm --prefix app run tauri build   # compilar instaladores de escritorio
 ```
 
-El flujo de desarrollo y las pruebas que requieren administrador están en [CONTRIBUTING.md](CONTRIBUTING.md).
+Para ejecutar la aplicación de escritorio en modo desarrollo:
 
-En macOS, instala las Xcode Command Line Tools y los dos destinos de Rust, y compila con `npm --prefix app run tauri build -- --target universal-apple-darwin --bundles dmg`. Consulta la [guía de DMG de Tauri](https://v2.tauri.app/distribute/dmg/).
-
-## Arquitectura
-
-```mermaid
-flowchart LR
-  ntfs[bf-ntfs<br/>análisis NTFS] --> scan[bf-scan<br/>escáneres]
-  core[bf-core<br/>árbol + diseño treemap] --> scan
-  scan --> cli[bf-cli<br/>CLI byteforest]
-  scan --> app[app/src-tauri<br/>comandos Tauri]
-  app --> ui[app/src<br/>interfaz React]
+```powershell
+npm --prefix app run tauri dev
 ```
 
-- `bf-ntfs`: análisis puro de NTFS sobre segmentos de bytes, sin APIs de Windows.
-- `bf-core`: modelo de árbol, agregados de tamaño y diseño del treemap, sin APIs de Windows.
-- `bf-scan`: `MftScanner` y `WalkScanner`, además de la selección automática de modo.
-- `bf-cli`: la herramienta de línea de comandos `byteforest`.
-- `app`: shell de Tauri (`src-tauri`) e interfaz en React + TypeScript (`src`).
+Para compilar un DMG universal en macOS:
 
-El árbol analizado se queda en Rust. La interfaz solo pide fragmentos: los hijos de una carpeta (como máximo 1000 nodos) o los rectángulos de una vista del treemap (como máximo 20 000).
+```bash
+npm --prefix app run tauri build -- --target universal-apple-darwin --bundles dmg
+```
 
-## Hoja de ruta
+Consulta [CONTRIBUTING.md](CONTRIBUTING.md) para las comprobaciones de estilo (`cargo fmt`, `cargo clippy`, `cargo deny check`, `typecheck`, `lint`) y las pruebas de integración MFT con permisos elevados en Windows (`BF_ADMIN_TESTS=1`).
 
-- Uso de memoria de 120 bytes por entrada o menos (hoy, unos 400).
-- Reanálisis incrementales a partir del diario USN de NTFS.
-- Interfaz localizada.
+## Estructura del proyecto
+
+```text
+ByteForest/
+├── crates/
+│   ├── bf-ntfs/        # Analizador puro de volúmenes NTFS y registros MFT (sin APIs de Windows)
+│   ├── bf-core/        # Árbol de archivos, agregados, diseño treemap/sunburst, instantáneas, informes (sin APIs de Windows)
+│   ├── bf-scan/        # Escáner NTFS MFT (bloques + registro a registro), recorrido paralelo, verificación BLAKE3
+│   └── bf-cli/         # Binario de línea de comandos `byteforest` (drives, scan, dupes, bench)
+└── app/
+    ├── src/            # Interfaz React 19 + TypeScript, stores Zustand, pruebas Vitest
+    └── src-tauri/      # Shell de escritorio Tauri 2, comandos IPC, muestreador sysinfo de Overview, integración con Papelera
+```
+
+El árbol analizado permanece en memoria dentro de Rust; la interfaz solicita fragmentos acotados (hasta 1 000 hijos de carpeta o 20 000 elementos de treemap/sunburst por vista).
 
 ## Contribuir
 
-Se agradecen los issues y los pull requests. Lee primero [CONTRIBUTING.md](CONTRIBUTING.md) y el [Código de conducta](CODE_OF_CONDUCT.md).
+Se agradecen los issues y los pull requests. Lee [CONTRIBUTING.md](CONTRIBUTING.md) y el [Código de conducta](CODE_OF_CONDUCT.md) antes de abrir un pull request.
 
 ## Seguridad
 
-Informa de las vulnerabilidades de forma privada, como se describe en [SECURITY.md](SECURITY.md).
+Informa de las vulnerabilidades de forma privada mediante GitHub Security Advisories como se indica en [SECURITY.md](SECURITY.md). No abras issues públicos para problemas de seguridad.
 
 ## Licencia
 
-Se distribuye, a tu elección, bajo cualquiera de estas licencias:
+Con doble licencia a tu elección bajo cualquiera de las siguientes:
 
 - Apache License, Version 2.0 ([LICENSE-APACHE](LICENSE-APACHE))
-- licencia MIT ([LICENSE-MIT](LICENSE-MIT))
+- MIT License ([LICENSE-MIT](LICENSE-MIT))
 
-Salvo que indiques expresamente lo contrario, cualquier contribución enviada intencionadamente para su inclusión en la obra se licenciará de forma doble como arriba, sin términos ni condiciones adicionales.
+Salvo que indiques expresamente lo contrario, cualquier contribución enviada intencionadamente para su inclusión en este repositorio se licenciará de forma doble como arriba, sin términos ni condiciones adicionales.
 
 ## Agradecimientos
 
-Inspirado en analizadores de disco como WinDirStat y WizTree. La interfaz minimalista toma su inspiración de UX de [Radix](https://github.com/colinvkim/Radix) (MIT); no se usa código de Radix. Los iconos proceden de [Lucide](https://lucide.dev) (ISC).
+Construido con [Tauri](https://v2.tauri.app), [React](https://react.dev), [Zustand](https://zustand-demo.pmnd.rs), [TanStack Virtual](https://tanstack.com/virtual), [sysinfo](https://github.com/GuillaumeGomez/sysinfo), [BLAKE3](https://github.com/BLAKE3-team/BLAKE3), [Rayon](https://github.com/rayon-rs/rayon), [clap](https://github.com/clap-rs/clap) y [trash](https://github.com/Byron/trash-rs). Los iconos proceden de [Lucide](https://lucide.dev) (ISC). Inspirado en WinDirStat y WizTree; la interfaz minimalista toma inspiración de UX de [Radix](https://github.com/colinvkim/Radix) (MIT), sin usar código de Radix.
