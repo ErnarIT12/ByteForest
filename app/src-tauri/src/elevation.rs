@@ -2,6 +2,7 @@
 
 use std::ffi::OsStr;
 use std::os::windows::ffi::OsStrExt;
+use std::path::{Component, Path};
 
 use windows::Win32::UI::Shell::{
     SEE_MASK_FLAG_NO_UI, SEE_MASK_NOASYNC, SHELLEXECUTEINFOW, ShellExecuteExW,
@@ -25,10 +26,11 @@ pub enum ElevateError {
 }
 
 /// Command line for the elevated instance: `--elevated-attempt` plus `--scan "<target>"`.
-/// A target containing a double quote is dropped, since it could break out of the quoting.
+/// Only valid local drive paths without quotes, control characters, or traversal segments are
+/// forwarded; anything else is dropped before invoking `ShellExecuteExW`.
 pub fn build_elevated_args(target: Option<&str>) -> String {
     match target {
-        Some(t) if !t.contains('"') && !t.is_empty() => {
+        Some(t) if is_local_drive_path(t) => {
             // Backslashes right before the closing quote must be doubled, or `"C:\"`
             // would be read as `C:"` (CommandLineToArgvW rules).
             let trailing = t.len() - t.trim_end_matches('\\').len();
@@ -49,14 +51,23 @@ pub fn should_auto_elevate(always: bool, elevated: bool, args: &[String]) -> boo
     always && !elevated && !args.iter().any(|a| a == ELEVATED_ATTEMPT)
 }
 
-/// True for a local drive path: `X:`, `X:\` or `X:\...`. UNC (`\\server\...`, `\\?\...`) and
+/// True for a local drive path: `X:`, `X:\` or `X:\...` without quotes, control characters
+/// (such as NUL or newlines) or `..` traversal segments. UNC (`\\server\...`, `\\?\...`) and
 /// relative paths are refused, so a crafted `--scan` can never reach the network.
 pub fn is_local_drive_path(value: &str) -> bool {
+    if value.contains('"') || value.chars().any(char::is_control) {
+        return false;
+    }
     let mut chars = value.chars();
     let (Some(letter), Some(':')) = (chars.next(), chars.next()) else {
         return false;
     };
-    letter.is_ascii_alphabetic() && matches!(chars.next(), None | Some('\\'))
+    if !letter.is_ascii_alphabetic() || !matches!(chars.next(), None | Some('\\')) {
+        return false;
+    }
+    !Path::new(value)
+        .components()
+        .any(|c| matches!(c, Component::ParentDir))
 }
 
 /// The value following the first `--scan`, if it is a local drive path (see
@@ -180,6 +191,33 @@ mod tests {
             build_elevated_args(Some(r#"E:\a" --evil"#)),
             "--elevated-attempt"
         );
+    }
+
+    #[test]
+    fn non_local_control_or_traversal_targets_are_dropped() {
+        for bad in [
+            r"\\attacker\share",
+            r"\\?\C:\",
+            "relative\\dir",
+            "--extra-flag",
+            "C:\\dir\0hidden",
+            "C:\\dir\n--evil",
+            "C:\\dir\r--evil",
+            r"C:\Users\..\Windows",
+            "",
+        ] {
+            assert_eq!(
+                build_elevated_args(Some(bad)),
+                "--elevated-attempt",
+                "build_elevated_args({bad:?})"
+            );
+            assert!(!is_local_drive_path(bad), "is_local_drive_path({bad:?})");
+            assert_eq!(
+                parse_startup_scan(&args(&["app", "--scan", bad])),
+                None,
+                "parse_startup_scan({bad:?})"
+            );
+        }
     }
 
     #[test]
