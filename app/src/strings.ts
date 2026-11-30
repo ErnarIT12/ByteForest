@@ -75,6 +75,7 @@ export const strings = {
   settingsDensityComfortable: 'Comfortable',
   settingsDensityCompact: 'Compact',
   settingsUiScaleLabel: 'Interface size',
+  settingsUiScaleChoice: (scale: number) => `${scale}%`,
   settingsUiScaleDesc: 'Scale text and spacing across the workspace',
   settingsReduceMotionLabel: 'Reduce motion',
   settingsReduceMotionDesc: 'Turn off transitions and entrance animations',
@@ -85,6 +86,7 @@ export const strings = {
   settingsIncludeHiddenLabel: 'Include hidden and system files by default',
   settingsIncludeHiddenDesc: 'Check hidden, system, and dot-prefixed files by default in Duplicate Finder',
   settingsExclusionsDesc: 'Skip matching names, wildcards, or full folder paths on future scans',
+  settingsShowMoreExclusions: 'Show more exclusions',
   settingsExclusionsEmpty: 'No exclusion patterns',
   settingsAutoSnapshotsLabel: 'Automatic snapshots',
   settingsAutoSnapshotsDesc: 'Save a local snapshot after every scan for instant reopen and comparison',
@@ -116,27 +118,18 @@ export const strings = {
   quitFailed: 'Could not quit ByteForest',
   quitKeys: { windows: 'Ctrl+Q', mac: '⌘Q' },
   alwaysElevated: 'Always run as administrator',
-  alwaysElevatedHelp:
-    'ByteForest will ask for permission each time it starts, so scans of NTFS drives are always fast.',
-  autoSnapshotsLabel: 'Automatic snapshots: keep last',
   autoSnapshotsOff: 'Off',
-  autoSnapshotsHelp:
-    'After every scan a snapshot is saved in the app data folder on this computer, so you can reopen it instantly or compare it later. Snapshots contain file and folder names and sizes. Nothing leaves your computer.',
   settingsLoadFailed: 'Could not load settings',
   settingsSaveFailed: (reason: string) => `Could not save the setting: ${reason}`,
 
   // Scan exclusions
   exclusionsTitle: 'Excluded from scans',
-  exclusionsEmpty: 'Nothing is excluded.',
   exclusionPlaceholder: 'node_modules, *.tmp or a full path',
   exclusionInputLabel: 'Name, wildcard or full path to exclude',
   exclusionAdd: 'Add',
   exclusionRemove: (pattern: string) => `Remove ${pattern}`,
   exclusionTooLong: 'That pattern is too long (260 characters at most).',
   exclusionTooMany: 'Too many patterns (200 at most).',
-  exclusionsHelp:
-    'A name or wildcard (node_modules, *.tmp, $RECYCLE.BIN) matches anywhere; * stands for any text and ? for one character. A full path (C:\\Windows\\WinSxS, /Users/me/Library/Caches) matches only that folder.',
-  exclusionsNextScan: 'Applies to the next scan.',
   excludedSummary: (count: number, items: string, size: string) =>
     count === 1 ? `Excluded 1 item · ${size}` : `Excluded ${items} items · ${size}`,
   excludedHint: 'Left out of this scan by your exclusion settings.',

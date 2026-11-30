@@ -1,6 +1,5 @@
-import { useEffect, useRef, useState } from 'react';
-import { useReducedMotion, useSettingsStore } from '../hooks/useSettings';
-import { type SettingsSectionId } from '../settingsModel';
+import { useSettingsStore } from '../hooks/useSettings';
+import { NAV_ITEMS, useSettingsNavigation } from '../hooks/useSettingsNavigation';
 import { strings } from '../strings';
 import { SettingsAboutSection } from './SettingsAboutSection';
 import { SettingsAppearanceSection } from './SettingsAppearanceSection';
@@ -11,45 +10,11 @@ import {
 } from './SettingsOperationalSections';
 import { SettingsScanningSection } from './SettingsScanningSection';
 
-const NAV_ITEMS: readonly { id: SettingsSectionId; label: string }[] = [
-  { id: 'appearance', label: strings.settingsSectionAppearance },
-  { id: 'scanning', label: strings.settingsSectionScanning },
-  { id: 'snapshots', label: strings.settingsSectionSnapshots },
-  { id: 'overview', label: strings.settingsSectionOverview },
-  { id: 'cleanup', label: strings.settingsSectionCleanup },
-  { id: 'about', label: strings.settingsSectionAbout },
-];
-
 /** Full Settings workspace: sticky left section navigation and instant-apply right controls column. */
 export function SettingsView() {
   const loadError = useSettingsStore((s) => s.loadError);
   const saveError = useSettingsStore((s) => s.saveError);
-  const reducedMotion = useReducedMotion();
-  const [active, setActive] = useState<SettingsSectionId>('appearance');
-  const scrollRef = useRef<HTMLElement>(null);
-
-  useEffect(() => {
-    const container = scrollRef.current;
-    if (!container) return;
-    const onScroll = () => {
-      const top = container.getBoundingClientRect().top + 48;
-      let current: SettingsSectionId = 'appearance';
-      for (const { id } of NAV_ITEMS) {
-        const el = document.getElementById(`settings-${id}`);
-        if (el && el.getBoundingClientRect().top <= top) current = id;
-      }
-      setActive(current);
-    };
-    container.addEventListener('scroll', onScroll, { passive: true });
-    return () => container.removeEventListener('scroll', onScroll);
-  }, []);
-
-  const jumpTo = (id: SettingsSectionId) => {
-    setActive(id);
-    const target = document.getElementById(`settings-${id}`);
-    target?.scrollIntoView({ behavior: reducedMotion ? 'auto' : 'smooth', block: 'start' });
-  };
-
+  const { active, scrollRef, jumpTo } = useSettingsNavigation();
   const errorMessage = saveError || loadError;
 
   return (

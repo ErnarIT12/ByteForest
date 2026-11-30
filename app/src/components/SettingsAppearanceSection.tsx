@@ -181,7 +181,7 @@ export function AppearanceSectionView({
           value={uiScale}
           options={UI_SCALE_CHOICES.map((scale) => ({
             value: scale,
-            label: `${scale}%`,
+            label: strings.settingsUiScaleChoice(scale),
             mono: true,
           }))}
           onChange={(value) => onUpdate({ ui_scale: value })}

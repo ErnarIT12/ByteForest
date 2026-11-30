@@ -1,8 +1,7 @@
 import { useEffect, useState } from 'react';
 import { folderBreakdown, type Breakdown, type FileCategory } from '../api';
 import { formatBytes, formatInt, formatPercent } from '../format';
-import { useColorScheme } from '../hooks/useColorScheme';
-import { useMapPalette } from '../hooks/useSettings';
+import { useEffectiveTheme, useMapPalette } from '../hooks/useSettings';
 import { useAppStore } from '../store';
 import { strings } from '../strings';
 import { categoryColor } from '../metals';
@@ -17,7 +16,7 @@ interface Loaded {
 
 /** File types inside a folder: category bars and the largest extensions; rows open the search. */
 export function FileTypeBreakdown({ scanId, id, name }: { scanId: number; id: number; name: string }) {
-  const theme = useColorScheme();
+  const theme = useEffectiveTheme();
   const palette = useMapPalette();
   const key = `${scanId}:${id}`;
   const [loaded, setLoaded] = useState<Loaded | null>(null);

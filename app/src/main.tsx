@@ -1,6 +1,6 @@
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
-import { initializeAppearance } from './hooks/useColorScheme';
+import { initializeSettings } from './hooks/useSettings';
 import App from './App';
 import './styles.css';
 import './controls.css';
@@ -10,7 +10,7 @@ import './sidebar.css';
 import './overview.css';
 import './settings.css';
 
-initializeAppearance();
+void initializeSettings();
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
     <App />

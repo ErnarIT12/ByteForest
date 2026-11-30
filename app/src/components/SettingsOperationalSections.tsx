@@ -72,24 +72,21 @@ export function SettingsSnapshotsSection() {
           <input
             type="number"
             className="number-input"
-            min={0}
+            min={1}
             max={MAX_AUTO_SNAPSHOT_KEEP}
             step={1}
             disabled={!loaded}
             value={inputValue}
             aria-label={strings.settingsAutoSnapshotsCountLabel}
-            onChange={(e) => {
-              const raw = e.target.value;
-              setDraft({ base: keep, text: raw });
-              if (raw.trim() === '') return;
-              const parsed = Number.parseInt(raw, 10);
-              if (!Number.isNaN(parsed)) setKeep(parsed);
+            onChange={(e) => setDraft({ base: keep, text: e.target.value })}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter') e.currentTarget.blur();
             }}
-            onBlur={() => {
+            onBlur={(e) => {
               if (!draft) return;
-              const parsed = Number.parseInt(draft.text, 10);
-              if (Number.isNaN(parsed)) setDraft(null);
-              else setKeep(parsed);
+              const value = e.currentTarget.valueAsNumber;
+              if (Number.isFinite(value)) setKeep(Math.max(1, value));
+              else setDraft(null);
             }}
           />
         )}

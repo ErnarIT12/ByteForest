@@ -1,6 +1,7 @@
 //! ByteForest desktop shell: window, IPC commands and logging.
 #![cfg_attr(all(windows, not(debug_assertions)), windows_subsystem = "windows")]
 
+mod app_folders;
 mod autosnap;
 mod commands;
 mod dto;
@@ -60,7 +61,7 @@ fn main() {
             commands::take_startup_scan,
             commands::get_settings,
             commands::set_settings,
-            commands::open_app_folder,
+            app_folders::open_app_folder,
             commands::pick_folder,
             commands::user_folders,
             commands::save_snapshot,

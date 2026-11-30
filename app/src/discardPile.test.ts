@@ -3,11 +3,15 @@ import type { BatchTrashResult, DiscardSummary, NodeView, ScanDone } from './api
 
 const api = vi.hoisted(() => ({
   discardSummary: vi.fn(),
+  nodeDetails: vi.fn(),
+  moveNodeToTrash: vi.fn(),
   moveNodesToTrash: vi.fn(),
   locateNode: vi.fn(),
 }));
 vi.mock('./api', async (importOriginal) => ({ ...(await importOriginal<object>()), ...api }));
 
+import { resetSettingsStore } from './hooks/useSettings';
+import { useFileActions } from './fileActions';
 import { useDiscardPile } from './discardPile';
 import { useAppStore } from './store';
 
@@ -49,6 +53,8 @@ const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
 
 beforeEach(() => {
   vi.resetAllMocks();
+  resetSettingsStore();
+  useFileActions.setState({ confirm: null, menu: null });
   useAppStore.getState().reset();
   const app = useAppStore.getState();
   app.beginScan('C');
@@ -181,4 +187,37 @@ describe('Discard Pile batch move', () => {
     useDiscardPile.getState().requestMoveAll();
     expect(useDiscardPile.getState().confirming).toBe(false);
   });
+});
+
+describe('trash confirmations', () => {
+  it('moves a batch immediately when confirmations are disabled', async () => {
+    resetSettingsStore({ confirm_before_trash: false });
+    api.moveNodesToTrash.mockResolvedValue({ moved: [], failed: [], bytes: 0, files: 0, dirs: 0 });
+    useDiscardPile.getState().add([4, 5]);
+    await settle();
+    useDiscardPile.getState().requestMoveAll();
+    await settle();
+    expect(useDiscardPile.getState().confirming).toBe(false);
+    expect(api.moveNodesToTrash).toHaveBeenCalledWith(1, [4, 5]);
+  });
+
+  for (const confirm of [true, false]) {
+    for (const source of ['menu', 'shortcut']) {
+      it(`${source} respects confirm_before_trash=${confirm}`, async () => {
+        resetSettingsStore({ confirm_before_trash: confirm });
+        const details = { node: { ...root, id: 4 }, path: 'C:\\demo' };
+        api.nodeDetails.mockResolvedValue(details);
+        api.moveNodeToTrash.mockRejectedValue('test item');
+        const actions = useFileActions.getState();
+        if (source === 'menu') {
+          await actions.openMenu(1, 4, 0, 0);
+          actions.runMenuAction('trash');
+        } else {
+          await actions.requestTrash(1, 4);
+        }
+        expect(Boolean(useFileActions.getState().confirm)).toBe(confirm);
+        expect(api.moveNodeToTrash).toHaveBeenCalledTimes(confirm ? 0 : 1);
+      });
+    }
+  }
 });

@@ -1,11 +1,10 @@
-import { useColorScheme } from '../hooks/useColorScheme';
-import { useMapPalette } from '../hooks/useSettings';
+import { useEffectiveTheme, useMapPalette } from '../hooks/useSettings';
 import { strings } from '../strings';
 import { CATEGORIES, categoryColor } from '../metals';
 
 /** Names the file-type colours of the treemap (shown in the "File types" mode). */
 export function TreemapLegend() {
-  const theme = useColorScheme();
+  const theme = useEffectiveTheme();
   const palette = useMapPalette();
   return (
     <ul className="treemap-legend" aria-label={strings.legendLabel}>

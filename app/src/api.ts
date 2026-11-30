@@ -355,6 +355,7 @@ export type AppFolder = 'settings' | 'logs' | 'snapshots';
 
 /** User settings stored in `%APPDATA%\ByteForest\settings.json`. */
 export interface Settings {
+  legacy_preferences_migrated: boolean;
   theme: ThemePreference;
   accent: AccentPreference;
   background: BackgroundPreference;

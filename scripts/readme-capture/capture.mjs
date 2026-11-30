@@ -872,7 +872,7 @@ async function captureViewport(cdp, dir, view, width, height, { expectDialog = f
         const mark = document.querySelector('.sidebar-head .bf-logo')?.getBoundingClientRect();
         const wordmark = document.querySelector('.sidebar-head .caption-name');
         if (mark?.width !== 16 || mark.height !== 16) issues.push('sidebar glyph dimensions');
-        if (wordmark && getComputedStyle(wordmark).fontSize !== '13px') issues.push('wordmark size');
+        if (wordmark && Math.abs(parseFloat(getComputedStyle(wordmark).fontSize) - 13 * Number(root.dataset.scale) / 100) > 0.1) issues.push('wordmark size');
         if (document.querySelector('.sidebar[data-rail] .caption-name')) issues.push('rail wordmark');
         if (root.scrollWidth > innerWidth) issues.push('horizontal page overflow');
         const railEl = document.querySelector('.sidebar[data-rail]');
@@ -916,7 +916,7 @@ async function captureViewport(cdp, dir, view, width, height, { expectDialog = f
           }
         }
         for (const el of document.querySelectorAll(
-          '.map-toolbar, .file-toolbar, .preset-strip, .category-strip, .overview-grid, .tree-scroll, .matches-scroll, .dupes-panel, .cleanup-content, .history-content, .settings-page, .settings-content'
+          '.map-toolbar, .file-toolbar, .preset-strip, .category-strip, .overview-grid, .tree-scroll, .matches-scroll, .dupes-panel, .cleanup-content, .history-content, .settings-page, .settings-content, .files-table .cell-size, .dupe-date-cell'
         )) {
           if (el.clientWidth && el.scrollWidth > el.clientWidth + 1) issues.push(el.className);
         }
@@ -937,6 +937,51 @@ async function captureViewport(cdp, dir, view, width, height, { expectDialog = f
     await cdp.send('Emulation.setDeviceMetricsOverride', VIEWPORT);
     await cdp.settle(300);
   }
+}
+
+async function checkSettingsKeyboard(cdp) {
+  await cdp.send('Emulation.setFocusEmulationEnabled', { enabled: true });
+  const press = async (key, code, virtualKey) => {
+    const args = { key, code, windowsVirtualKeyCode: virtualKey };
+    const text = key === 'Enter' ? '\r' : key === ' ' ? ' ' : undefined;
+    await cdp.send('Input.dispatchKeyEvent', { type: 'keyDown', ...args, text });
+    await cdp.send('Input.dispatchKeyEvent', { type: 'keyUp', ...args });
+  };
+  const nav = '.settings-nav-item';
+  for (const section of ['appearance', 'scanning', 'snapshots', 'overview', 'cleanup', 'about']) {
+    await cdp.evaluate(`[...document.querySelectorAll('${nav}')].find(b => b.textContent.toLowerCase() === '${section}').focus()`);
+    await press('Enter', 'Enter', 13);
+    await cdp.waitFor(`document.activeElement.id === 'settings-heading-${section}'`);
+    await press('Tab', 'Tab', 9);
+    await cdp.waitFor(`document.activeElement.closest('section')?.id === 'settings-${section}'`);
+  }
+  const refresh = '#settings-overview [role=radio]';
+  await cdp.evaluate(`document.querySelector('${refresh}[aria-checked=true]').focus()`);
+  await press('End', 'End', 35);
+  await cdp.waitFor(`document.activeElement.dataset.value === '5' && document.activeElement.getAttribute('aria-checked') === 'true'`);
+  const reset = '#settings-overview .settings-reset';
+  await cdp.evaluate(`document.querySelector('${reset}').focus()`);
+  await cdp.waitFor("document.activeElement.matches(':focus-visible') && getComputedStyle(document.activeElement).outlineStyle === 'solid'");
+  await press('Enter', 'Enter', 13);
+  await cdp.waitFor(`document.querySelector('${refresh}[aria-checked=true]').dataset.value === '2'`);
+
+  const selector = '#settings-scanning [aria-labelledby$="-hidden-label"]';
+  await cdp.evaluate(`document.querySelector('${selector}').focus()`);
+  await press(' ', 'Space', 32);
+  await cdp.waitFor(`document.querySelector('${selector}').getAttribute('aria-checked') === 'true'`);
+  await clickSidebarView(cdp, 'Duplicates');
+  await cdp.waitFor("document.querySelector('.dupes-panel input[type=checkbox]')?.checked");
+  await openSettingsPage(cdp);
+  await cdp.evaluate("document.querySelector('#settings-scanning .settings-reset').click()");
+
+  await clickSettingsSegment(cdp, 'Automatic snapshots', 'keep');
+  const count = '#settings-snapshots input[type=number]';
+  await cdp.evaluate(`document.querySelector('${count}').select()`);
+  await cdp.send('Input.insertText', { text: '78' });
+  await press('Enter', 'Enter', 13);
+  await cdp.waitFor(`document.querySelector('${count}').value === '50'`);
+  await clickSettingsSegment(cdp, 'Automatic snapshots', 'off');
+  await cdp.evaluate("document.querySelector('.settings-page').scrollTo(0, 0)");
 }
 
 async function captureReviewViews(cdp, dir) {
@@ -973,28 +1018,18 @@ async function captureReviewViews(cdp, dir) {
   await captureViewport(cdp, dir, 'settings', 960, 640);
   await captureViewport(cdp, dir, 'settings', 1366, 768);
 
-  // Verify 125% interface size still fits cleanly inside a 960x640 window with no horizontal overflow.
   await clickSettingsSegment(cdp, 'Interface size', 125);
-  await cdp.waitFor(`document.documentElement.dataset.scale === '125'`, { label: 'scale=125' });
-  await cdp.send('Emulation.setDeviceMetricsOverride', { ...VIEWPORT, width: 960, height: 640 });
-  try {
-    await cdp.waitFor('innerWidth === 960 && innerHeight === 640');
-    await cdp.settle(500);
-    const scaleOverflow = await cdp.evaluate(`(() => {
-      const issues = [];
-      if (document.documentElement.scrollWidth > innerWidth) issues.push('root overflow');
-      const page = document.querySelector('.settings-page');
-      if (page && page.scrollWidth > page.clientWidth + 1) issues.push('settings-page overflow');
-      return issues;
-    })()`);
-    if (scaleOverflow.length) {
-      throw new Error(`settings 125% at 960×640: ${scaleOverflow.join(', ')}`);
-    }
-    await cdp.screenshot(path.join(dir, 'settings-scale-125-960x640.png'));
-  } finally {
-    await cdp.send('Emulation.setDeviceMetricsOverride', VIEWPORT);
-    await cdp.settle(300);
+  await cdp.waitFor("document.documentElement.dataset.scale === '125'");
+  for (const [name, view] of [
+    ['Settings', 'settings'], ['Disk map', 'disk-map'], ['Largest files', 'largest-files'],
+    ['Duplicates', 'duplicates'], ['Scan history', 'scan-history'], ['Cleanup', 'cleanup'],
+    ['Overview', 'overview'],
+  ]) {
+    if (name !== 'Settings') await clickSidebarView(cdp, name);
+    await captureViewport(cdp, dir, view + '-scale-125', 960, 640);
+    await captureViewport(cdp, dir, view + '-scale-125', 1366, 768);
   }
+  await openSettingsPage(cdp);
   await clickSettingsSegment(cdp, 'Interface size', 100);
   await cdp.waitFor(`document.documentElement.dataset.scale === '100'`, { label: 'scale=100' });
 
@@ -1173,6 +1208,11 @@ async function main() {
       })`);
       console.error('Scan wait diagnostics:', JSON.stringify(diag, null, 2));
       throw err;
+    }
+
+    if (extraDir) {
+      await openSettingsPage(cdp);
+      await checkSettingsKeyboard(cdp);
     }
 
     // 1. Disk map — Treemap (Graphite, Folders color mode, Projects selected)

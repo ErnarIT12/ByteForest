@@ -74,9 +74,21 @@ export const useFileActions = create<FileActionsState>()((set, get) => {
       if (useAppStore.getState().resultScanId === scanId) {
         useAppStore.getState().applyRemoval(details.node.id, result);
       }
-      set({ confirm: null, notice: strings.movedToTrash(details.node.name, bin) });
+      set({ notice: strings.movedToTrash(details.node.name, bin) });
     } catch (error) {
-      set({ confirm: null, notice: strings.trashFailed(message(error)) });
+      set({ notice: strings.trashFailed(message(error)) });
+    }
+  };
+
+  const trashOrConfirm = async (scanId: number, details: NodeDetails) => {
+    const app = useAppStore.getState();
+    if (app.resultScanId !== scanId) return;
+    if (!canChangeDisk(app.resultSource)) {
+      set({ notice: strings.snapshotReadOnly });
+    } else if (useSettingsStore.getState().settings.confirm_before_trash) {
+      set({ confirm: { scanId, details, busy: false } });
+    } else {
+      await executeTrash(scanId, details);
     }
   };
 
@@ -140,15 +152,7 @@ export const useFileActions = create<FileActionsState>()((set, get) => {
           if (useAppStore.getState().resultScanId === scanId) useDiscardPile.getState().remove(id);
           break;
         case 'trash':
-          if (!canChangeDisk(useAppStore.getState().resultSource)) {
-            set({ notice: strings.snapshotReadOnly });
-            break;
-          }
-          if (useSettingsStore.getState().settings.confirm_before_trash) {
-            set({ confirm: { scanId, details, busy: false } });
-          } else {
-            void executeTrash(scanId, details);
-          }
+          void trashOrConfirm(scanId, details);
           break;
       }
     },
@@ -161,13 +165,8 @@ export const useFileActions = create<FileActionsState>()((set, get) => {
       set({ notice: '' });
       try {
         const details = await nodeDetails(scanId, id);
-        if (useAppStore.getState().resultScanId !== scanId) return;
-        if (useSettingsStore.getState().settings.confirm_before_trash) {
-          set({ menu: null, confirm: { scanId, details, busy: false } });
-        } else {
-          set({ menu: null });
-          await executeTrash(scanId, details);
-        }
+        set({ menu: null });
+        await trashOrConfirm(scanId, details);
       } catch (error) {
         set({ notice: message(error) });
       }
@@ -181,8 +180,10 @@ export const useFileActions = create<FileActionsState>()((set, get) => {
       const confirm = get().confirm;
       if (!confirm || confirm.busy) return;
       const { scanId, details } = confirm;
-      set({ confirm: { ...confirm, busy: true } });
+      const pending = { ...confirm, busy: true };
+      set({ confirm: pending });
       await executeTrash(scanId, details);
+      if (get().confirm === pending) set({ confirm: null });
     },
 
     setNotice: (notice) => set({ notice }),

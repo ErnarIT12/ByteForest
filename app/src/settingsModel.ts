@@ -17,7 +17,6 @@ export const MAX_EXCLUSIONS = 200;
 export const MAX_EXCLUSION_LENGTH = 260;
 
 /** Choices of "keep last N" automatic snapshots; 0 is off. */
-export const AUTO_SNAPSHOT_CHOICES = [0, 5, 10, 20, 50] as const;
 export const DEFAULT_AUTO_SNAPSHOT_KEEP = 10;
 export const MAX_AUTO_SNAPSHOT_KEEP = 50;
 
@@ -34,6 +33,7 @@ export const LEGACY_APPEARANCE_KEY = 'byteforest.appearance';
 export const LEGACY_COLOR_MODE_KEY = 'byteforest.treemapColors';
 
 export const DEFAULT_SETTINGS: Settings = {
+  legacy_preferences_migrated: false,
   theme: 'dark',
   accent: 'silver',
   background: 'graphite',
@@ -155,6 +155,7 @@ function normalizeExclusions(value: unknown): string[] {
 export function normalizeSettings(s: Partial<Settings> | Record<string, unknown> | null | undefined): Settings {
   const raw = (s && typeof s === 'object' ? s : {}) as Record<string, unknown>;
   return {
+    legacy_preferences_migrated: raw.legacy_preferences_migrated === true,
     theme: normalizeTheme(raw.theme),
     accent: normalizeAccent(raw.accent),
     background: normalizeBackground(raw.background),
@@ -194,10 +195,6 @@ export function migrateLegacyStorage(
   storage: Pick<Storage, 'getItem'> | null | undefined,
 ): LegacyMigration {
   if (!storage) return { settings: loaded, changed: false, keysToRemove: [] };
-  const keysToRemove: string[] = [];
-  let next = loaded;
-  let changed = false;
-
   let legacyTheme: string | null = null;
   let legacyColorMode: string | null = null;
   try {
@@ -207,31 +204,19 @@ export function migrateLegacyStorage(
     return { settings: loaded, changed: false, keysToRemove: [] };
   }
 
-  if (legacyTheme !== null) {
-    keysToRemove.push(LEGACY_APPEARANCE_KEY);
-    if (
-      loaded.theme === DEFAULT_SETTINGS.theme &&
-      (legacyTheme === 'dark' || legacyTheme === 'light' || legacyTheme === 'system') &&
-      legacyTheme !== loaded.theme
-    ) {
-      next = { ...next, theme: legacyTheme };
-      changed = true;
-    }
+  const keysToRemove = [];
+  if (legacyTheme !== null) keysToRemove.push(LEGACY_APPEARANCE_KEY);
+  if (legacyColorMode !== null) keysToRemove.push(LEGACY_COLOR_MODE_KEY);
+  if (loaded.legacy_preferences_migrated || keysToRemove.length === 0) {
+    return { settings: loaded, changed: false, keysToRemove };
   }
 
-  if (legacyColorMode !== null) {
-    keysToRemove.push(LEGACY_COLOR_MODE_KEY);
-    if (
-      loaded.map_color_mode === DEFAULT_SETTINGS.map_color_mode &&
-      (legacyColorMode === 'depth' || legacyColorMode === 'category') &&
-      legacyColorMode !== loaded.map_color_mode
-    ) {
-      next = { ...next, map_color_mode: legacyColorMode };
-      changed = true;
-    }
+  const settings = { ...loaded, legacy_preferences_migrated: true };
+  if (loaded.theme === DEFAULT_SETTINGS.theme) settings.theme = normalizeTheme(legacyTheme);
+  if (loaded.map_color_mode === DEFAULT_SETTINGS.map_color_mode) {
+    settings.map_color_mode = normalizeMapColorMode(legacyColorMode);
   }
-
-  return { settings: next, changed, keysToRemove };
+  return { settings, changed: true, keysToRemove };
 }
 
 export type SettingsSectionId =
@@ -241,15 +226,6 @@ export type SettingsSectionId =
   | 'overview'
   | 'cleanup'
   | 'about';
-
-export const SETTINGS_SECTIONS: readonly SettingsSectionId[] = [
-  'appearance',
-  'scanning',
-  'snapshots',
-  'overview',
-  'cleanup',
-  'about',
-];
 
 /** Default values for every user-editable setting in `section`. */
 export function sectionDefaultsPatch(section: SettingsSectionId, isMac = false): Partial<Settings> {
