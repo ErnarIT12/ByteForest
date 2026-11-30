@@ -27,6 +27,7 @@ export {
   House,
   Layers,
   LayoutGrid,
+  LogOut,
   MemoryStick,
   Minus,
   Monitor,
@@ -42,7 +43,7 @@ export {
 } from 'lucide-react';
 export type { LucideIcon };
 
-interface IconProps extends Omit<LucideProps, 'ref' | 'aria-label'> {
+interface IconProps extends Omit<LucideProps, 'ref' | 'aria-label' | 'size' | 'strokeWidth'> {
   icon: LucideIcon;
   /** Accessible name; icons without one are hidden from assistive technology. */
   label?: string;
@@ -52,11 +53,11 @@ interface IconProps extends Omit<LucideProps, 'ref' | 'aria-label'> {
  * One icon style for the whole app: 16 px, a 1.5 px stroke whatever the size, decorative
  * unless `label` is given.
  */
-export function Icon({ icon: Glyph, label, size = 16, strokeWidth = 1.5, ...rest }: IconProps) {
+export function Icon({ icon: Glyph, label, ...rest }: IconProps) {
   return (
     <Glyph
-      size={size}
-      strokeWidth={strokeWidth}
+      size={16}
+      strokeWidth={1.5}
       absoluteStrokeWidth
       aria-hidden={label ? undefined : true}
       aria-label={label}

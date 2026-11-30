@@ -339,6 +339,7 @@ export const getTreemap = (node: number, width: number, height: number, header =
 /** Arcs of the subtree under `node`, ring by ring (inner rings first); `maxDepth` is 1..=12. */
 export const getSunburst = (scanId: number, node: number, maxDepth?: number) =>
   invoke<SunburstArc[]>('get_sunburst', { scanId, node, maxDepth });
+export const quitApp = () => invoke<void>('quit_app');
 export const isElevated = () => invoke<boolean>('is_elevated');
 
 /** User settings stored in `%APPDATA%\ByteForest\settings.json`. */

@@ -1,19 +1,8 @@
 {
-  "app": {
-    "windows": [
-      {
-        "title": "ByteForest",
-        "center": true,
-        "preventOverflow": true,
-        "width": 1280,
-        "height": 800,
-        "minWidth": 900,
-        "minHeight": 600,
-        "decorations": false
-      }
-    ]
-  },
   "bundle": {
-    "targets": ["nsis", "msi"]
+    "targets": [
+      "nsis",
+      "msi"
+    ]
   }
 }

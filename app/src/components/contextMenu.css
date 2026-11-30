@@ -1,4 +1,4 @@
-/* Context menu and the confirmation dialog of file actions (frosted floating surfaces). */
+/* Context menu and the confirmation dialog of file actions. */
 
 .context-menu {
   position: fixed;
@@ -8,9 +8,7 @@
   padding: 4px;
   border: 1px solid var(--border-strong);
   border-radius: var(--radius-lg);
-  background: var(--glass-floating);
-  backdrop-filter: var(--glass-blur);
-  -webkit-backdrop-filter: var(--glass-blur);
+  background: var(--surface);
   color: var(--text);
   box-shadow: var(--shadow);
   font: inherit;
@@ -19,7 +17,8 @@
 .context-menu-item {
   display: block;
   width: 100%;
-  padding: 8px 12px;
+  padding: 4px 12px;
+  min-height: 32px;
   border: 0;
   border-radius: 6px;
   background: transparent;
@@ -31,7 +30,10 @@
   transition: background-color var(--ease-ui), color var(--ease-ui);
 }
 
-.context-menu-item:hover:not([aria-disabled='true']),
+.context-menu-item:hover:not([aria-disabled='true']) {
+  background: var(--hover);
+}
+
 .context-menu-item:focus-visible {
   background: var(--hover);
   outline: 2px solid var(--focus-ring);
@@ -44,12 +46,12 @@
 }
 
 .context-menu-item.danger:not([aria-disabled='true']) {
-  color: var(--danger);
+  color: var(--danger-text);
 }
 
 .context-menu-item.danger:hover:not([aria-disabled='true']),
 .context-menu-item.danger:focus-visible {
-  background: color-mix(in srgb, var(--danger) 14%, var(--surface-raised));
+  background: var(--hover);
 }
 
 .context-menu-sep {
@@ -65,8 +67,6 @@
   display: grid;
   place-items: center;
   background: rgb(0 0 0 / 48%);
-  backdrop-filter: blur(6px);
-  -webkit-backdrop-filter: blur(6px);
 }
 
 .modal {
@@ -74,9 +74,7 @@
   padding: 20px;
   border: 1px solid var(--border-strong);
   border-radius: var(--radius-lg);
-  background: var(--glass-floating);
-  backdrop-filter: var(--glass-blur);
-  -webkit-backdrop-filter: var(--glass-blur);
+  background: var(--surface);
   color: var(--text);
   box-shadow: var(--shadow);
 }
@@ -114,9 +112,7 @@
   transform: translateX(-50%);
   border: 1px solid var(--border-strong);
   border-radius: var(--radius-lg);
-  background: var(--glass-floating);
-  backdrop-filter: var(--glass-blur);
-  -webkit-backdrop-filter: var(--glass-blur);
+  background: var(--surface);
   color: var(--text);
   box-shadow: var(--shadow);
   overflow-wrap: anywhere;

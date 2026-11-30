@@ -1,4 +1,4 @@
-import { useEffect, useMemo } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { type UserFolder, type VolumeSummary } from '../api';
 import { formatBytes } from '../format';
 import { setSidebarCollapsed, useSidebarCollapsed } from '../hooks/useSidebarCollapsed';
@@ -13,7 +13,6 @@ import { useDiscardSync } from './DiscardPileDock';
 import {
   Activity,
   ChevronsLeft,
-  ChevronsRight,
   Copy,
   Trash2,
   History,
@@ -32,8 +31,8 @@ import { SettingsPopover } from './SettingsPopover';
 import { RecentScans } from './RecentScans';
 import { TreeGlyph } from './TreeGlyph';
 
-/** Windows narrower than this always show the icon rail so the explorer keeps its room. */
-export const SIDEBAR_NARROW_QUERY = '(max-width: 999px)';
+/** Prefer the icon rail on compact windows unless the user expands it. */
+export const SIDEBAR_NARROW_QUERY = '(max-width: 1099px)';
 
 const SCAN_VIEWS = [
   { label: 'Disk map', icon: LayoutGrid, viewId: 'map' },
@@ -95,7 +94,7 @@ function DiscardSync() {
 function ScanViews() {
   const hasScan = useAppStore((s) => s.root !== null);
   const view = useAppStore((s) => s.resultView);
-  const onOverview = view === 'overview' || !hasScan;
+  const onOverview = view === 'overview';
   return (
     <section className="sidebar-section" aria-label="Workspace views">
       <button
@@ -108,8 +107,7 @@ function ScanViews() {
         <Icon icon={Activity} className="sidebar-icon" />
         <span className="sidebar-text">{strings.overviewTitle}</span>
       </button>
-      {hasScan &&
-        SCAN_VIEWS.map(({ label, icon, viewId }) => (
+      {SCAN_VIEWS.filter(({ viewId }) => hasScan || viewId === 'map').map(({ label, icon, viewId }) => (
           <button
             key={label}
             type="button"
@@ -167,7 +165,13 @@ export function Sidebar() {
   const isMac = useAppStore((s) => s.isMac);
   const collapsed = useSidebarCollapsed();
   const narrow = useMediaQuery(SIDEBAR_NARROW_QUERY);
-  const rail = collapsed || narrow;
+  const [compactOverride, setCompactOverride] = useState({ narrow, expanded: false });
+  const compactExpanded = compactOverride.narrow === narrow ? compactOverride.expanded : false;
+  const rail = narrow ? !compactExpanded : collapsed;
+  const toggleRail = () => {
+    if (narrow) setCompactOverride({ narrow, expanded: rail });
+    else setSidebarCollapsed(!rail);
+  };
 
   useEffect(() => watchAutoSnapshots(), []);
 
@@ -203,25 +207,23 @@ export function Sidebar() {
     >
       <DiscardSync />
       <header className="sidebar-head" data-tauri-drag-region>
-        {(!rail || narrow) && (
+        {!rail && (
           <span className="brand-mark" data-tauri-drag-region>
-            <TreeGlyph size={18} frameless />
+            <TreeGlyph size={16} frameless />
             <span className="caption-name" data-tauri-drag-region>{strings.appName}</span>
           </span>
         )}
-        {!narrow && (
-          <button
-            type="button"
-            className="icon-btn sidebar-toggle"
-            aria-expanded={!collapsed}
-            aria-controls="sidebar-body"
-            aria-label={collapsed ? strings.sidebarExpand : strings.sidebarCollapse}
-            title={collapsed ? strings.sidebarExpand : strings.sidebarCollapse}
-            onClick={() => setSidebarCollapsed(!collapsed)}
-          >
-            <Icon icon={collapsed ? ChevronsRight : ChevronsLeft} size={15} />
-          </button>
-        )}
+        <button
+          type="button"
+          className="icon-btn sidebar-toggle"
+          aria-expanded={!rail}
+          aria-controls="sidebar-body"
+          aria-label={rail ? strings.sidebarExpand : strings.sidebarCollapse}
+          title={rail ? strings.sidebarExpand : strings.sidebarCollapse}
+          onClick={toggleRail}
+        >
+          {rail ? <TreeGlyph size={16} frameless /> : <Icon icon={ChevronsLeft} />}
+        </button>
       </header>
       <div id="sidebar-body" className="sidebar-body">
         <ScanViews />

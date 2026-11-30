@@ -87,9 +87,9 @@ Dies sind Messwerte einzelner Rechner, kein formaler Benchmark. Messen Sie Ihre 
 
 ### Systemübersicht
 
-- **Live-Ressourcenanzeigen**: Startet in **Overview** mit radialen Anzeigen für CPU, Speicher und Laufwerke (Klick startet Scan) und Warnton ab 90% Belegung.
-- **Gemeinsames Load-Diagramm**: Ein breites 60-Sekunden-Diagramm zeigt CPU und Speicher zusammen mit einer Live-Legende.
-- **Gruppierte Top apps**: Fasst Prozesse derselben ausführbaren Datei mit Zähler (`×24`), summiertem Speicher und CPU % zusammen; Klick zeigt bis zu 10 Prozesse, umschaltbar zwischen **Memory** und **CPU**.
+- **Live-Ressourcen**: **Overview** zeigt CPU-Auslastung und Arbeitsspeicher neben einem Kapazitätsring für jedes Laufwerk. Ein Klick auf einen Ring startet den Scan des Volumes; ab 90% Belegung färbt sich der belegte Bogen bernsteinfarben.
+- **Load-Diagramm**: Verfolgen Sie die durchgezogene CPU-Linie und die gestrichelte Speicherlinie der letzten 60 Sekunden; die Legende zeigt beide aktuellen Werte.
+- **Gruppierte Top apps**: Fasst Prozesse derselben ausführbaren Datei mit Prozessanzahl (`×24`), summiertem Speicher und CPU % zusammen; Klick zeigt bis zu 10 Prozesse, umschaltbar zwischen **Memory** und **CPU**.
 - **Abfrage nur bei sichtbarem Fenster**: Fragt einen wiederverwendbaren `sysinfo`-Sampler in Rust nur alle 2 Sekunden ab, solange **Overview** geöffnet und das Fenster sichtbar ist.
 
 | Overview in Graphite (Speicher-Sortierung) | Overview in Silver (CPU-Sortierung, aufgeklappte Gruppe) |
@@ -239,3 +239,5 @@ Sofern Sie nicht ausdrücklich etwas anderes angeben, wird jeder Beitrag, der ab
 ## Danksagung
 
 Erstellt mit [Tauri](https://v2.tauri.app), [React](https://react.dev), [Zustand](https://zustand-demo.pmnd.rs), [TanStack Virtual](https://tanstack.com/virtual), [sysinfo](https://github.com/GuillaumeGomez/sysinfo), [BLAKE3](https://github.com/BLAKE3-team/BLAKE3), [Rayon](https://github.com/rayon-rs/rayon), [clap](https://github.com/clap-rs/clap) und [trash](https://github.com/Byron/trash-rs). Icons stammen von [Lucide](https://lucide.dev) (ISC). Inspiriert von WinDirStat und WizTree; die minimalistische Oberfläche orientiert sich in der Bedienung an [Radix](https://github.com/colinvkim/Radix) (MIT), ohne Radix-Code zu verwenden.
+
+Die Oberfläche bündelt [Geist und Geist Mono](https://github.com/vercel/geist-font) der Geist Project Authors unter der [SIL Open Font License 1.1](app/public/Geist-OFL.txt).

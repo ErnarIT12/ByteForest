@@ -31,7 +31,7 @@ export function ProcessGroupRow({
     <>
       <span className="process-name">
         <span className="process-chevron" data-open={open || undefined} aria-hidden="true">
-          {expandable && <Icon icon={ChevronRight} size={14} />}
+          {expandable && <Icon icon={ChevronRight} />}
         </span>
         <span className="process-label">{group.name}</span>
         {expandable && <span className="process-count">{strings.overviewGroupCount(group.member_count)}</span>}

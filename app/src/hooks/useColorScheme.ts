@@ -1,5 +1,5 @@
 import { useSyncExternalStore } from 'react';
-import type { Theme } from '../treemapPaint';
+import type { Theme } from '../metals';
 
 export type Appearance = Theme | 'system';
 const key = 'byteforest.appearance';

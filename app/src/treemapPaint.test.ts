@@ -1,19 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import type { Rect } from './api';
 import { contrastRatio } from './contrast';
-import {
-  CATEGORIES,
-  buildLayout,
-  categoryColor,
-  crumbsTo,
-  headerFits,
-  hatchLines,
-  hitTest,
-  labelColors,
-  paintTreemapDiff,
-  type Role,
-  type Theme,
-} from './treemapPaint';
+import { buildLayout, crumbsTo, headerFits, hatchLines, hitTest, paintTreemapDiff } from './treemapPaint';
+import { CATEGORIES, categoryColor, labelColors, type Role, type Theme } from './metals';
 
 const rect = (
   id: number,

@@ -9,8 +9,9 @@ import {
   removeExclusion,
 } from '../settingsModel';
 import { useAppStore } from '../store';
+import { requestQuit } from '../quitShortcut';
 import { strings } from '../strings';
-import { Icon, Settings as SettingsGlyph, X } from './Icon';
+import { Icon, LogOut, Settings as SettingsGlyph, X } from './Icon';
 
 /** Sidebar settings button and its modal dialog. */
 export function SettingsPopover() {
@@ -201,6 +202,12 @@ export function SettingsPopover() {
               {error}
             </p>
           )}
+          <footer className="settings-footer">
+            <button type="button" className="quit-row" onClick={() => void requestQuit()}>
+              <Icon icon={LogOut} />{strings.quitApp}
+              <kbd>{isMac ? strings.quitKeys.mac : strings.quitKeys.windows}</kbd>
+            </button>
+          </footer>
         </dialog>
       )}
     </div>

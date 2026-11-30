@@ -87,9 +87,9 @@
 
 ### 系统概览
 
-- **实时资源仪表**：启动默认打开 **Overview**，显示 CPU、内存和已挂载驱动器的环形仪表（点击磁盘环即可扫描），占用达到 90% 及以上时以警示色调提示。
-- **单一 Load 曲线图**：一张宽幅 60 秒折线图同屏显示 CPU 与内存走势，并附带实时图例。
-- **分组 Top apps**：将同一可执行文件的进程合并为一行并显示计数（如 `×24`）、合计内存与 CPU %；点击可展开最多 10 个进程，支持 **Memory** / **CPU** 排序切换。
+- **实时资源**：**Overview** 并排展示 CPU 占用、内存以及每个驱动器的容量环。点击容量环即可扫描对应卷；已用弧段在达到 90% 容量时变为琥珀色。
+- **Load 曲线图**：查看过去 60 秒的实线 CPU 与虚线内存走势，图例同步显示两者的当前读数。
+- **分组 Top apps**：将同一可执行文件的进程合并为一行并显示进程数（如 `×24`）、合计内存与 CPU %；点击可展开最多 10 个进程，支持 **Memory** / **CPU** 排序切换。
 - **仅在可见时采样**：仅当 **Overview** 挂载且窗口可见时，每 2 秒轮询一次 Rust 中可复用的 `sysinfo` 采样器。
 
 | Graphite 主题下的 Overview（按内存排序） | Silver 主题下的 Overview（按 CPU 排序，展开进程组） |
@@ -239,3 +239,5 @@ ByteForest/
 ## 致谢
 
 基于 [Tauri](https://v2.tauri.app)、[React](https://react.dev)、[Zustand](https://zustand-demo.pmnd.rs)、[TanStack Virtual](https://tanstack.com/virtual)、[sysinfo](https://github.com/GuillaumeGomez/sysinfo)、[BLAKE3](https://github.com/BLAKE3-team/BLAKE3)、[Rayon](https://github.com/rayon-rs/rayon)、[clap](https://github.com/clap-rs/clap) 与 [trash](https://github.com/Byron/trash-rs) 构建。图标来自 [Lucide](https://lucide.dev)（ISC）。灵感源自 WinDirStat 与 WizTree；极简界面的交互设计受 [Radix](https://github.com/colinvkim/Radix)（MIT）启发，未使用任何 Radix 代码。
+
+界面内置由 Geist Project Authors 制作的 [Geist 与 Geist Mono](https://github.com/vercel/geist-font) 字体，遵循 [SIL Open Font License 1.1](app/public/Geist-OFL.txt) 许可协议。

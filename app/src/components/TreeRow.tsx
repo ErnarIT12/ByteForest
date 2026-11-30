@@ -30,7 +30,7 @@ interface Props {
 }
 
 function Chevron({ open }: { open: boolean }) {
-  return <Icon icon={ChevronRight} size={14} className={`chevron${open ? ' open' : ''}`} />;
+  return <Icon icon={ChevronRight} className={`chevron${open ? ' open' : ''}`} />;
 }
 
 /** One line of the folder tree: name with indent and chevron, size, share, files, date. */
@@ -91,7 +91,7 @@ export const TreeRow = memo(function TreeRow({
         <span className="name-text" title={node.name}>
           {node.name}
         </span>
-        {queued && <Icon icon={Trash2} size={13} className="queued-mark" label={strings.inDiscardPile} />}
+        {queued && <Icon icon={Trash2} className="queued-mark" label={strings.inDiscardPile} />}
       </div>
       <div className="cell num">{formatBytes(node.size)}</div>
       {showDelta && (

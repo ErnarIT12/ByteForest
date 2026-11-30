@@ -1,6 +1,6 @@
 import { useColorScheme } from '../hooks/useColorScheme';
 import { strings } from '../strings';
-import { CATEGORIES, categoryColor } from '../treemapPaint';
+import { CATEGORIES, categoryColor } from '../metals';
 
 /** Names the file-type colours of the treemap (shown in the "File types" mode). */
 export function TreemapLegend() {

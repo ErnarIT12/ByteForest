@@ -69,6 +69,7 @@ export function OverviewLoadChart({
               />
             ))}
           </g>
+          {model.cpu.area && <path className="load-area" d={model.cpu.area} />}
           {model.mem.path && (
             <path
               className="load-line series-mem"
@@ -82,6 +83,10 @@ export function OverviewLoadChart({
               d={model.cpu.path}
               vectorEffect="non-scaling-stroke"
             />
+          )}
+          {model.cpu.lastPoint && (
+            <path className="load-node" d={`M ${model.cpu.lastPoint.x} ${model.cpu.lastPoint.y} h 0`}
+              vectorEffect="non-scaling-stroke" />
           )}
         </svg>
         <div className="load-axis-x">

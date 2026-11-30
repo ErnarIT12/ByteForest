@@ -1,4 +1,4 @@
-/* Breadcrumbs, the opaque treemap/sunburst canvases and the frosted hover tooltip. */
+/* Breadcrumbs, the opaque treemap/sunburst canvases and hover details. */
 
 /* Breadcrumbs + treemap */
 
@@ -14,11 +14,8 @@
   align-items: center;
   gap: 8px;
   padding: 8px 12px;
-  background: var(--glass-toolbar);
-  backdrop-filter: var(--glass-blur);
-  -webkit-backdrop-filter: var(--glass-blur);
+  background: var(--surface);
   border-bottom: 1px solid var(--border);
-  box-shadow: var(--specular-subtle);
 }
 .breadcrumbs {
   display: flex;
@@ -74,8 +71,8 @@ button.crumb:hover {
 }
 .crumb-sep {
   flex: none;
-  width: 12px;
-  height: 12px;
+  width: 16px;
+  height: 16px;
   color: var(--text-3);
 }
 
@@ -107,7 +104,7 @@ button.crumb:hover {
   pointer-events: none;
 }
 
-/* Floating hover tooltip uses restrained frosted glass + specular top highlight. */
+/* Floating hover details */
 .tooltip {
   position: absolute;
   z-index: 2;
@@ -115,10 +112,8 @@ button.crumb:hover {
   padding: 12px 12px;
   border: 1px solid var(--border-strong);
   border-radius: var(--radius-lg);
-  background: var(--glass-floating);
-  backdrop-filter: var(--glass-blur);
-  -webkit-backdrop-filter: var(--glass-blur);
-  box-shadow: var(--elev-2);
+  background: var(--surface);
+  box-shadow: var(--shadow);
   font-size: 12px;
   line-height: 17px;
   pointer-events: none;
@@ -134,12 +129,14 @@ button.crumb:hover {
   font-weight: 400;
 }
 .tooltip-path {
+  font: 400 13px var(--mono);
   margin: 2px 0 8px;
   color: var(--text-2);
   overflow-wrap: anywhere;
 }
 .tooltip-category { color: var(--text-2); font-size: 12px; }
 .tooltip-size {
+  font-family: var(--mono);
   display: flex;
   gap: 8px;
   color: var(--text-2);
@@ -163,10 +160,10 @@ button.crumb:hover {
 }
 .treemap-legend li { display: flex; align-items: center; gap: 8px; }
 .legend-swatch {
-  width: 9px;
-  height: 9px;
-  border-radius: 999px;
-  border: 1px solid rgb(0 0 0 / 16%);
+  width: 8px;
+  height: 8px;
+  border-radius: 4px;
+  border: 1px solid var(--border-strong);
 }
 .map-hint { color: var(--text-3); font-size: 12px; }
 @media (max-width: 1120px) { .map-hint { display: none; } }

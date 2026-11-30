@@ -3,7 +3,8 @@
  * rectangles are requested at `css size * devicePixelRatio` and drawn 1:1.
  */
 import type { FileCategory, Rect } from './api';
-import { contrastRatio } from './contrast';
+import { FOLDER_METALS, categoryColor, labelColors, treemapColor, type Role, type Theme } from './metals';
+import { UI_FONT, MONO_FONT } from './canvasFonts';
 import { formatBytes } from './format';
 import {
   MAX_MARKED,
@@ -20,8 +21,6 @@ import {
 import type { ColorMode } from './hooks/useTreemapColorMode';
 import type { Crumb } from './store';
 
-export type Theme = 'light' | 'dark';
-
 /** Name strip height of large directories, in CSS pixels. */
 export const HEADER_CSS_PX = 16;
 /** Smallest rectangle (CSS pixels) that gets a text label. */
@@ -29,36 +28,6 @@ const LABEL_MIN_W = 60;
 const LABEL_MIN_H = 18;
 /** A second line with the size needs this much height (CSS pixels). */
 const SIZE_LINE_MIN_H = 34;
-
-const FONT_STACK = '"Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif';
-
-/** Muted blue, jade, amber and violet groups distinguish neighboring directory branches. */
-export const HUES = [211, 165, 34, 254, 187, 355, 83, 233];
-
-/** Display order of the file categories (same as `bf_core::FileCategory::ALL`). */
-export const CATEGORIES: readonly FileCategory[] = [
-  'video',
-  'archive',
-  'diskimage',
-  'codebuild',
-  'media',
-  'system',
-  'other',
-];
-
-/** Fixed hue per file category in the "File types" colour mode. */
-export const CATEGORY_HUES: Record<FileCategory, number> = {
-  video: 8,
-  archive: 45,
-  diskimage: 270,
-  codebuild: 145,
-  media: 205,
-  system: 320,
-  other: 220,
-};
-
-/** Saturation multiplier for neutral colours (folders in category mode, the "Other" files). */
-const NEUTRAL_SATURATION = 0.18;
 
 export interface TreemapLayout {
   rects: Rect[];
@@ -91,7 +60,7 @@ export function buildLayout(
   rects.forEach((r, i) => {
     index.set(r.id, i);
     if (r.depth === 1) {
-      slot[i] = next % HUES.length;
+      slot[i] = next % FOLDER_METALS.length;
       next += 1;
     } else if (r.depth > 1 && r.parent !== null) {
       // Breadth-first order: the parent is already indexed.
@@ -122,77 +91,6 @@ export function crumbsTo(layout: TreemapLayout, i: number, focusPath: Crumb[]): 
     cur = r.parent === null ? -1 : (layout.index.get(r.parent) ?? -1);
   }
   return [...focusPath, ...chain.reverse()];
-}
-
-export type Role = 'file' | 'dirFill' | 'dirStroke' | 'header';
-
-const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v));
-
-/** Fill colour (`#rrggbb`) of a rectangle role for a palette slot and depth. */
-export function treemapColor(theme: Theme, slot: number, depth: number, role: Role): string {
-  const [h, s, l] = hsl(theme, HUES[Math.max(0, slot)], depth, role);
-  return hslToHex(h, s, l);
-}
-
-/**
- * Colour of a rectangle in the "File types" mode. Files get their category's hue (the same
- * for every depth); folders are neutral so only files carry colour.
- */
-export function categoryColor(theme: Theme, category: FileCategory | null, role: Role): string {
-  const neutral = role !== 'file' || category === null || category === 'other';
-  const hue = CATEGORY_HUES[neutral ? 'other' : category];
-  const [h, s, l] = hsl(theme, hue, 1, role);
-  return hslToHex(h, neutral ? s * NEUTRAL_SATURATION : s, l);
-}
-
-function hsl(theme: Theme, h: number, depth: number, role: Role): [number, number, number] {
-  const d = Math.max(0, depth - 1);
-  if (theme === 'light') {
-    switch (role) {
-      case 'file':
-        return [h, 37, clamp(76 - 4 * d, 62, 82)];
-      case 'dirFill':
-        return [h, 32, clamp(94 - 4 * d, 72, 96)];
-      case 'dirStroke':
-        return [h, 30, clamp(60 - 5 * d, 38, 66)];
-      case 'header':
-        return [h, 38, clamp(84 - 4 * d, 68, 88)];
-    }
-  }
-  switch (role) {
-    case 'file':
-      return [h, 30, clamp(38 - 2 * d, 27, 38)];
-    case 'dirFill':
-      return [h, 26, clamp(14 + 2 * d, 12, 22)];
-    case 'dirStroke':
-      return [h, 28, clamp(30 + 3 * d, 26, 44)];
-    case 'header':
-      return [h, 23, clamp(23 + 2 * d, 23, 33)];
-  }
-}
-
-function hslToHex(h: number, sPct: number, lPct: number): string {
-  const sat = sPct / 100;
-  const light = lPct / 100;
-  const a = sat * Math.min(light, 1 - light);
-  const channel = (n: number) => {
-    const k = (n + h / 30) % 12;
-    const v = light - a * Math.max(-1, Math.min(k - 3, 9 - k, 1));
-    return Math.round(v * 255)
-      .toString(16)
-      .padStart(2, '0');
-  };
-  return `#${channel(0)}${channel(8)}${channel(4)}`;
-}
-
-const LIGHT_LABEL = { main: '#ffffff', sub: '#e3e5e9' };
-const DARK_LABEL = { main: '#08090a', sub: '#26292d' };
-
-/** Label colours for text drawn on `fill`: whichever of light/dark text contrasts more. */
-export function labelColors(fill: string): { main: string; sub: string } {
-  return contrastRatio(fill, LIGHT_LABEL.main) >= contrastRatio(fill, DARK_LABEL.main)
-    ? LIGHT_LABEL
-    : DARK_LABEL;
 }
 
 /** Longest prefix of `text` (with an ellipsis) that fits `maxW`, or "" if nothing fits. */
@@ -235,8 +133,8 @@ export function paintTreemap(
   const labelW = LABEL_MIN_W * dpr;
   const labelH = LABEL_MIN_H * dpr;
   const pad = Math.round(4 * dpr);
-  const font = `${Math.round(12 * dpr)}px ${FONT_STACK}`;
-  const headerFont = `600 ${Math.round(11.5 * dpr)}px ${FONT_STACK}`;
+  const font = `${Math.round(12 * dpr)}px ${UI_FONT}`;
+  const headerFont = `${Math.round(12 * dpr)}px ${UI_FONT}`;
 
   ctx.setTransform(1, 0, 0, 1, 0, 0);
   ctx.fillStyle = background;
@@ -286,7 +184,8 @@ export function paintTreemap(
       ctx.fillText(label, r.x + pad, top);
       if (twoLines) {
         ctx.fillStyle = text.sub;
-        ctx.fillText(formatBytes(r.size), r.x + pad, top + lineH);
+        ctx.font = `${Math.round(12 * dpr)}px ${MONO_FONT}`;
+        ctx.fillText(fitText(ctx, formatBytes(r.size), r.w - 2 * pad), r.x + pad, top + lineH);
       }
     }
   }
