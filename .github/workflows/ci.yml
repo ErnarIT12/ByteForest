@@ -17,6 +17,90 @@ env:
   CARGO_TERM_COLOR: always
 
 jobs:
+  privacy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: 24
+      - name: Check PR commit emails
+        if: github.event_name == 'pull_request'
+        shell: bash
+        env:
+          BASE: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          set -euo pipefail
+          bad=0
+          while IFS=$'\t' read -r sha author committer; do
+            [[ -z "$sha" ]] && continue
+            a="${author,,}"
+            c="${committer,,}"
+            if [[ "$a" != ?*@users.noreply.github.com && "$a" != "noreply@github.com" ]]; then
+              echo "::error::Commit $sha uses a non-noreply author email."
+              bad=1
+            fi
+            if [[ "$c" != ?*@users.noreply.github.com && "$c" != "noreply@github.com" ]]; then
+              echo "::error::Commit $sha uses a non-noreply committer email."
+              bad=1
+            fi
+          done < <(git log --format='%H%x09%ae%x09%ce' "$BASE..$HEAD_SHA")
+          if [[ "$bad" -ne 0 ]]; then
+            printf '%s\n' \
+              'Pull request commits must use a GitHub noreply email address (*@users.noreply.github.com or noreply@github.com).' \
+              'To fix this:' \
+              '  1. Open GitHub Settings -> Emails and enable "Keep my email addresses private".' \
+              '  2. Run: git config user.email "<id>+<username>@users.noreply.github.com"' \
+              '  3. Amend or rebase your PR commit(s) and force-push.' >&2
+            exit 1
+          fi
+      - name: Personal-data scan
+        shell: bash
+        run: |
+          set -euo pipefail
+          node --test scripts/check-privacy.test.mjs
+          node scripts/check-privacy.mjs
+      - name: Secret scan (gitleaks)
+        shell: bash
+        env:
+          GITLEAKS_VERSION: "8.30.1"
+          GITLEAKS_SHA256: "551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb"
+          PR_BASE: ${{ github.event.pull_request.base.sha }}
+          PR_HEAD: ${{ github.event.pull_request.head.sha }}
+          PUSH_BEFORE: ${{ github.event.before }}
+          PUSH_AFTER: ${{ github.sha }}
+        run: |
+          set -euo pipefail
+          archive="gitleaks_${GITLEAKS_VERSION}_linux_x64.tar.gz"
+          work="$RUNNER_TEMP/gitleaks"
+          mkdir -p "$work"
+          curl -fsSL "https://github.com/gitleaks/gitleaks/releases/download/v${GITLEAKS_VERSION}/${archive}" -o "$work/$archive"
+          echo "${GITLEAKS_SHA256}  $work/$archive" | sha256sum --check -
+          tar -xzf "$work/$archive" -C "$work" gitleaks
+          chmod +x "$work/gitleaks"
+
+          if [[ "$GITHUB_EVENT_NAME" == "pull_request" ]]; then
+            "$work/gitleaks" git --redact --no-banner --log-opts="${PR_BASE}..${PR_HEAD}" .
+          elif [[ "$GITHUB_EVENT_NAME" == "push" ]]; then
+            if [[ -n "$PUSH_BEFORE" && "$PUSH_BEFORE" != "0000000000000000000000000000000000000000" ]] \
+                && git cat-file -e "${PUSH_BEFORE}^{commit}" 2>/dev/null; then
+              "$work/gitleaks" git --redact --no-banner --log-opts="${PUSH_BEFORE}..${PUSH_AFTER}" .
+            elif git rev-parse --verify HEAD~1 >/dev/null 2>&1; then
+              "$work/gitleaks" git --redact --no-banner --log-opts="HEAD~1..HEAD" .
+            else
+              "$work/gitleaks" dir --redact --no-banner .
+            fi
+          else
+            "$work/gitleaks" dir --redact --no-banner .
+          fi
+
   changes:
     runs-on: ubuntu-latest
     outputs:
