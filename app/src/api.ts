@@ -342,13 +342,40 @@ export const getSunburst = (scanId: number, node: number, maxDepth?: number) =>
 export const quitApp = () => invoke<void>('quit_app');
 export const isElevated = () => invoke<boolean>('is_elevated');
 
+export type ThemePreference = 'dark' | 'light' | 'system';
+export type AccentPreference = 'silver' | 'copper' | 'brass';
+export type BackgroundPreference = 'graphite' | 'carbon' | 'neutral';
+export type MapPalette = 'metals' | 'monochrome' | 'high_contrast';
+export type MapColorMode = 'depth' | 'category';
+export type Density = 'comfortable' | 'compact';
+export type ReduceMotion = 'system' | 'on' | 'off';
+export type UiScale = 90 | 100 | 110 | 125;
+export type OverviewRefreshSecs = 1 | 2 | 5;
+export type AppFolder = 'settings' | 'logs' | 'snapshots';
+
 /** User settings stored in `%APPDATA%\ByteForest\settings.json`. */
 export interface Settings {
+  theme: ThemePreference;
+  accent: AccentPreference;
+  background: BackgroundPreference;
+  map_palette: MapPalette;
+  map_color_mode: MapColorMode;
+  density: Density;
+  ui_scale: UiScale;
+  reduce_motion: ReduceMotion;
   always_elevated: boolean;
   /** Names, wildcards and absolute paths left out of every scan. */
   exclusions: string[];
+  /** Include hidden, system, and dot-prefixed files by default in duplicate searches. */
+  include_hidden_by_default: boolean;
   /** Automatic snapshots to keep (0 = off, at most 50). */
   auto_snapshot_keep: number;
+  /** Overview polling interval in seconds (1, 2, or 5). */
+  overview_refresh_secs: OverviewRefreshSecs;
+  /** Pause Overview polling when the window is hidden. */
+  overview_pause_hidden: boolean;
+  /** Ask for confirmation before moving items to the Recycle Bin / Trash. */
+  confirm_before_trash: boolean;
 }
 
 /** Restarts the app as administrator (exits on success). Rejects with "declined" if UAC is refused. */
@@ -358,6 +385,7 @@ export const restartElevated = (target?: string) =>
 export const takeStartupScan = () => invoke<string | null>('take_startup_scan');
 export const getSettings = () => invoke<Settings>('get_settings');
 export const setSettings = (settings: Settings) => invoke<void>('set_settings', { settings });
+export const openAppFolder = (folder: AppFolder) => invoke<void>('open_app_folder', { folder });
 
 /** Saves a CSV or JSON report of a folder through a save dialog; the path, or null if cancelled. */
 export const exportReport = (scanId: number, node: number) =>

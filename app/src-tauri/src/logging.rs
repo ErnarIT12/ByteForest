@@ -28,7 +28,7 @@ pub fn init() -> Option<WorkerGuard> {
     None
 }
 
-fn log_dir() -> Option<PathBuf> {
+pub(crate) fn log_dir() -> Option<PathBuf> {
     #[cfg(windows)]
     let base = PathBuf::from(std::env::var_os("LOCALAPPDATA")?);
     #[cfg(target_os = "macos")]

@@ -117,9 +117,3 @@
   box-shadow: var(--shadow);
   overflow-wrap: anywhere;
 }
-
-@media (prefers-reduced-motion: reduce) {
-  .context-menu-item {
-    transition: none;
-  }
-}

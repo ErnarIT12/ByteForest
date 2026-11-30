@@ -60,6 +60,7 @@ fn main() {
             commands::take_startup_scan,
             commands::get_settings,
             commands::set_settings,
+            commands::open_app_folder,
             commands::pick_folder,
             commands::user_folders,
             commands::save_snapshot,

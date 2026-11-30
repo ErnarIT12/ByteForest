@@ -15,7 +15,7 @@ use bf_scan::{
     CancelToken, DuplicateOutcome, HashOptions, ScanError, ScanRoot, ScanStats, VolumeSummary,
     native_path_of,
 };
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use tauri::{AppHandle, Emitter, Manager, State};
 
 use crate::dto::{
@@ -394,6 +394,30 @@ pub fn get_settings() -> Settings {
 #[tauri::command]
 pub fn set_settings(settings: Settings) -> Result<(), String> {
     store::save_default_path(&settings.sanitized()).map_err(|e| e.to_string())
+}
+
+/// Fixed application data folders that can be opened in the OS file manager.
+#[derive(Deserialize, Clone, Copy, Debug, PartialEq, Eq)]
+#[serde(rename_all = "snake_case")]
+pub enum AppFolder {
+    Settings,
+    Logs,
+    Snapshots,
+}
+
+/// Opens one of ByteForest's own data folders in Explorer / Finder, creating it first if needed.
+#[tauri::command(async)]
+pub fn open_app_folder(app: AppHandle, folder: AppFolder) -> Result<(), String> {
+    let dir = match folder {
+        AppFolder::Settings => store::settings_path()
+            .and_then(|p| p.parent().map(Path::to_path_buf))
+            .ok_or_else(|| "The settings folder is not available.".to_owned())?,
+        AppFolder::Logs => crate::logging::log_dir()
+            .ok_or_else(|| "The logs folder is not available.".to_owned())?,
+        AppFolder::Snapshots => crate::autosnap::auto_dir(&app)?,
+    };
+    std::fs::create_dir_all(&dir).map_err(|e| format!("Could not prepare folder: {e}"))?;
+    tauri_plugin_opener::open_path(dir, None::<&str>).map_err(|e| e.to_string())
 }
 
 /// Starts a scan in the background and returns its id. Progress and the outcome arrive as

@@ -119,7 +119,7 @@ pub fn snapshots_to_delete<I: Ord + Clone>(entries: &[(I, i64)], keep: usize) ->
 // ---------------------------------------------------------------- files
 
 /// `<app local data>/snapshots/auto`.
-fn auto_dir(app: &AppHandle) -> Result<PathBuf, String> {
+pub(crate) fn auto_dir(app: &AppHandle) -> Result<PathBuf, String> {
     app.path()
         .app_local_data_dir()
         .map(|dir| dir.join("snapshots").join("auto"))
