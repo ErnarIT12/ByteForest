@@ -194,9 +194,12 @@ const CSV_HEADER: [&str; 10] = [
 ];
 
 /// Makes a text cell safe against spreadsheet formula injection: a cell that starts with
-/// `=`, `+`, `-`, `@`, a tab or a carriage return gets a leading single quote.
+/// `=`, `+`, `-`, `@`, a tab, a carriage return, a newline, or leading whitespace followed
+/// by a formula prefix gets a leading single quote.
 fn defuse_formula(text: &str) -> String {
-    if text.starts_with(['=', '+', '-', '@', '\t', '\r']) {
+    if text.starts_with(['=', '+', '-', '@', '\t', '\r', '\n'])
+        || text.trim_start().starts_with(['=', '+', '-', '@'])
+    {
         format!("'{text}")
     } else {
         text.to_string()

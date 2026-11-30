@@ -14,6 +14,14 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 - **UI polish pass**: section and column labels are sentence case without tracking, font weights top out at 500, and the active sidebar item uses a quiet neutral step with a hairline instead of an accent fill. Overview now shows one wide **Load** chart (CPU in the accent, memory in a neutral step, legend with live values) instead of two sparkline cards, and gauges, sidebar disk bars, process bars, and tree share bars use neutral steps, with a warning tone for drives at least 90% full. Bar tracks carry hairline ticks at 25/50/75%, numbers are tabular everywhere, spacing and radii follow a 4px grid, and the `Admin` badge is quiet muted text.
 
+### Security
+
+- **Trash symlink & junction containment**: verify on disk right before moving an item to the Recycle Bin / Trash that no parent folder between the scanned root and the target was replaced with a symbolic link or NTFS junction pointing elsewhere.
+- **Hardened Tauri capabilities & CSP**: replace broad `core:default` permissions with the minimal event and window permissions used by the UI, and add `font-src 'self'`, `object-src 'none'`, `base-uri 'none'`, `form-action 'none'`, `frame-src 'none'`, and `frame-ancestors 'none'` to the Content Security Policy.
+- **Safer atomic file writes & elevation arguments**: create uniquely named temporary files with `create_new` when saving settings, snapshots, and reports (avoiding predictable `.tmp` symlink races), enforce local-drive validation without control characters or `..` traversal before relaunching elevated, sanitize settings loaded from disk, and open snapshot files before checking size limits.
+- **CSV export & snapshot parser hardening**: neutralize leading newlines and whitespace-prefixed formula triggers in CSV reports, and guard snapshot decompression limits against integer overflow.
+- **Dependency & CI hardening**: override `minimatch` to `^11.0.1` to resolve GHSA-g3hv-75wg-m249 in dev tooling, pin all GitHub Actions to full commit SHAs with `persist-credentials: false`, and ignore `.env` and credential files in `.gitignore`.
+
 ## [0.5.0] - 2026-11-28
 
 ### Added

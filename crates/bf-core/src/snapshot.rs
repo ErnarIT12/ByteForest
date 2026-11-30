@@ -403,7 +403,7 @@ pub fn read_snapshot_with_limits<R: Read>(
     // The decompressed stream is capped one byte past the declared length, which catches
     // both decompression bombs and a payload longer than declared.
     let limited: Take<DeflateDecoder<&mut BufReader<R>>> =
-        DeflateDecoder::new(&mut file).take(payload_len + 1);
+        DeflateDecoder::new(&mut file).take(payload_len.saturating_add(1));
     let mut hashing = Hashing {
         inner: limited,
         crc: crc32fast::Hasher::new(),
