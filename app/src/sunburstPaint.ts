@@ -21,18 +21,11 @@ import {
 import type { ColorMode } from './hooks/useTreemapColorMode';
 import { formatBytes } from './format';
 import type { Crumb } from './store';
-import {
-  HUES,
-  categoryColor,
-  hatchLines,
-  labelColors,
-  treemapColor,
-  type Role,
-  type Theme,
-} from './treemapPaint';
+import { FOLDER_METALS, categoryColor, labelColors, treemapColor, type Role, type Theme } from './metals';
+import { hatchLines } from './treemapPaint';
+import { MONO_FONT, UI_FONT } from './canvasFonts';
 
 const TAU = Math.PI * 2;
-const FONT_STACK = '"Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif';
 
 /** Widest a ring gets, CSS pixels: with few rings the chart is smaller than the panel. */
 const MAX_RING_CSS = 96;
@@ -124,7 +117,7 @@ export function buildSunburstLayout(
     ringStart[a.depth] = i + 1;
     if (a.id !== OTHER_ARC_ID) index.set(a.id, i);
     if (a.depth === 1) {
-      slot[i] = next % HUES.length;
+      slot[i] = next % FOLDER_METALS.length;
       next += 1;
     } else {
       const p = index.get(a.parent);
@@ -352,7 +345,7 @@ export function paintSunburst(
   // Labels: only arcs with room are measured, so this stays cheap for 20 000 arcs.
   const lineH = Math.round(13 * dpr);
   const minRoom = 34 * dpr;
-  ctx.font = `${Math.round(11.5 * dpr)}px ${FONT_STACK}`;
+  ctx.font = `${Math.round(12 * dpr)}px ${UI_FONT}`;
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
   const marks = diffColors ? markLevels(layout) : null;
@@ -404,11 +397,11 @@ export function paintSunburst(
     const maxW = hole * 1.55;
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    ctx.font = `600 ${Math.round(13 * dpr)}px ${FONT_STACK}`;
+    ctx.font = `400 ${Math.round(13 * dpr)}px ${UI_FONT}`;
     const name = fitText(ctx, layout.root.name, maxW);
     ctx.fillStyle = colors.ink;
     ctx.fillText(name, cx, cy - 8 * dpr);
-    ctx.font = `${Math.round(12 * dpr)}px ${FONT_STACK}`;
+    ctx.font = `${Math.round(12 * dpr)}px ${MONO_FONT}`;
     ctx.fillStyle = colors.inkSub;
     ctx.fillText(fitText(ctx, formatBytes(layout.root.size), maxW), cx, cy + 9 * dpr);
   }

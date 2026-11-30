@@ -26,7 +26,7 @@ export function Breadcrumbs() {
           return (
             <li key={c.id}>
               {i > 0 && (
-                <Icon icon={ChevronRight} size={14} className="crumb-sep" />
+                <Icon icon={ChevronRight} className="crumb-sep" />
               )}
               {last ? (
                 <span className="crumb current" aria-current="location" title={c.name}>

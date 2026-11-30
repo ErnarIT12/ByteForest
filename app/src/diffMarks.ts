@@ -1,3 +1,4 @@
+import { MONO_FONT } from './canvasFonts';
 /**
  * Map highlights for the snapshot comparison, shared by the treemap and the sunburst.
  * Changes are shown with an outline whose pattern differs per kind (solid, dashed, dotted)
@@ -83,7 +84,6 @@ export function computeMarkLevels(
 /** Most arcs / rectangles that get an outline per paint, so a huge comparison stays fast. */
 export const MAX_MARKED = 4000;
 
-const PILL_FONT = '600 11px "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif';
 
 /** Applies the line style of a mark to `ctx` (colour is set by the caller). */
 export function applyMarkStyle(ctx: CanvasRenderingContext2D, style: MarkStyle): void {
@@ -108,7 +108,7 @@ export function paintDeltaPill(
 ): boolean {
   const padX = 4 * dpr;
   const height = 14 * dpr;
-  ctx.font = PILL_FONT.replace('11px', `${Math.round(11 * dpr)}px`);
+  ctx.font = `500 ${Math.round(12 * dpr)}px ${MONO_FONT}`;
   for (const text of labels) {
     const width = ctx.measureText(text).width + 2 * padX;
     if (width > maxW) continue;

@@ -13,6 +13,7 @@ import { deleteKeyIntent, isContextMenuKey } from '../contextMenu';
 import { guardWritable } from '../readOnly';
 import { useDiscardPile } from '../discardPile';
 import { useFileActions } from '../fileActions';
+import { useCanvasFontsReady } from '../hooks/useCanvasFontsReady';
 import { useDebouncedSize } from '../hooks/useDebouncedSize';
 import { useColorScheme } from '../hooks/useColorScheme';
 import { useTreemapColorMode } from '../hooks/useTreemapColorMode';
@@ -45,6 +46,7 @@ export function TreemapCanvas() {
   const queuedIds = useDiscardPile((s) => s.idSet);
   const theme = useColorScheme();
   const colorMode = useTreemapColorMode();
+  const fontsReady = useCanvasFontsReady();
 
   const wrapRef = useRef<HTMLDivElement>(null);
   const baseRef = useRef<HTMLCanvasElement>(null);
@@ -92,15 +94,15 @@ export function TreemapCanvas() {
     }
     canvas.width = layout.width;
     canvas.height = layout.height;
-    const background = getComputedStyle(canvas).getPropertyValue('--tm-bg').trim() || '#808080';
+    const background = getComputedStyle(canvas).getPropertyValue('--tm-bg').trim();
     paintTreemap(ctx, layout, theme, background, colorMode);
     const css = getComputedStyle(canvas);
     paintTreemapDiff(ctx, layout, {
-      grow: css.getPropertyValue('--delta-grow').trim() || '#9a3412',
-      shrink: css.getPropertyValue('--delta-shrink').trim() || '#17663a',
-      halo: css.getPropertyValue('--tm-sel-inner').trim() || '#000000',
+      grow: css.getPropertyValue('--delta-grow').trim(),
+      shrink: css.getPropertyValue('--delta-shrink').trim(),
+      halo: css.getPropertyValue('--tm-sel-inner').trim(),
     });
-  }, [layout, theme, colorMode]);
+  }, [layout, theme, colorMode, fontsReady]);
 
   // Overlay: hover and selection outlines.
   const hoverIndex = hover?.i ?? -1;
@@ -126,13 +128,13 @@ export function TreemapCanvas() {
     if (canvas.width !== layout.width) canvas.width = layout.width;
     if (canvas.height !== layout.height) canvas.height = layout.height;
     const css = getComputedStyle(canvas);
-    const token = (name: string, fallback: string) => css.getPropertyValue(name).trim() || fallback;
+    const token = (name: string) => css.getPropertyValue(name).trim();
     paintHighlights(ctx, layout, hoverIndex, selectedIndex, queuedIndexes, {
-      accent: token('--accent', '#5edb7f'),
-      hoverFill: token('--tm-hover-fill', 'rgba(255,255,255,0.08)'),
-      hoverLine: token('--tm-hover-line', 'rgba(206,251,246,0.85)'),
-      selectedInner: token('--tm-sel-inner', '#000000'),
-      queued: token('--tm-discard', '#7a1626'),
+      accent: token('--accent'),
+      hoverFill: token('--tm-hover-fill'),
+      hoverLine: token('--tm-hover-line'),
+      selectedInner: token('--tm-sel-inner'),
+      queued: token('--tm-discard'),
     });
   }, [layout, hoverIndex, selectedIndex, queuedIndexes, theme]);
 

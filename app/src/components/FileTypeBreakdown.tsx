@@ -4,7 +4,7 @@ import { formatBytes, formatInt, formatPercent } from '../format';
 import { useColorScheme } from '../hooks/useColorScheme';
 import { useAppStore } from '../store';
 import { strings } from '../strings';
-import { categoryColor } from '../treemapPaint';
+import { categoryColor } from '../metals';
 
 const TOP_EXTENSIONS = 8;
 

@@ -119,7 +119,7 @@ export function RecentScans({ rail, detailed }: Props) {
                             const box = e.currentTarget.getBoundingClientRect();
                             setMenu({ snap, x: box.left, y: box.bottom + 4 });
                           }}>
-                          <Icon icon={Ellipsis} size={14} />
+                          <Icon icon={Ellipsis} />
                         </button>
                       </li>
                     );

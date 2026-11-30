@@ -71,7 +71,7 @@ export function CleanupQueue() {
                   aria-label={strings.discardRemoveItem(item.name)}
                   title={strings.removeFromDiscardPile}
                   onClick={() => useDiscardPile.getState().remove(item.id)}>
-                  <Icon icon={X} size={14} />
+                  <Icon icon={X} />
                 </button>
               </li>
             ))}

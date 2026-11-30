@@ -5,7 +5,7 @@ import { useColorScheme } from '../hooks/useColorScheme';
 import { MIN_SIZES, useDuplicates } from '../hooks/useDuplicates';
 import { useAppStore } from '../store';
 import { strings } from '../strings';
-import { CATEGORIES, categoryColor } from '../treemapPaint';
+import { CATEGORIES, categoryColor } from '../metals';
 import { DuplicateGroupCard, KEEP_RULES } from './DuplicateGroupCard';
 import { Icon, Search, X } from './Icon';
 
@@ -86,7 +86,7 @@ export function DuplicatesView({ scanId, root, onOpen, opening, navigationError 
 
           <div className="dupes-filters">
             <div className="swift-search">
-              <Icon icon={Search} size={15} className="swift-search-icon" />
+              <Icon icon={Search} className="swift-search-icon" />
               <input
                 type="search"
                 value={d.name}
@@ -97,7 +97,7 @@ export function DuplicatesView({ scanId, root, onOpen, opening, navigationError 
               />
               {d.name.length > 0 && (
                 <button type="button" className="swift-clear" aria-label="Clear search" onClick={() => d.setName('')}>
-                  <Icon icon={X} size={12} />
+                  <Icon icon={X} />
                 </button>
               )}
             </div>
