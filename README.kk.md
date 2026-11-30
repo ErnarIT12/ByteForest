@@ -32,7 +32,7 @@
   <a href="README.ja.md">日本語</a>
 </p>
 
-![Graphite тақырыбындағы treemap, қалталар ағашы және таңдау мәліметтері бар ByteForest диск картасы](docs/screenshots/macos-treemap-graphite.png)
+![Graphite тақырыбындағы treemap, қалталар ағашы және таңдау мәліметтері бар ByteForest диск картасы](docs/screenshots/disk-map-treemap-graphite.png)
 
 *Скриншоттар ойдан шығарылған демо-деректермен түсірілген.*
 
@@ -67,7 +67,7 @@
 - **Үйлесімді ағаш пен инспектор**: таңдау ағаш, карта және мәліметтер тақтасы арасында үйлесіп, өлшемді, бөлінген орын бағасын, үлесті, файлдар санын, күнді және файл түрлерін көрсетеді.
 - **Түс режимдері және есептер**: карталарды **Folders** немесе **File types** бойынша бояп, кез келген қалтаны **Export report…** арқылы CSV не JSON форматына экспорттаңыз.
 
-![Silver тақырыбындағы ByteForest sunburst диаграммасы, қалталар ағашы және таңдау мәліметтері](docs/screenshots/macos-sunburst-silver.png)
+![Silver тақырыбындағы ByteForest sunburst диаграммасы, қалталар ағашы және таңдау мәліметтері](docs/screenshots/disk-map-sunburst-silver.png)
 
 ### Іздеу және тазалау
 
@@ -77,7 +77,7 @@
 
 | Ірі файлдар және кэш пресеттері | Тексерілген BLAKE3 дубликаттары |
 | --- | --- |
-| ![Graphite тақырыбындағы ірі файлдар кестесі мен пресеттер](docs/screenshots/windows-largest-files.png) | ![Graphite тақырыбындағы BLAKE3 дубликаттарын іздеу](docs/screenshots/duplicates-graphite.png) |
+| ![Graphite тақырыбындағы ірі файлдар кестесі мен пресеттер](docs/screenshots/largest-files-graphite.png) | ![Graphite тақырыбындағы BLAKE3 дубликаттарын іздеу](docs/screenshots/duplicates-graphite.png) |
 
 ### Уақыт бойынша салыстыру
 
@@ -92,7 +92,9 @@
 - **Топтастырылған Top apps**: бір орындалатын файлдың процестерін санауышпен (`×24`), жиынтық жадымен және CPU %-пен біріктіреді; басу 10-ға дейін процесті ашады, **Memory** / **CPU** сұрыптауы бар.
 - **Тек көрініп тұрғанда ғана өлшеу**: Rust ішіндегі қайта қолданылатын `sysinfo` жинағышын тек **Overview** ашық әрі терезе көрініп тұрғанда ғана 2 секунд сайын жаңартады.
 
-![Graphite тақырыбындағы ByteForest Overview тақтасы](docs/screenshots/overview-graphite.png)
+| Graphite тақырыбындағы Overview (жады бойынша сұрыптау) | Silver тақырыбындағы Overview (CPU бойынша сұрыптау, ашылған топ) |
+| --- | --- |
+| ![Graphite тақырыбындағы Load графигі мен топтастырылған Top apps бар ByteForest Overview тақтасы](docs/screenshots/overview-graphite.png) | ![Silver тақырыбындағы CPU бойынша сұрыпталған және ашылған процесс тобы бар ByteForest Overview тақтасы](docs/screenshots/overview-cpu-silver.png) |
 
 ### Командалық жол интерфейсі
 
