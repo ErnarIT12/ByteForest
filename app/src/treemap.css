@@ -12,8 +12,8 @@
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 6px;
-  padding: 6px 10px;
+  gap: 8px;
+  padding: 8px 12px;
   background: var(--glass-toolbar);
   backdrop-filter: var(--glass-blur);
   -webkit-backdrop-filter: var(--glass-blur);
@@ -53,7 +53,7 @@
 .crumb {
   min-width: 24px;
   max-width: 220px;
-  padding: 3px 6px;
+  padding: 4px 8px;
   border: 0;
   border-radius: 6px;
   background: transparent;
@@ -70,7 +70,7 @@ button.crumb:hover {
 .crumb.current {
   max-width: 100%;
   color: var(--text);
-  font-weight: 600;
+  font-weight: 500;
 }
 .crumb-sep {
   flex: none;
@@ -112,7 +112,7 @@ button.crumb:hover {
   position: absolute;
   z-index: 2;
   max-width: 380px;
-  padding: 10px 12px;
+  padding: 12px 12px;
   border: 1px solid var(--border-strong);
   border-radius: var(--radius-lg);
   background: var(--glass-floating);
@@ -125,16 +125,16 @@ button.crumb:hover {
 }
 .tooltip-name {
   font-size: 13px;
-  font-weight: 600;
+  font-weight: 500;
   overflow-wrap: anywhere;
 }
 .tooltip-kind {
-  margin-right: 6px;
+  margin-right: 8px;
   color: var(--text-3);
   font-weight: 400;
 }
 .tooltip-path {
-  margin: 2px 0 6px;
+  margin: 2px 0 8px;
   color: var(--text-2);
   overflow-wrap: anywhere;
 }
@@ -152,16 +152,16 @@ button.crumb:hover {
 .treemap-legend {
   display: flex;
   flex-wrap: wrap;
-  gap: 4px 14px;
+  gap: 4px 16px;
   margin: 0;
-  padding: 6px 12px;
+  padding: 8px 12px;
   list-style: none;
   background: var(--surface-raised);
   border-bottom: 1px solid var(--border);
   color: var(--text-2);
   font-size: 12px;
 }
-.treemap-legend li { display: flex; align-items: center; gap: 6px; }
+.treemap-legend li { display: flex; align-items: center; gap: 8px; }
 .legend-swatch {
   width: 9px;
   height: 9px;
@@ -181,7 +181,7 @@ button.crumb:hover {
 }
 .legend-mark[data-tone="added"] { border-style: dotted; }
 .legend-mark[data-tone="shrunk"] { border-style: dashed; border-color: var(--delta-shrink); }
-.tooltip-diff { color: var(--delta-grow); font-weight: 600; font-variant-numeric: tabular-nums; }
+.tooltip-diff { color: var(--delta-grow); font-weight: 500; font-variant-numeric: tabular-nums; }
 .tooltip-diff[data-tone="shrunk"] { color: var(--delta-shrink); }
 
 @media (prefers-reduced-motion: reduce) {
