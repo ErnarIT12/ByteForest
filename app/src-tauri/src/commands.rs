@@ -1000,6 +1000,16 @@ pub async fn discard_summary(
         .map_err(|err| err.to_string())
 }
 
+/// A verified path inside a live scan tree ready to be moved to the trash, along with the
+/// scan root and relative parent components used to detect symlink/junction redirection
+/// right before deletion.
+#[derive(Debug, PartialEq, Eq)]
+pub(crate) struct TrashTarget {
+    root: PathBuf,
+    rel_parent: Vec<String>,
+    path: PathBuf,
+}
+
 /// The path of a node that may be moved to the trash, derived only from the tree.
 ///
 /// Refuses the scanned root, filesystem roots and entries without a usable native path.
@@ -1013,6 +1023,81 @@ pub fn trash_target(tree: &Tree, node: u32) -> Result<PathBuf, String> {
         return Err("A drive or filesystem root cannot be moved to the trash.".to_owned());
     }
     Ok(path)
+}
+
+/// Builds a [`TrashTarget`] with the scan root and relative parent segments for `node`.
+fn trash_plan(tree: &Tree, node: u32) -> Result<TrashTarget, String> {
+    let path = trash_target(tree, node)?;
+    let root = native_path(tree, tree.root())?;
+    let id = NodeId(node);
+    let mut rel_parent: Vec<String> = lineage(tree, id)
+        .skip(1)
+        .take_while(|&anc| anc != tree.root())
+        .map(|anc| tree.name(anc).to_owned())
+        .collect();
+    rel_parent.reverse();
+    Ok(TrashTarget {
+        root,
+        rel_parent,
+        path,
+    })
+}
+
+/// Compares two canonical paths component by component (case-insensitively on Windows/macOS).
+fn paths_match(a: &Path, b: &Path) -> bool {
+    let mut ca = a.components();
+    let mut cb = b.components();
+    loop {
+        match (ca.next(), cb.next()) {
+            (None, None) => return true,
+            (Some(x), Some(y)) => {
+                if x == y {
+                    continue;
+                }
+                if case_insensitive_names() {
+                    let (Some(xs), Some(ys)) = (x.as_os_str().to_str(), y.as_os_str().to_str())
+                    else {
+                        return false;
+                    };
+                    if xs.to_lowercase() == ys.to_lowercase() {
+                        continue;
+                    }
+                }
+                return false;
+            }
+            _ => return false,
+        }
+    }
+}
+
+/// Verifies on disk right before deletion that `target` still exists and that no intermediate
+/// directory between the scan root and `target`'s parent was replaced with a symlink or
+/// junction pointing elsewhere.
+fn verify_trash_target(target: &TrashTarget) -> Result<(), String> {
+    std::fs::symlink_metadata(&target.path).map_err(|err| match err.kind() {
+        std::io::ErrorKind::NotFound => {
+            "This entry no longer exists. Rescan to refresh.".to_owned()
+        }
+        _ => format!("Unable to access this entry: {err}"),
+    })?;
+    let parent = target
+        .path
+        .parent()
+        .ok_or_else(|| "A drive or filesystem root cannot be moved to the trash.".to_owned())?;
+    let canonical_root = std::fs::canonicalize(&target.root)
+        .map_err(|err| format!("Unable to verify the scan root: {err}"))?;
+    let canonical_parent = std::fs::canonicalize(parent)
+        .map_err(|err| format!("Unable to verify the parent folder: {err}"))?;
+    let mut expected_parent = canonical_root;
+    for part in &target.rel_parent {
+        expected_parent.push(part);
+    }
+    if !paths_match(&canonical_parent, &expected_parent) {
+        return Err(
+            "Refused to move item: a parent folder changed or is a symbolic link.".to_owned(),
+        );
+    }
+    Ok(())
 }
 
 /// Runs `f` on the current tree while holding the scan lock, after checking that `scan_id`
@@ -1039,13 +1124,13 @@ fn with_live_scan<T>(
     result
 }
 
-/// The path of `node` for moving it to the trash; refused for snapshot results.
+/// The target of `node` for moving it to the trash; refused for snapshot results.
 pub(crate) fn trash_target_live(
     state: &AppState,
     scan_id: u64,
     node: u32,
-) -> Result<PathBuf, String> {
-    with_live_scan(state, scan_id, |tree| trash_target(tree, node))
+) -> Result<TrashTarget, String> {
+    with_live_scan(state, scan_id, |tree| trash_plan(tree, node))
 }
 
 /// Message of the refusal to change the disk from a snapshot view.
@@ -1060,14 +1145,18 @@ pub fn current_source(state: &AppState) -> Result<Source, String> {
     Ok(guard.as_ref().ok_or("no scan yet")?.source)
 }
 
-/// Moves `path` to the Recycle Bin / Trash on a blocking thread, then checks it is gone.
-async fn trash_path(path: PathBuf) -> Result<(), String> {
-    let target = path.clone();
-    tauri::async_runtime::spawn_blocking(move || trash::delete(&target))
-        .await
-        .map_err(|err| err.to_string())?
-        .map_err(|err| format!("Could not move the item to the trash: {err}"))?;
-    match std::fs::symlink_metadata(&path) {
+/// Moves `target` to the Recycle Bin / Trash on a blocking thread after verifying parent
+/// containment on disk, then checks it is gone.
+async fn trash_path(target: TrashTarget) -> Result<(), String> {
+    let check_path = target.path.clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        verify_trash_target(&target)?;
+        trash::delete(&target.path)
+            .map_err(|err| format!("Could not move the item to the trash: {err}"))
+    })
+    .await
+    .map_err(|err| err.to_string())??;
+    match std::fs::symlink_metadata(&check_path) {
         Err(err) if err.kind() == std::io::ErrorKind::NotFound => Ok(()),
         Err(err) => Err(format!("Unable to verify the item was removed: {err}")),
         Ok(_) => Err("The item is still on disk after moving it to the trash.".to_owned()),
@@ -1166,14 +1255,14 @@ pub async fn move_node_to_trash(
     })
 }
 
-/// A node of a batch with the path it resolved to (or why it has none).
+/// A node of a batch with the target it resolved to (or why it has none).
 struct PlannedItem {
     id: u32,
     name: String,
-    path: Result<PathBuf, String>,
+    target: Result<TrashTarget, String>,
 }
 
-/// The outermost existing nodes of `nodes`, each with its path derived only from the tree.
+/// The outermost existing nodes of `nodes`, each with its target derived only from the tree.
 fn plan_batch(tree: &Tree, nodes: &[u32]) -> Vec<PlannedItem> {
     let ids: Vec<NodeId> = nodes.iter().map(|&n| NodeId(n)).collect();
     tree.outermost(&ids)
@@ -1181,7 +1270,7 @@ fn plan_batch(tree: &Tree, nodes: &[u32]) -> Vec<PlannedItem> {
         .map(|id| PlannedItem {
             id: id.0,
             name: tree.name(id).to_owned(),
-            path: trash_target(tree, id.0),
+            target: trash_plan(tree, id.0),
         })
         .collect()
 }
@@ -1200,8 +1289,8 @@ pub async fn move_nodes_to_trash(
     let mut moved_ids = Vec::new();
     let mut failed = Vec::new();
     for item in plan {
-        let outcome = match item.path {
-            Ok(path) => trash_path(path).await,
+        let outcome = match item.target {
+            Ok(target) => trash_path(target).await,
             Err(error) => Err(error),
         };
         match outcome {
@@ -1406,7 +1495,7 @@ pub(crate) fn file_name_part_ascii(text: &str) -> String {
     }
 }
 
-/// Writes the snapshot to `<path>.tmp` and renames it over `path`.
+/// Writes the snapshot to a unique sibling temp file (`create_new`) and renames it over `path`.
 pub(crate) fn write_snapshot_file(
     tree: &Tree,
     label: &str,
@@ -1414,11 +1503,9 @@ pub(crate) fn write_snapshot_file(
     path: &Path,
 ) -> Result<(), String> {
     use std::io::Write;
-    let mut tmp_name = path.as_os_str().to_owned();
-    tmp_name.push(".tmp");
-    let tmp = PathBuf::from(tmp_name);
+    let (tmp, file) =
+        store::create_unique_temp(path).map_err(|e| format!("Could not save the snapshot: {e}"))?;
     let write = || -> Result<(), String> {
-        let file = std::fs::File::create(&tmp).map_err(|e| e.to_string())?;
         let mut w = std::io::BufWriter::new(file);
         write_snapshot(tree, label, created_unix_ms, &mut w).map_err(|e| e.to_string())?;
         w.flush().map_err(|e| e.to_string())?;
@@ -1439,16 +1526,25 @@ pub(crate) struct LoadedBaseline {
     pub diff: SnapshotDiff,
 }
 
-/// Reads and fully validates a snapshot file, refusing files over [`MAX_SNAPSHOT_FILE`].
+/// Reads and fully validates a snapshot file, refusing non-regular files and files over
+/// [`MAX_SNAPSHOT_FILE`]. Opens the file before inspecting metadata and caps the stream so a
+/// growing or swapped file cannot bypass the limit.
 pub(crate) fn read_snapshot_file(path: &Path) -> Result<bf_core::Snapshot, String> {
-    let meta = std::fs::metadata(path).map_err(|e| format!("Cannot open the snapshot: {e}"))?;
-    if meta.len() > MAX_SNAPSHOT_FILE {
+    use std::io::Read;
+    let file = std::fs::File::open(path).map_err(|e| format!("Cannot open the snapshot: {e}"))?;
+    let meta = file
+        .metadata()
+        .map_err(|e| format!("Cannot open the snapshot: {e}"))?;
+    if !meta.is_file() {
+        return Err("This snapshot path is not a regular file.".to_owned());
+    }
+    let len = meta.len();
+    if len > MAX_SNAPSHOT_FILE {
         return Err("This snapshot file is too large to open.".to_owned());
     }
-    let file = std::fs::File::open(path).map_err(|e| format!("Cannot open the snapshot: {e}"))?;
     read_snapshot_with_limits(
-        std::io::BufReader::new(file),
-        SnapshotLimits::for_compressed_len(meta.len()),
+        std::io::BufReader::new(file.take(len.saturating_add(1))),
+        SnapshotLimits::for_compressed_len(len),
     )
     .map_err(|e| format!("Cannot read the snapshot: {e}"))
 }
@@ -1532,8 +1628,8 @@ const REPORT_DEPTH: u8 = 3;
 /// Most rows an exported report holds.
 const REPORT_ROWS: usize = 100_000;
 
-/// Writes the report of `id` to `<path>.tmp` and renames it over `path`. A `.json` extension
-/// gives JSON, anything else CSV.
+/// Writes the report of `id` to a unique sibling temp file (`create_new`) and renames it over
+/// `path`. A `.json` extension gives JSON, anything else CSV.
 fn write_report_file(tree: &Tree, id: NodeId, path: &Path) -> Result<(), String> {
     use std::io::Write;
     let opts = ReportOptions {
@@ -1547,11 +1643,9 @@ fn write_report_file(tree: &Tree, id: NodeId, path: &Path) -> Result<(), String>
     let json = path
         .extension()
         .is_some_and(|ext| ext.eq_ignore_ascii_case("json"));
-    let mut tmp_name = path.as_os_str().to_owned();
-    tmp_name.push(".tmp");
-    let tmp = PathBuf::from(tmp_name);
+    let (tmp, file) =
+        store::create_unique_temp(path).map_err(|e| format!("Could not export the report: {e}"))?;
     let write = || -> Result<(), String> {
-        let file = std::fs::File::create(&tmp).map_err(|e| e.to_string())?;
         let mut w = std::io::BufWriter::new(file);
         if json {
             serde_json::to_writer(&mut w, &report).map_err(|e| e.to_string())?;
@@ -2626,5 +2720,105 @@ mod tests {
         assert!(slot.token.is_none());
         assert_eq!(slot.job_id, 3);
         assert!(state.dupes_cache.read().unwrap().is_none());
+    }
+
+    #[test]
+    fn verify_trash_target_accepts_regular_descendant_and_refuses_redirected_parent() {
+        let root_dir = tempfile::tempdir().unwrap();
+        let outside_dir = tempfile::tempdir().unwrap();
+        let sub = root_dir.path().join("sub");
+        std::fs::create_dir(&sub).unwrap();
+        let victim = sub.join("file.txt");
+        std::fs::write(&victim, b"real").unwrap();
+        std::fs::write(outside_dir.path().join("file.txt"), b"outside").unwrap();
+
+        let mut b = TreeBuilder::new(1, root_dir.path().to_str().unwrap());
+        b.push(EntryRecord {
+            key: 2,
+            parent_key: 1,
+            name: "sub".into(),
+            flags: NodeFlags::DIR,
+            size: 0,
+            alloc: 0,
+            mtime: 0,
+        });
+        b.push(EntryRecord {
+            key: 3,
+            parent_key: 2,
+            name: "file.txt".into(),
+            flags: NodeFlags::empty(),
+            size: 4,
+            alloc: 4,
+            mtime: 0,
+        });
+        let tree = b.finish();
+        let file_id = (0..tree.len() as u32)
+            .find(|&i| tree.name(NodeId(i)) == "file.txt")
+            .unwrap();
+        let target = trash_plan(&tree, file_id).unwrap();
+
+        // Normal nested file passes verification.
+        assert!(verify_trash_target(&target).is_ok());
+
+        // Replace `sub` with a junction (Windows) or symlink (Unix) pointing outside the scan root.
+        std::fs::remove_dir_all(&sub).unwrap();
+        #[cfg(windows)]
+        {
+            let status = std::process::Command::new("cmd")
+                .args([
+                    "/C",
+                    "mklink",
+                    "/J",
+                    sub.to_str().unwrap(),
+                    outside_dir.path().to_str().unwrap(),
+                ])
+                .status()
+                .expect("cmd mklink /J");
+            assert!(status.success(), "mklink /J failed");
+        }
+        #[cfg(unix)]
+        {
+            std::os::unix::fs::symlink(outside_dir.path(), &sub).unwrap();
+        }
+
+        let err = verify_trash_target(&target).unwrap_err();
+        assert!(
+            err.contains("symbolic link"),
+            "expected symlink/junction refusal, got: {err}"
+        );
+        // Clean up the junction/symlink before tempdir drops.
+        #[cfg(windows)]
+        let _ = std::fs::remove_dir(&sub);
+        #[cfg(unix)]
+        let _ = std::fs::remove_file(&sub);
+        assert!(outside_dir.path().join("file.txt").exists());
+    }
+
+    #[test]
+    fn snapshot_and_report_writes_do_not_clobber_predictable_tmp_file() {
+        let dir = tempfile::tempdir().unwrap();
+        let tree = tiny_tree();
+
+        let snap = dir.path().join("out.bfsnap");
+        let snap_bait = dir.path().join("out.bfsnap.tmp");
+        std::fs::write(&snap_bait, b"keep snap bait").unwrap();
+        write_snapshot_file(&tree, "C:", 5, &snap).unwrap();
+        assert_eq!(std::fs::read(&snap_bait).unwrap(), b"keep snap bait");
+
+        let csv = dir.path().join("out.csv");
+        let csv_bait = dir.path().join("out.csv.tmp");
+        std::fs::write(&csv_bait, b"keep csv bait").unwrap();
+        write_report_file(&tree, tree.root(), &csv).unwrap();
+        assert_eq!(std::fs::read(&csv_bait).unwrap(), b"keep csv bait");
+    }
+
+    #[test]
+    fn read_snapshot_file_rejects_directories() {
+        let dir = tempfile::tempdir().unwrap();
+        let err = read_snapshot_file(dir.path()).unwrap_err();
+        assert!(
+            err.contains("not a regular file") || err.contains("Cannot open"),
+            "{err}"
+        );
     }
 }

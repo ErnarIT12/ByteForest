@@ -1,9 +1,31 @@
 //! The `drives`, `scan`, `dupes` and `bench` commands.
 
-use std::fs::File;
-use std::io::{BufReader, BufWriter, IsTerminal, Write};
+use std::fs::{File, OpenOptions};
+use std::io::{BufReader, BufWriter, IsTerminal, Read, Write};
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
+
+static TEMP_COUNTER: AtomicU64 = AtomicU64::new(0);
+
+fn create_unique_temp(path: &Path) -> std::io::Result<(PathBuf, File)> {
+    let pid = std::process::id();
+    for _ in 0..128 {
+        let seq = TEMP_COUNTER.fetch_add(1, Ordering::Relaxed);
+        let mut tmp_name = path.as_os_str().to_owned();
+        tmp_name.push(format!(".{pid}.{seq}.tmp"));
+        let tmp = PathBuf::from(tmp_name);
+        match OpenOptions::new().write(true).create_new(true).open(&tmp) {
+            Ok(file) => return Ok((tmp, file)),
+            Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => continue,
+            Err(e) => return Err(e),
+        }
+    }
+    Err(std::io::Error::new(
+        std::io::ErrorKind::AlreadyExists,
+        "could not allocate a unique temporary file",
+    ))
+}
 
 use bf_core::{
     DiffStatus, DuplicateCandidates, DuplicateFilter, Excluded, ExclusionSet, NodeId, NodeView,
@@ -190,7 +212,7 @@ fn apply_exclusions(
     excluded
 }
 
-/// Writes the report to `<file>.tmp` and renames it over `path`.
+/// Writes the report to a unique sibling temp file (`create_new`) and renames it over `path`.
 fn export_report_file(
     tree: &Tree,
     path: &Path,
@@ -200,21 +222,15 @@ fn export_report_file(
     let report = tree
         .report(tree.root(), opts)
         .ok_or_else(|| "nothing to export".to_string())?;
-    let mut tmp_name = path.as_os_str().to_owned();
-    tmp_name.push(".tmp");
-    let tmp = PathBuf::from(tmp_name);
+    let (tmp, file) = create_unique_temp(path)
+        .map_err(|e| format!("cannot write report {}: {e}", path.display()))?;
     let write = || -> Result<(), String> {
-        let file = File::create(&tmp).map_err(|e| e.to_string())?;
         let mut w = BufWriter::new(file);
         match format {
             ExportFormat::Csv => write_csv(&report, ',', &mut w).map_err(|e| e.to_string())?,
             ExportFormat::Json => {
                 serde_json::to_writer(&mut w, &report).map_err(|e| e.to_string())?;
-                w.write_all(
-                    b"
-",
-                )
-                .map_err(|e| e.to_string())?;
+                w.write_all(b"\n").map_err(|e| e.to_string())?;
             }
         }
         w.flush().map_err(|e| e.to_string())?;
@@ -233,27 +249,42 @@ fn case_insensitive_names() -> bool {
     cfg!(windows) || cfg!(target_os = "macos")
 }
 
+/// Largest snapshot file `load_snapshot` reads.
+const MAX_SNAPSHOT_FILE: u64 = 4 * 1024 * 1024 * 1024;
+
 fn load_snapshot(path: &Path) -> Result<Snapshot, String> {
     let file =
         File::open(path).map_err(|e| format!("cannot open snapshot {}: {e}", path.display()))?;
-    let limits = file.metadata().map_or_else(
-        |_| SnapshotLimits::default(),
-        |m| SnapshotLimits::for_compressed_len(m.len()),
-    );
-    read_snapshot_with_limits(BufReader::new(file), limits)
+    let meta = file
+        .metadata()
+        .map_err(|e| format!("cannot open snapshot {}: {e}", path.display()))?;
+    if !meta.is_file() {
+        return Err(format!(
+            "cannot open snapshot {}: not a regular file",
+            path.display()
+        ));
+    }
+    let len = meta.len();
+    if len > MAX_SNAPSHOT_FILE {
+        return Err(format!(
+            "cannot open snapshot {}: file is too large",
+            path.display()
+        ));
+    }
+    let limits = SnapshotLimits::for_compressed_len(len);
+    read_snapshot_with_limits(BufReader::new(file.take(len.saturating_add(1))), limits)
         .map_err(|e| format!("cannot read snapshot {}: {e}", path.display()))
 }
 
-/// Writes to `<file>.tmp` and renames it over `path`, so a failure never leaves a partial file.
+/// Writes to a unique sibling temp file (`create_new`) and renames it over `path`, so a
+/// failure never leaves a partial file and a pre-existing `.tmp` link cannot be followed.
 fn save_snapshot_file(tree: &Tree, label: &str, path: &Path) -> Result<(), String> {
-    let mut tmp_name = path.as_os_str().to_owned();
-    tmp_name.push(".tmp");
-    let tmp = PathBuf::from(tmp_name);
     let created = SystemTime::now()
         .duration_since(UNIX_EPOCH)
         .map_or(0, |d| i64::try_from(d.as_millis()).unwrap_or(i64::MAX));
+    let (tmp, file) = create_unique_temp(path)
+        .map_err(|e| format!("cannot save snapshot {}: {e}", path.display()))?;
     let write = || -> Result<(), String> {
-        let file = File::create(&tmp).map_err(|e| e.to_string())?;
         let mut w = BufWriter::new(file);
         write_snapshot(tree, label, created, &mut w).map_err(|e| e.to_string())?;
         w.flush().map_err(|e| e.to_string())?;
