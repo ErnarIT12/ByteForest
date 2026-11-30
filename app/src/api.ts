@@ -537,6 +537,9 @@ export const onDupesDone = (cb: (e: DupesDoneEvent) => void): Promise<UnlistenFn
 export const onDupesError = (cb: (e: DupesErrorEvent) => void): Promise<UnlistenFn> =>
   listen<DupesErrorEvent>('dupes://error', (e) => cb(e.payload));
 
+/** Metric used to rank application groups on Overview. */
+export type ProcessSort = 'memory' | 'cpu';
+
 /** One running process returned by `get_system_overview`. */
 export interface ProcessInfo {
   name: string;
@@ -545,14 +548,28 @@ export interface ProcessInfo {
   cpu_pct: number;
 }
 
-/** Snapshot of CPU, memory, and top processes by memory from `get_system_overview`. */
+/** Processes sharing one executable name, collapsed into a single application row. */
+export interface ProcessGroup {
+  /** Normalized (trimmed, lowercase) executable name; stable across polls. */
+  key: string;
+  /** Display name without a trailing `.exe`. */
+  name: string;
+  /** Total processes in the group; `members` may hold fewer (backend cap). */
+  member_count: number;
+  memory_bytes: number;
+  cpu_pct: number;
+  members: ProcessInfo[];
+}
+
+/** Snapshot of CPU, memory, and top application groups from `get_system_overview`. */
 export interface SystemOverview {
   cpu_usage_pct: number;
   cpu_brand: string;
   cpu_cores: number;
   mem_used_bytes: number;
   mem_total_bytes: number;
-  top_processes: ProcessInfo[];
+  top_groups: ProcessGroup[];
 }
 
-export const getSystemOverview = () => invoke<SystemOverview>('get_system_overview');
+export const getSystemOverview = (sort: ProcessSort = 'memory') =>
+  invoke<SystemOverview>('get_system_overview', { sort });
