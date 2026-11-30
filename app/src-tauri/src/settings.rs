@@ -1,9 +1,13 @@
 //! Small persistent user settings stored as JSON in `%APPDATA%\ByteForest\settings.json`.
 
-use std::io;
+use std::fs::{File, OpenOptions};
+use std::io::{self, Write};
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicU64, Ordering};
 
 use serde::{Deserialize, Serialize};
+
+static TEMP_COUNTER: AtomicU64 = AtomicU64::new(0);
 
 /// User settings. Missing fields fall back to their defaults.
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
@@ -44,6 +48,7 @@ impl Settings {
 }
 
 /// Reads settings from `path`; a missing or corrupt file gives the defaults.
+/// Loaded settings are sanitized so a hand-edited file cannot exceed the configured caps.
 pub fn load(path: &Path) -> Settings {
     let text = match std::fs::read_to_string(path) {
         Ok(text) => text,
@@ -54,23 +59,50 @@ pub fn load(path: &Path) -> Settings {
             return Settings::default();
         }
     };
-    serde_json::from_str(&text).unwrap_or_else(|e| {
-        tracing::warn!("corrupt settings {}, using defaults: {e}", path.display());
-        Settings::default()
-    })
+    serde_json::from_str::<Settings>(&text)
+        .unwrap_or_else(|e| {
+            tracing::warn!("corrupt settings {}, using defaults: {e}", path.display());
+            Settings::default()
+        })
+        .sanitized()
+}
+
+/// Creates a uniquely named sibling temp file with `create_new(true)` so pre-existing
+/// files or symbolic links at a predictable `.tmp` path are never followed or clobbered.
+pub(crate) fn create_unique_temp(path: &Path) -> io::Result<(PathBuf, File)> {
+    let pid = std::process::id();
+    for _ in 0..128 {
+        let seq = TEMP_COUNTER.fetch_add(1, Ordering::Relaxed);
+        let mut tmp_name = path.as_os_str().to_owned();
+        tmp_name.push(format!(".{pid}.{seq}.tmp"));
+        let tmp = PathBuf::from(tmp_name);
+        match OpenOptions::new().write(true).create_new(true).open(&tmp) {
+            Ok(file) => return Ok((tmp, file)),
+            Err(e) if e.kind() == io::ErrorKind::AlreadyExists => continue,
+            Err(e) => return Err(e),
+        }
+    }
+    Err(io::Error::new(
+        io::ErrorKind::AlreadyExists,
+        "could not allocate a unique temporary file",
+    ))
 }
 
 /// Writes settings to `path`, creating the parent folder if needed. The data goes to a
-/// temporary file first and is renamed over `path`, so a crash cannot leave a half-written file.
+/// unique temporary file created with `create_new` first and is renamed over `path`, so a
+/// crash cannot leave a half-written file and a pre-existing `.tmp` link cannot be followed.
 pub fn save(path: &Path, s: &Settings) -> io::Result<()> {
     if let Some(dir) = path.parent() {
         std::fs::create_dir_all(dir)?;
     }
     let text = serde_json::to_string_pretty(s).map_err(io::Error::other)?;
-    let mut tmp = path.as_os_str().to_owned();
-    tmp.push(".tmp");
-    let tmp = PathBuf::from(tmp);
-    std::fs::write(&tmp, text)?;
+    let (tmp, mut file) = create_unique_temp(path)?;
+    let write_res = file.write_all(text.as_bytes()).and_then(|()| file.flush());
+    drop(file);
+    if let Err(e) = write_res {
+        let _ = std::fs::remove_file(&tmp);
+        return Err(e);
+    }
     std::fs::rename(&tmp, path).inspect_err(|_| {
         let _ = std::fs::remove_file(&tmp);
     })
@@ -220,5 +252,33 @@ mod tests {
             ..Settings::default()
         };
         assert_eq!(big.sanitized().auto_snapshot_keep, 50);
+    }
+
+    #[test]
+    fn load_sanitizes_oversized_values_from_disk() {
+        let dir = temp_dir();
+        let path = dir.path().join("settings.json");
+        let many: Vec<String> = (0..300).map(|i| format!(" p{i} ")).collect();
+        let raw = serde_json::json!({
+            "always_elevated": false,
+            "exclusions": many,
+            "auto_snapshot_keep": 250,
+        });
+        std::fs::write(&path, raw.to_string()).unwrap();
+        let loaded = load(&path);
+        assert_eq!(loaded.auto_snapshot_keep, MAX_AUTO_SNAPSHOT_KEEP);
+        assert_eq!(loaded.exclusions.len(), 200);
+        assert_eq!(loaded.exclusions[0], "p0");
+    }
+
+    #[test]
+    fn save_does_not_clobber_preexisting_predictable_tmp_file() {
+        let dir = temp_dir();
+        let path = dir.path().join("settings.json");
+        let bait = dir.path().join("settings.json.tmp");
+        std::fs::write(&bait, b"do not touch").unwrap();
+        save(&path, &Settings::default()).unwrap();
+        assert_eq!(std::fs::read(&bait).unwrap(), b"do not touch");
+        assert!(path.exists());
     }
 }

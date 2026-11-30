@@ -9,3 +9,18 @@ dist/
 .agents/
 .codex/
 CLAUDE.local.md
+
+# Environment and credential files
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.p12
+*.pfx
+*.jks
+*.keystore
+*.kdbx
+*.secret
+*.secrets
+credentials.json

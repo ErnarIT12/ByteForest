@@ -563,3 +563,15 @@ fn header_with_over_long_label_is_rejected() {
     let err = read_snapshot_header(raw.bytes().as_slice()).unwrap_err();
     assert!(matches!(err, SnapshotError::Corrupt(_)), "{err:?}");
 }
+
+#[test]
+fn max_u64_payload_len_with_unbounded_limit_does_not_panic() {
+    let mut raw = Raw::new(&good_nodes());
+    raw.payload_len = Some(u64::MAX);
+    let limits = SnapshotLimits {
+        max_payload_len: u64::MAX,
+        ..SnapshotLimits::default()
+    };
+    let err = read_snapshot_with_limits(raw.bytes().as_slice(), limits).unwrap_err();
+    assert!(matches!(err, SnapshotError::Corrupt(_)), "{err:?}");
+}

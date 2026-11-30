@@ -150,7 +150,7 @@ fn csv_neutralizes_formula_cells() {
     let text = csv(&t, opts(2, 100));
     assert!(text.contains(",'=cmd,"), "{text}");
     assert!(!text.contains(",=cmd,"));
-    for lead in ["+", "-", "@", "\t"] {
+    for lead in ["+", "-", "@", "\t", "\r", "\n", " =", "  +", "\u{00a0}="] {
         let mut b = TreeBuilder::new(1, "r");
         b.push(rec(2, 1, &format!("{lead}x"), 1, false));
         let t = b.finish();
