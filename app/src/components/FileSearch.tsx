@@ -1,38 +1,15 @@
-import { useEffect, useMemo, useState, type CSSProperties } from 'react';
-import {
-  folderBreakdown,
-  revealNodeInFileManager,
-  searchFiles,
-  type Breakdown,
-  type FileCategory,
-  type FileFilter,
-  type FileMatch,
-  type SearchKind,
-  type SearchResults,
-} from '../api';
-import { toggleQueued, useDiscardPile } from '../discardPile';
+import { useMemo, useState } from 'react';
+import type { FileCategory, FileFilter, SearchKind } from '../api';
 import { formatBytes, formatInt } from '../format';
 import { useColorScheme } from '../hooks/useColorScheme';
-import { SEARCH_PRESET_IDS, presetFilter, type SearchPresetId } from '../searchPresets';
+import { useFileSearch } from '../hooks/useFileSearch';
+import { presetFilter, type SearchPresetId } from '../searchPresets';
 import { useAppStore, type SearchPreset } from '../store';
 import { strings } from '../strings';
-import { CATEGORIES, categoryColor, type Theme } from '../treemapPaint';
-import { FileKindIcon } from './FileKindIcon';
-import {
-  Box,
-  Database,
-  Disc,
-  FolderOpen,
-  GitBranch,
-  HardDrive,
-  Icon,
-  Layers,
-  Package,
-  Search,
-  Trash2,
-  X,
-  type LucideIcon,
-} from './Icon';
+import { CATEGORIES, categoryColor } from '../metals';
+import { FileSearchResults, SelectionFooter } from './FileSearchResults';
+import { Icon, Search, X } from './Icon';
+import { SearchPresetStrip } from './SearchPresetStrip';
 
 const MIN_SIZES = [
   { label: 'Any', value: 0 },
@@ -42,148 +19,12 @@ const MIN_SIZES = [
   { label: '10 GB+', value: 10 * 1024 ** 3 },
 ] as const;
 
-const PRESET_META: Record<SearchPresetId, { icon: LucideIcon; hue: Record<Theme, string> }> = {
-  caches: { icon: Layers, hue: { light: '#b45309', dark: '#f59e0b' } },
-  node_modules: { icon: Package, hue: { light: '#2563eb', dark: '#60a5fa' } },
-  target: { icon: Box, hue: { light: '#c2410c', dark: '#fb923c' } },
-  venv: { icon: Database, hue: { light: '#0369a1', dark: '#38bdf8' } },
-  git: { icon: GitBranch, hue: { light: '#be123c', dark: '#fb7185' } },
-  diskImages: { icon: Disc, hue: { light: '#0f766e', dark: '#2dd4bf' } },
-  huge: { icon: HardDrive, hue: { light: '#475569', dark: '#cbd5e1' } },
-};
-
-/** Parent directory of `fullPath` without repeating `name` at the end. */
-function parentPathOf(fullPath: string, name: string): string {
-  if (name.length > 0 && fullPath.length > name.length) {
-    const cut = fullPath.length - name.length;
-    const sep = fullPath[cut - 1];
-    if ((sep === '\\' || sep === '/') && fullPath.endsWith(name)) {
-      const parent = fullPath.slice(0, cut - 1);
-      if (parent === '') return '/';
-      if (/^[A-Za-z]:$/.test(parent)) return `${parent}${sep}`;
-      return parent;
-    }
-  }
-  const slash = Math.max(fullPath.lastIndexOf('\\'), fullPath.lastIndexOf('/'));
-  if (slash === 0) return '/';
-  if (slash > 0) {
-    const parent = fullPath.slice(0, slash);
-    return /^[A-Za-z]:$/.test(parent) ? `${parent}${fullPath[slash]}` : parent;
-  }
-  return fullPath;
-}
-
-interface RequestResult {
-  generation: number;
-  filter: FileFilter;
-  results?: SearchResults;
-  error?: string;
-}
-
-interface PresetStat {
-  total: number;
-  bytes: number;
-}
-
 interface FileSearchProps {
   scanId: number;
   active: boolean;
   onOpen: (id: number) => void;
   opening: boolean;
   navigationError: string | null;
-}
-
-function FileMatchRow({ file, scanId, isLive, writable, revealLabel, onOpen, onError }: {
-  file: FileMatch;
-  scanId: number;
-  isLive: boolean;
-  writable: boolean;
-  revealLabel: string;
-  onOpen: (id: number) => void;
-  onError: (message: string | null) => void;
-}) {
-  const isQueued = useDiscardPile((s) => s.idSet.has(file.id));
-  const busy = useDiscardPile((s) => s.busy);
-  const parentDir = parentPathOf(file.path, file.name);
-  return (
-    <tr className={isQueued ? 'is-queued' : undefined}>
-      <td>
-        <div className="match-lead">
-          {writable && (
-            <input
-              type="checkbox"
-              checked={isQueued}
-              disabled={busy}
-              aria-label={`Select ${file.path} for cleanup`}
-              onChange={() => toggleQueued(file.id)}
-            />
-          )}
-          <button
-            type="button"
-            className="match-name"
-            onClick={() => onOpen(file.id)}
-            title={`Show in disk map: ${file.name}`}
-          >
-            <FileKindIcon node={file.id} name={file.name} directory={file.is_dir} />
-            <span className="match-title">{file.name}</span>
-            {file.is_dir && <em className="result-kind">{strings.searchFolderMarker}</em>}
-          </button>
-        </div>
-      </td>
-      <td className="cell-location" title={file.path}>{parentDir}</td>
-      <td className="cell-size">{formatBytes(file.size)}</td>
-      <td className="cell-actions">
-        <div className="row-actions">
-          {isLive && (
-            <button
-              type="button"
-              className="icon-btn row-action"
-              title={revealLabel}
-              aria-label={`${revealLabel}: ${file.name}`}
-              onClick={() => {
-                onError(null);
-                void revealNodeInFileManager(scanId, file.id).catch((err: unknown) =>
-                  onError(String(err)),
-                );
-              }}
-            >
-              <Icon icon={FolderOpen} size={15} />
-            </button>
-          )}
-          {writable && (
-            <button
-              type="button"
-              className={`icon-btn row-action ${isQueued ? 'active' : ''}`}
-              disabled={busy}
-              aria-pressed={isQueued}
-              title={isQueued ? strings.removeFromDiscardPile : strings.addToDiscardPile}
-              aria-label={`${isQueued ? strings.removeFromDiscardPile : strings.addToDiscardPile}: ${file.name}`}
-              onClick={() => toggleQueued(file.id)}
-            >
-              <Icon icon={Trash2} size={15} />
-            </button>
-          )}
-        </div>
-      </td>
-    </tr>
-  );
-}
-
-function SelectionFooter() {
-  const count = useDiscardPile((s) => s.ids.length);
-  if (count === 0) return null;
-  return (
-    <footer className="selection-bar">
-      <span>{formatInt(count)} selected for cleanup</span>
-      <button
-        type="button"
-        className="btn primary"
-        onClick={() => useAppStore.setState({ resultView: 'cleanup' })}
-      >
-        Review selection
-      </button>
-    </footer>
-  );
 }
 
 export function FileSearch(props: FileSearchProps) {
@@ -212,8 +53,6 @@ function FileSearchBody({ scanId, active, onOpen, opening, navigationError, init
   );
   const [actionError, setActionError] = useState<string | null>(null);
 
-  const [response, setResponse] = useState<RequestResult | null>(null);
-  const generation = useAppStore((s) => s.generation);
   const filter = useMemo<FileFilter>(
     () => ({
       name,
@@ -227,75 +66,7 @@ function FileSearchBody({ scanId, active, onOpen, opening, navigationError, init
     }),
     [name, extension, minSize, category, scope, kind, names, extensions],
   );
-  const current = response?.filter === filter && response.generation === generation ? response : null;
-
-  useEffect(() => {
-    if (!active || current) return;
-    let alive = true;
-    const timer = window.setTimeout(() => {
-      searchFiles(scanId, filter).then(
-        (results) => { if (alive) setResponse({ generation, filter, results }); },
-        (error: unknown) => { if (alive) setResponse({ generation, filter, error: String(error) }); },
-      );
-    }, 150);
-    return () => {
-      alive = false;
-      window.clearTimeout(timer);
-    };
-  }, [active, current, filter, scanId, generation]);
-
-  const rootId = useAppStore((s) => s.rootId);
-  const scopeId = scope?.id ?? rootId;
-
-  // File-type breakdown for the current scan/folder scope (used for dot badges and hiding 0-count types).
-  const [counts, setCounts] = useState<{ key: string; breakdown: Breakdown } | null>(null);
-  const countKey = `${scanId}:${scopeId}:${generation}`;
-  useEffect(() => {
-    if (!active || scopeId === null || counts?.key === countKey) return;
-    let alive = true;
-    void folderBreakdown(scanId, scopeId, 1).then((breakdown) => {
-      if (alive) setCounts({ key: countKey, breakdown });
-    }).catch(() => {});
-    return () => { alive = false; };
-  }, [active, counts, countKey, scanId, scopeId]);
-  const breakdown = counts?.key === countKey ? counts.breakdown : null;
-
-  // Reclaimable space per quick-search preset in the current scope.
-  const presetKey = `${scanId}:${scope?.id ?? ''}:${generation}`;
-  const [presetStats, setPresetStats] = useState<{
-    key: string;
-    byId: Partial<Record<SearchPresetId, PresetStat>>;
-  } | null>(null);
-  useEffect(() => {
-    if (!active || presetStats?.key === presetKey) return;
-    let alive = true;
-    void Promise.all(
-      SEARCH_PRESET_IDS.map(async (id) => {
-        const next = presetFilter(id);
-        const res = await searchFiles(scanId, {
-          name: '',
-          extension: '',
-          min_size: next.min_size,
-          under: scope?.id,
-          kind: next.kind,
-          names: next.names,
-          extensions: next.extensions,
-        });
-        return [id, { total: res.total, bytes: res.total_bytes }] as const;
-      }),
-    )
-      .then((entries) => {
-        if (alive) {
-          setPresetStats({ key: presetKey, byId: Object.fromEntries(entries) });
-        }
-      })
-      .catch(() => {});
-    return () => {
-      alive = false;
-    };
-  }, [active, presetStats, presetKey, scanId, scope]);
-  const currentPresetStats = presetStats?.key === presetKey ? presetStats.byId : null;
-
+  const { current, breakdown, currentPresetStats } = useFileSearch(scanId, active, filter);
   const results = current?.results;
   const folders = kind === 'folders';
   const edited = () => {
@@ -357,13 +128,13 @@ function FileSearchBody({ scanId, active, onOpen, opening, navigationError, init
       <div className="file-search-header">
         <div className="file-toolbar">
           <div className="swift-search">
-            <Icon icon={Search} size={15} className="swift-search-icon" />
+            <Icon icon={Search} className="swift-search-icon" />
             <input
               type="search"
               value={name}
               maxLength={255}
               aria-label={folders ? 'Folder name' : 'File name'}
-              placeholder={folders ? 'Filter folders by name…' : 'Search files by name…'}
+              placeholder={folders ? 'Filter folders' : strings.searchFilesInstead}
               onChange={(event) => {
                 setName(event.target.value);
                 edited();
@@ -379,7 +150,7 @@ function FileSearchBody({ scanId, active, onOpen, opening, navigationError, init
                   edited();
                 }}
               >
-                <Icon icon={X} size={12} />
+                <Icon icon={X} />
               </button>
             )}
           </div>
@@ -409,7 +180,7 @@ function FileSearchBody({ scanId, active, onOpen, opening, navigationError, init
                     edited();
                   }}
                 >
-                  <Icon icon={X} size={12} />
+                  <Icon icon={X} />
                 </button>
               )}
             </div>
@@ -438,33 +209,7 @@ function FileSearchBody({ scanId, active, onOpen, opening, navigationError, init
           )}
         </div>
 
-        <div className="preset-strip" role="group" aria-label={strings.searchPresetsLabel}>
-          {SEARCH_PRESET_IDS.map((id) => {
-            const meta = PRESET_META[id];
-            const stat = currentPresetStats?.[id];
-            const pressed = activePreset === id;
-            const style = { '--preset-hue': meta.hue[theme] } as CSSProperties;
-            return (
-              <button
-                key={id}
-                type="button"
-                className="preset-card"
-                style={style}
-                aria-pressed={pressed}
-                data-empty={stat && stat.total === 0 ? 'true' : undefined}
-                onClick={() => togglePreset(id)}
-              >
-                <span className="preset-icon" aria-hidden="true">
-                  <Icon icon={meta.icon} size={13} />
-                </span>
-                <span>{strings.searchPresetNames[id]}</span>
-                {stat !== undefined && (
-                  <span className="preset-size">{formatBytes(stat.bytes)}</span>
-                )}
-              </button>
-            );
-          })}
-        </div>
+        <SearchPresetStrip activePreset={activePreset} stats={currentPresetStats} togglePreset={togglePreset} />
 
         {folders ? (
           <div className="file-mode-banner">
@@ -546,32 +291,8 @@ function FileSearchBody({ scanId, active, onOpen, opening, navigationError, init
         <p className="file-result-alert" role="alert">{alertMessage}</p>
       )}
 
-      <div className="matches-scroll">
-        <table className="matches files-table">
-          <thead>
-            <tr>
-              <th scope="col" className="col-item">{folders ? 'Folder' : strings.colName}</th>
-              <th scope="col" className="col-location">Location</th>
-              <th scope="col" className="col-size" aria-sort="descending">{strings.colSize} ↓</th>
-              <th scope="col" className="col-actions"><span className="sr-only">Actions</span></th>
-            </tr>
-          </thead>
-          <tbody>
-            {results?.files.map((file) => (
-              <FileMatchRow
-                key={file.id}
-                file={file}
-                scanId={scanId}
-                isLive={isLive}
-                writable={writable}
-                revealLabel={revealLabel}
-                onOpen={onOpen}
-                onError={setActionError}
-              />
-            ))}
-          </tbody>
-        </table>
-      </div>
+      {results && <FileSearchResults files={results.files} folders={folders} scanId={scanId}
+        isLive={isLive} writable={writable} revealLabel={revealLabel} onOpen={onOpen} onError={setActionError} />}
 
       {writable && active && <SelectionFooter />}
     </section>

@@ -1,7 +1,7 @@
 // Regenerates the README screenshots of ByteForest using deterministic demo data,
 // a temporary isolated profile, and mocked machine-specific IPC commands.
 //
-// Usage: node scripts/readme-capture/capture.mjs <path-to-byteforest-exe>
+// Usage: node scripts/readme-capture/capture.mjs <path-to-byteforest-exe> [--extra <dir>]
 import { execFile, execFileSync, spawn } from 'node:child_process';
 import {
   closeSync,
@@ -34,10 +34,17 @@ const KB = 1024;
 const MB = 1024 ** 2;
 const GB = 1024 ** 3;
 
-const [exeArg] = process.argv.slice(2);
-if (!exeArg) {
-  console.error('Usage: node scripts/readme-capture/capture.mjs <path-to-exe>');
+const [exeArg, flag, extraArg, ...rest] = process.argv.slice(2);
+if (!exeArg || rest.length || (flag !== undefined && (flag !== '--extra' || !extraArg))) {
+  console.error('Usage: node scripts/readme-capture/capture.mjs <path-to-exe> [--extra <dir>]');
   process.exit(1);
+}
+const extraDir = extraArg ? path.resolve(extraArg) : null;
+if (extraDir) {
+  const relative = path.relative(path.join(REPO_ROOT, 'docs'), extraDir);
+  if (!path.isAbsolute(relative) && relative !== '..' && !relative.startsWith('..' + path.sep)) {
+    throw new Error('--extra must point outside docs/');
+  }
 }
 const exePath = path.resolve(exeArg);
 if (!existsSync(exePath)) {
@@ -572,6 +579,7 @@ function buildIpcMockScript(demoRoot) {
       if (cmd === 'is_elevated') return true;
       if (cmd === 'user_folders') return MOCK_USER_FOLDERS.map((f) => ({ ...f }));
       if (cmd === 'list_auto_snapshots') return [];
+      if (cmd === 'get_settings') return { always_elevated: false, exclusions: [], auto_snapshot_keep: 0 };
       if (cmd === 'pick_folder') return DEMO_ROOT;
       if (cmd === 'get_system_overview') return buildOverview(args && args.sort);
       return undefined;
@@ -699,7 +707,23 @@ class CdpClient {
     );
   }
 
-  async screenshot(filePath) {
+  async clearHoverAndFocus({ blur = true } = {}) {
+    await this.send('Input.dispatchMouseEvent', {
+      type: 'mouseMoved',
+      x: -10,
+      y: -10,
+      button: 'none',
+    });
+    if (blur) {
+      await this.evaluate('document.activeElement?.blur?.()');
+    }
+    await this.evaluate(
+      'new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)))',
+    );
+  }
+
+  async screenshot(filePath, { blur = true } = {}) {
+    await this.clearHoverAndFocus({ blur });
     const res = await this.send('Page.captureScreenshot', { format: 'png' });
     const buf = Buffer.from(res.data, 'base64');
     writeFileSync(filePath, buf);
@@ -797,6 +821,131 @@ async function selectTreeRow(cdp, name) {
   );
 }
 
+async function captureViewport(cdp, dir, view, width, height, { expectDialog = false } = {}) {
+  await cdp.send('Emulation.setDeviceMetricsOverride', { ...VIEWPORT, width, height });
+  try {
+    await cdp.waitFor(`innerWidth === ${width} && innerHeight === ${height}`);
+    await cdp.settle(500);
+    const assertFits = async () => {
+      const problems = await cdp.evaluate(`(() => {
+        const issues = [];
+        const root = document.documentElement;
+        const expectDialog = ${JSON.stringify(expectDialog)};
+        const mark = document.querySelector('.sidebar-head .bf-logo')?.getBoundingClientRect();
+        const wordmark = document.querySelector('.sidebar-head .caption-name');
+        if (mark?.width !== 16 || mark.height !== 16) issues.push('sidebar glyph dimensions');
+        if (wordmark && getComputedStyle(wordmark).fontSize !== '13px') issues.push('wordmark size');
+        if (document.querySelector('.sidebar[data-rail] .caption-name')) issues.push('rail wordmark');
+        if (root.scrollWidth > innerWidth) issues.push('horizontal page overflow');
+        const railEl = document.querySelector('.sidebar[data-rail]');
+        if (railEl) {
+          const headToggle = railEl.querySelector('.sidebar-head .sidebar-toggle')?.getBoundingClientRect();
+          const settingsIcon = railEl.querySelector('.settings .sidebar-item svg')?.getBoundingClientRect();
+          const bodyIcons = [...railEl.querySelectorAll('.sidebar-body .sidebar-item svg')]
+            .map((el) => el.getBoundingClientRect())
+            .filter((r) => r.width > 0 && r.height > 0);
+          const refCenter = headToggle ? headToggle.x + headToggle.width / 2 : null;
+          if (refCenter !== null) {
+            for (const r of [...bodyIcons, ...(settingsIcon ? [settingsIcon] : [])]) {
+              if (Math.abs(r.x + r.width / 2 - refCenter) > 1.5) {
+                issues.push('rail icon misaligned');
+                break;
+              }
+            }
+          }
+        }
+        for (const el of document.querySelectorAll('.caption-buttons button')) {
+          const rect = el.getBoundingClientRect();
+          if (rect.right > innerWidth || rect.left < 0 || rect.width < 32) {
+            issues.push(el.title);
+          } else if (
+            !expectDialog &&
+            document.elementFromPoint(rect.x + rect.width / 2, rect.y + rect.height / 2)?.closest('button') !== el
+          ) {
+            issues.push(el.title);
+          }
+        }
+        if (expectDialog) {
+          const dlg = document.querySelector('dialog[open]');
+          if (!dlg) {
+            issues.push('missing open dialog');
+          } else {
+            const r = dlg.getBoundingClientRect();
+            if (r.left < 0 || r.top < 0 || r.right > innerWidth || r.bottom > innerHeight) {
+              issues.push('dialog clipped');
+            }
+            if (dlg.scrollWidth > dlg.clientWidth + 1) issues.push('dialog horizontal scroll');
+          }
+        }
+        for (const el of document.querySelectorAll(
+          '.map-toolbar, .file-toolbar, .preset-strip, .category-strip, .overview-grid, .tree-scroll, .matches-scroll, .dupes-panel, .cleanup-content, .history-content'
+        )) {
+          if (el.clientWidth && el.scrollWidth > el.clientWidth + 1) issues.push(el.className);
+        }
+        return issues;
+      })()`);
+      if (problems.length) throw new Error(`${view} ${width}×${height}: ${problems.join(', ')}`);
+    };
+    await assertFits();
+    await cdp.screenshot(path.join(dir, `${view}-${width}x${height}.png`));
+    if (view === 'disk-map' && width === 960) {
+      await cdp.waitFor("document.querySelector('.sidebar[data-rail] .sidebar-toggle')");
+      await cdp.evaluate("document.querySelector('.sidebar-toggle').click()");
+      await cdp.waitFor("document.querySelector('.sidebar:not([data-rail])')");
+      await assertFits();
+      await cdp.evaluate("document.querySelector('.sidebar-toggle').click()");
+    }
+  } finally {
+    await cdp.send('Emulation.setDeviceMetricsOverride', VIEWPORT);
+    await cdp.settle(300);
+  }
+}
+
+async function captureReviewViews(cdp, dir) {
+  const capture = async (filename, ready, opts = {}) => {
+    await cdp.waitFor(ready, { label: filename });
+    await cdp.settle();
+    await cdp.screenshot(path.join(dir, filename), opts);
+  };
+  await setThemeViaSettings(cdp, 'dark');
+  await clickSidebarView(cdp, 'Scan history');
+  await capture('scan-history.png', "document.querySelector('.history-content .sidebar-item')");
+  await captureViewport(cdp, dir, 'scan-history', 960, 640);
+  await captureViewport(cdp, dir, 'scan-history', 1366, 768);
+
+  await clickSidebarView(cdp, 'Largest files');
+  const checks = '.files-table tbody input[type=checkbox]';
+  for (let index = 0; index < 2; index++) {
+    const checkbox = `document.querySelectorAll(${JSON.stringify(checks)})[${index}]`;
+    await cdp.waitFor(`${checkbox} && !${checkbox}.disabled`);
+    await cdp.evaluate(`${checkbox}.click()`);
+    await cdp.waitFor(`${checkbox}.checked`);
+  }
+  await clickSidebarView(cdp, 'Cleanup');
+  await capture('cleanup.png', "document.querySelectorAll('.discard-row').length === 2");
+  await captureViewport(cdp, dir, 'cleanup', 960, 640);
+  await captureViewport(cdp, dir, 'cleanup', 1366, 768);
+
+  await cdp.evaluate(`document.querySelector('button[aria-label="Settings"]').click()`);
+  await capture('settings.png', "document.querySelector('dialog[open] .exclusion-add input:not(:disabled)')");
+  await captureViewport(cdp, dir, 'settings', 960, 640, { expectDialog: true });
+  await captureViewport(cdp, dir, 'settings', 1366, 768, { expectDialog: true });
+  await cdp.evaluate(`document.querySelector('button[aria-label="Close settings"]').click()`);
+  await cdp.waitFor(`!document.querySelector('dialog.settings-dialog[open]')`, {
+    label: 'Settings dialog closed',
+  });
+  await clickSidebarView(cdp, 'Disk map');
+  await selectTreeRow(cdp, 'Projects');
+  await cdp.evaluate(`(() => {
+    const row = document.querySelector('.tree-row.selected');
+    const { left, bottom } = row.getBoundingClientRect();
+    row.dispatchEvent(new MouseEvent('contextmenu', {
+      bubbles: true, cancelable: true, button: 2, clientX: left + 64, clientY: bottom,
+    }));
+  })()`);
+  await capture('context-menu.png', "document.querySelector('.context-menu')");
+}
+
 async function main() {
   mkdirSync(OUT_DIR, { recursive: true });
 
@@ -826,7 +975,8 @@ async function main() {
 
     const port = await pickFreePort();
     console.log(`Launching ${exePath} on CDP port ${port}...`);
-    proc = spawn(exePath, ['--elevated-attempt', '--scan', DEMO_ROOT], {
+    const launchArgs = extraDir ? ['--elevated-attempt'] : ['--elevated-attempt', '--scan', DEMO_ROOT];
+    proc = spawn(exePath, launchArgs, {
       windowsHide: false,
       stdio: 'ignore',
       env: {
@@ -861,8 +1011,6 @@ async function main() {
 
     await cdp.send('Page.enable');
     await cdp.send('Runtime.enable');
-    await cdp.send('Emulation.setDeviceMetricsOverride', VIEWPORT);
-
     // Inject the IPC fixture wrapper before a clean reload so zero machine data ever enters React state.
     await cdp.send('Page.addScriptToEvaluateOnNewDocument', {
       source: buildIpcMockScript(DEMO_ROOT),
@@ -870,7 +1018,9 @@ async function main() {
     await cdp.evaluate('try { localStorage.clear(); } catch {}');
 
     const loaded = cdp.once('Page.loadEventFired', 20000);
-    await cdp.send('Page.reload', { ignoreCache: true });
+    // The initially hidden WebView can still be displaying about:blank at attachment.
+    // Navigate to its advertised app URL explicitly so the fixture script runs there.
+    await cdp.send('Page.navigate', { url: page.url });
     await loaded;
 
     await cdp.waitFor('Boolean(window.fetch && window.fetch.__bfCaptureWrapped)', {
@@ -879,15 +1029,32 @@ async function main() {
     });
     await cdp.waitFor(`document.querySelector('.sidebar')`, { label: 'sidebar mounted' });
 
+    const placement = await cdp.evaluate(`({
+      window: [screenX, screenY, outerWidth, outerHeight],
+      workArea: [screen.availLeft, screen.availTop, screen.availWidth, screen.availHeight],
+      scale: devicePixelRatio,
+    })`);
+    console.log('Initial window placement:', JSON.stringify(placement));
+    await cdp.send('Emulation.setDeviceMetricsOverride', VIEWPORT);
+
+    await cdp.evaluate('document.fonts.ready.then(() => true)');
+    if (extraDir) {
+      mkdirSync(extraDir, { recursive: true });
+      await clickSidebarView(cdp, 'Disk map');
+      await cdp.waitFor("document.querySelector('.volume-summary .platter-ring')");
+      await cdp.settle();
+      await cdp.screenshot(path.join(extraDir, 'welcome.png'));
+    }
+
     // Check whether --scan started automatically after reload; if consumed before reload, use Choose folder… (pick_folder mock).
     let scanStartMethod = '--scan';
-    let hasDiskMap = false;
+    let hasResult = false;
     for (let i = 0; i < 20; i++) {
-      hasDiskMap = await cdp.evaluate(`Boolean(document.querySelector('button[title="Disk map"]'))`);
-      if (hasDiskMap) break;
+      hasResult = await cdp.evaluate(`Boolean(document.querySelector('button[title="Largest files"]'))`);
+      if (hasResult) break;
       await pause(150);
     }
-    if (!hasDiskMap) {
+    if (!hasResult) {
       scanStartMethod = 'pick_folder mock via Choose folder…';
       await cdp.waitFor(`document.querySelector('button[title="Choose folder…"]')`, {
         label: 'Choose folder button',
@@ -899,7 +1066,7 @@ async function main() {
     // Wait for scan completion and treemap render.
     try {
       await cdp.waitFor(
-        `Boolean(document.querySelector('button[title="Disk map"]')) && !document.querySelector('button[title="Cancel"]')`,
+        `Boolean(document.querySelector('button[title="Largest files"]')) && !document.querySelector('button[title="Cancel"]')`,
         { timeoutMs: 15000, label: 'scan finished' },
       );
     } catch (err) {
@@ -934,6 +1101,11 @@ async function main() {
     await cdp.evaluate('document.activeElement?.blur?.()');
     await cdp.settle(900);
     await cdp.screenshot(path.join(OUT_DIR, 'disk-map-treemap-graphite.png'));
+    if (extraDir) {
+      await captureViewport(cdp, extraDir, 'disk-map', 960, 640);
+      await captureViewport(cdp, extraDir, 'disk-map', 1280, 800);
+      await captureViewport(cdp, extraDir, 'disk-map', 1366, 768);
+    }
 
     // 2. Disk map — Sunburst (Silver, Media selected)
     await setThemeViaSettings(cdp, 'light');
@@ -966,6 +1138,10 @@ async function main() {
     await cdp.evaluate('document.activeElement?.blur?.()');
     await cdp.settle(800);
     await cdp.screenshot(path.join(OUT_DIR, 'largest-files-graphite.png'));
+    if (extraDir) {
+      await captureViewport(cdp, extraDir, 'largest-files', 960, 640);
+      await captureViewport(cdp, extraDir, 'largest-files', 1366, 768);
+    }
 
     // 4. Duplicates (Graphite, verified BLAKE3 groups)
     await clickSidebarView(cdp, 'Duplicates');
@@ -989,6 +1165,10 @@ async function main() {
     await cdp.evaluate('document.activeElement?.blur?.()');
     await cdp.settle(800);
     await cdp.screenshot(path.join(OUT_DIR, 'duplicates-graphite.png'));
+    if (extraDir) {
+      await captureViewport(cdp, extraDir, 'duplicates', 960, 640);
+      await captureViewport(cdp, extraDir, 'duplicates', 1366, 768);
+    }
 
     // 5. Overview (Graphite, Memory sort, groups collapsed, >= 52s of Load chart history)
     await clickSidebarView(cdp, 'Overview');
@@ -1044,6 +1224,10 @@ async function main() {
     await cdp.evaluate('document.activeElement?.blur?.()');
     await cdp.settle(800);
     await cdp.screenshot(path.join(OUT_DIR, 'overview-graphite.png'));
+    if (extraDir) {
+      await captureViewport(cdp, extraDir, 'overview', 960, 640);
+      await captureViewport(cdp, extraDir, 'overview', 1366, 768);
+    }
 
     // 6. Overview CPU (Silver, CPU sort, Docker Desktop ×4 expanded, scrolled so Top apps card is fully visible)
     await setThemeViaSettings(cdp, 'light');
@@ -1075,13 +1259,15 @@ async function main() {
       if (!scrollEl || !card) return;
       const sRect = scrollEl.getBoundingClientRect();
       const cRect = card.getBoundingClientRect();
-      if (cRect.bottom > sRect.bottom - 8) {
-        scrollEl.scrollTop += Math.ceil(cRect.bottom - sRect.bottom + 16);
+      if (cRect.bottom > sRect.bottom) {
+        scrollEl.scrollTop += Math.ceil(cRect.bottom - sRect.bottom);
       }
     })()`);
     await cdp.evaluate('document.activeElement?.blur?.()');
     await cdp.settle(900);
     await cdp.screenshot(path.join(OUT_DIR, 'overview-cpu-silver.png'));
+
+    if (extraDir) await captureReviewViews(cdp, extraDir);
 
     const mockSummary = await cdp.evaluate(`(() => {
       const counts = {};
@@ -1104,6 +1290,15 @@ async function main() {
       const full = path.join(OUT_DIR, file);
       const bytes = statSync(full).size;
       console.log(`  ${file}: ${bytes} bytes (${(bytes / 1024).toFixed(1)} KB)`);
+    }
+    if (extraDir) {
+      await cdp.evaluate("document.querySelector('button[aria-label=Settings]').click()");
+      await cdp.waitFor("document.querySelector('dialog[open] .quit-row')");
+      // Let evaluate return before the WebView goes away.
+      await cdp.evaluate("setTimeout(() => document.querySelector('.quit-row').click(), 50)");
+      for (let i = 0; i < 50 && proc.exitCode === null; i++) await pause(100);
+      if (proc.exitCode !== 0) throw new Error('Quit ByteForest did not exit the demo app cleanly');
+      console.log('Settings quit the packaged app with exit code 0');
     }
   } finally {
     if (cdp) {

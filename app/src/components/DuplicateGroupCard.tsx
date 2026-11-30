@@ -17,7 +17,7 @@ function AllQueuedWarning({ group }: { group: DuplicateGroup }) {
   if (!allQueued) return null;
   return (
     <span className="dupe-warning" role="status">
-      <Icon icon={CircleAlert} size={14} />
+      <Icon icon={CircleAlert} />
       {strings.dupesAllCopiesQueued}
     </span>
   );

@@ -78,7 +78,7 @@ export function StatusBar() {
           </button>
         ) : (
           <span className={`badge${badge.admin ? ' admin' : ''}`} title={badge.title}>
-            {badge.admin ? <Icon icon={ShieldCheck} size={12} /> : null}
+            {badge.admin ? <Icon icon={ShieldCheck} /> : null}
             {badge.label}
           </span>
         ))}

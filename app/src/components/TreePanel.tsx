@@ -10,7 +10,7 @@ import { useAppStore } from '../store';
 import { strings } from '../strings';
 import { MoreRow, TreeRow } from './TreeRow';
 
-const ROW_HEIGHT = 28;
+const ROW_HEIGHT = 32;
 
 /** Lazily loaded, virtualized folder tree of one scan result. */
 export function TreePanel({ root, scanId }: { root: NodeView; scanId: number }) {

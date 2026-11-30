@@ -40,6 +40,11 @@ export function formatWholePercent(value: number): string {
   return `${Math.round(clampPercent(value))}%`;
 }
 
+// SVG pathLength normalizes the outer track to 100 units.
+export function platterArcOffset(percent: number): number {
+  return 100 - clampPercent(percent);
+}
+
 export interface SparklineGeometry {
   /** Polyline `points` attribute (`x1,y1 x2,y2 ...`), empty when `samples` is empty. */
   linePoints: string;
@@ -155,6 +160,7 @@ export function recordLoadSample(
 }
 
 export interface LoadLine {
+  area: string;
   /** Straight-segment SVG path, empty without samples. */
   path: string;
   lastPoint: { x: number; y: number } | null;
@@ -194,9 +200,12 @@ function loadLine(
   const points = samples
     .filter((s) => now - s.t <= windowMs)
     .map((s) => ({ x: loadChartX(s.t, now, width, windowMs), y: loadChartY(s.v, height) }));
-  if (points.length === 0) return { path: '', lastPoint: null };
+  if (points.length === 0) return { path: '', area: '', lastPoint: null };
   const path = points.map((p, i) => `${i === 0 ? 'M' : 'L'} ${p.x} ${p.y}`).join(' ');
-  return { path, lastPoint: points[points.length - 1] };
+  const lastPoint = points[points.length - 1];
+  const baseline = loadChartY(0, height);
+  const area = `${path} L ${lastPoint.x} ${baseline} L ${points[0].x} ${baseline} Z`;
+  return { path, area, lastPoint };
 }
 
 /** Shared time and percent scale for both lines plus the muted grid at 0/25/50/75/100%. */

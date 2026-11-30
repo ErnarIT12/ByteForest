@@ -3,8 +3,8 @@
 /* Controls */
 
 input[type="checkbox"] {
-  width: 15px;
-  height: 15px;
+  width: 16px;
+  height: 16px;
   margin: 0;
   accent-color: var(--accent);
   border-radius: 4px;
@@ -20,12 +20,12 @@ input[type="checkbox"]:disabled {
   align-items: center;
   justify-content: center;
   gap: 8px;
-  height: 30px;
+  height: 32px;
   min-width: 72px;
   padding: 0 12px;
   border: 1px solid var(--border);
   border-radius: var(--radius);
-  background: var(--control);
+  background: var(--surface-raised);
   box-shadow: var(--control-shadow);
   color: var(--text);
   font-size: 13px;
@@ -37,11 +37,10 @@ input[type="checkbox"]:disabled {
     background-color var(--ease-ui),
     border-color var(--ease-ui),
     color var(--ease-ui),
-    box-shadow var(--ease-ui),
     transform var(--ease-ui);
 }
 .btn:hover:not(:disabled) {
-  background: var(--control-hover);
+  background: var(--hover);
   border-color: var(--border-strong);
 }
 .btn:active:not(:disabled) {
@@ -49,21 +48,19 @@ input[type="checkbox"]:disabled {
   box-shadow: none;
 }
 .btn.primary {
-  background: var(--btn-grad);
+  background: var(--accent);
   border-color: transparent;
-  color: var(--on-btn);
+  color: var(--on-accent);
   font-weight: 500;
-  box-shadow: var(--btn-shadow);
+  box-shadow: var(--control-shadow);
 }
 .btn.primary:hover:not(:disabled) {
-  background: var(--btn-grad-hover);
-  box-shadow: var(--btn-shadow-hover);
-  transform: translateY(-0.5px);
+  background: var(--text);
+  box-shadow: var(--control-shadow);
 }
 .btn.primary:active:not(:disabled) {
-  background: var(--btn-grad);
-  color: var(--on-btn);
-  filter: brightness(0.95);
+  background: var(--accent);
+  color: var(--on-accent);
   box-shadow: none;
   transform: none;
 }
@@ -72,21 +69,21 @@ input[type="checkbox"]:disabled {
   outline-offset: 2px;
 }
 .btn.danger {
-  background: color-mix(in srgb, var(--danger) 10%, var(--control-solid));
-  border-color: color-mix(in srgb, var(--danger) 28%, transparent);
+  background: transparent;
+  border-color: color-mix(in srgb, var(--danger) 35%, transparent);
   box-shadow: none;
-  color: var(--danger);
+  color: var(--danger-text);
 }
 .btn.danger:hover:not(:disabled) {
-  background: color-mix(in srgb, var(--danger) 16%, var(--control-solid));
-  border-color: color-mix(in srgb, var(--danger) 42%, transparent);
+  background: var(--hover);
+  border-color: color-mix(in srgb, var(--danger) 65%, transparent);
 }
 .btn:disabled {
   opacity: 0.45;
   box-shadow: none;
 }
 
-/* Unified 30-32px search & inline toolbar controls */
+/* Search and toolbar controls */
 
 .swift-search {
   position: relative;
@@ -94,18 +91,19 @@ input[type="checkbox"]:disabled {
   align-items: center;
   flex: 1 1 220px;
   min-width: 160px;
-  height: 30px;
+  height: 32px;
   padding: 0 8px 0 12px;
   border: 1px solid var(--border);
   border-radius: var(--radius);
-  background: var(--control-solid);
-  box-shadow: inset 0 1px 2px rgb(0 0 0 / 8%);
-  transition: background-color var(--ease-ui), border-color var(--ease-ui), box-shadow var(--ease-ui);
+  background: var(--surface-raised);
+  box-shadow: var(--control-shadow);
+  transition: background-color var(--ease-ui), border-color var(--ease-ui);
 }
 .swift-search:focus-within {
   background: var(--surface-raised);
   border-color: var(--focus-ring);
-  box-shadow: 0 0 0 2px color-mix(in srgb, var(--focus-ring) 32%, transparent);
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 2px;
 }
 .swift-search-icon {
   flex: none;
@@ -125,7 +123,7 @@ input[type="checkbox"]:disabled {
   outline: none;
 }
 .swift-search input::placeholder {
-  color: var(--text-3);
+  color: var(--raised-muted);
 }
 .swift-search input::-webkit-search-cancel-button {
   display: none;
@@ -134,11 +132,11 @@ input[type="checkbox"]:disabled {
   display: inline-grid;
   place-items: center;
   flex: none;
-  width: 18px;
-  height: 18px;
+  width: 20px;
+  height: 20px;
   padding: 0;
   border: 0;
-  border-radius: 999px;
+  border-radius: var(--radius-sm);
   background: var(--hover);
   color: var(--text-2);
   transition: background-color var(--ease-ui), color var(--ease-ui);
@@ -153,18 +151,19 @@ input[type="checkbox"]:disabled {
   align-items: center;
   flex: 0 1 116px;
   min-width: 88px;
-  height: 30px;
+  height: 32px;
   padding: 0 8px 0 12px;
   border: 1px solid var(--border);
   border-radius: var(--radius);
-  background: var(--control-solid);
-  box-shadow: inset 0 1px 2px rgb(0 0 0 / 8%);
-  transition: background-color var(--ease-ui), border-color var(--ease-ui), box-shadow var(--ease-ui);
+  background: var(--surface-raised);
+  box-shadow: var(--control-shadow);
+  transition: background-color var(--ease-ui), border-color var(--ease-ui);
 }
 .swift-ext-field:focus-within {
   background: var(--surface-raised);
   border-color: var(--focus-ring);
-  box-shadow: 0 0 0 2px color-mix(in srgb, var(--focus-ring) 32%, transparent);
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 2px;
 }
 .swift-ext-prefix {
   flex: none;
@@ -190,24 +189,24 @@ input[type="checkbox"]:disabled {
 }
 
 .swift-select {
-  height: 30px;
+  height: 32px;
   padding: 0 12px;
   border: 1px solid var(--border);
   border-radius: var(--radius);
-  background: var(--control-solid);
+  background: var(--surface-raised);
   box-shadow: var(--control-shadow);
   color: var(--text);
   font-size: 13px;
   font-variant-numeric: tabular-nums;
-  transition: background-color var(--ease-ui), border-color var(--ease-ui), box-shadow var(--ease-ui);
+  transition: background-color var(--ease-ui), border-color var(--ease-ui);
 }
 .swift-select:hover {
-  background: var(--control-hover);
+  background: var(--hover);
   border-color: var(--border-strong);
 }
 .swift-select:focus-visible {
   outline: 2px solid var(--focus-ring);
-  outline-offset: 1px;
+  outline-offset: 2px;
 }
 
 .chip-row {
@@ -220,11 +219,11 @@ input[type="checkbox"]:disabled {
   display: inline-flex;
   align-items: center;
   gap: 8px;
-  height: 28px;
+  height: 32px;
   padding: 0 12px;
   border: 1px solid var(--border);
   border-radius: var(--radius);
-  background: var(--control);
+  background: var(--surface-raised);
   color: var(--text-2);
   font: inherit;
   font-size: 12px;
@@ -234,17 +233,16 @@ input[type="checkbox"]:disabled {
   transition:
     background-color var(--ease-ui),
     color var(--ease-ui),
-    border-color var(--ease-ui),
-    box-shadow var(--ease-ui);
+    border-color var(--ease-ui);
 }
 .chip:hover {
-  background: var(--control-hover);
+  background: var(--hover);
   border-color: var(--border-strong);
   color: var(--text);
 }
 .chip[aria-pressed="true"] {
-  border-color: color-mix(in srgb, var(--accent) 44%, transparent);
-  background: var(--selected);
+  border-color: var(--border-strong);
+  background: var(--surface);
   color: var(--text);
   font-weight: 500;
 }
@@ -256,8 +254,8 @@ input[type="checkbox"]:disabled {
 .icon-btn {
   display: inline-grid;
   place-items: center;
-  width: 28px;
-  height: 28px;
+  width: 32px;
+  height: 32px;
   padding: 0;
   border: 0;
   border-radius: var(--radius);
@@ -302,7 +300,7 @@ select {
 }
 option,
 optgroup {
-  background-color: var(--control-solid);
+  background-color: var(--surface-raised);
   color: var(--text);
 }
 
@@ -318,7 +316,7 @@ optgroup {
   white-space: nowrap;
 }
 
-/* Error toast (frosted floating overlay) */
+/* Error toast */
 
 .toast {
   position: fixed;
@@ -331,15 +329,13 @@ optgroup {
   padding: 12px 12px 12px 16px;
   border: 1px solid var(--border-strong);
   border-radius: var(--radius-lg);
-  background: var(--glass-floating);
-  backdrop-filter: var(--glass-blur);
-  -webkit-backdrop-filter: var(--glass-blur);
-  box-shadow: var(--elev-2);
+  background: var(--surface);
+  box-shadow: var(--shadow);
 }
 .toast-icon {
   flex: none;
   margin-top: 1px;
-  color: var(--danger);
+  color: var(--danger-text);
 }
 .toast-body {
   display: flex;
@@ -356,10 +352,9 @@ optgroup {
   align-items: center;
   gap: 12px;
   padding: 8px 16px;
-  background: var(--accent-soft);
+  background: var(--surface-raised);
   border-bottom: 1px solid var(--border);
   color: var(--text);
-  box-shadow: var(--bar-shadow);
 }
 .badge-action {
   font: inherit;
@@ -378,15 +373,30 @@ optgroup {
   padding: 24px;
   border: 1px solid var(--border-strong);
   border-radius: var(--radius-lg);
-  background: var(--glass-floating);
-  backdrop-filter: var(--glass-blur);
-  -webkit-backdrop-filter: var(--glass-blur);
+  background: var(--surface);
   color: var(--text);
-  box-shadow: var(--elev-2);
+  box-shadow: var(--shadow);
 }
+.settings-footer { padding-top: 12px; border-top: 1px solid var(--border); }
+.quit-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  min-height: 32px;
+  padding: 0 8px;
+  border: 0;
+  border-radius: var(--radius);
+  color: var(--text-2);
+  background: transparent;
+  text-align: left;
+  transition: background-color var(--ease-ui), color var(--ease-ui);
+}
+.quit-row:hover { color: var(--text); background: var(--hover); }
+.quit-row kbd { margin-left: auto; font: 400 12px var(--mono); }
 .settings-dialog::backdrop {
   background: rgb(0 0 0 / 48%);
-  backdrop-filter: blur(6px);
+
 }
 .dialog-close { float: right; }
 .settings-dialog p { margin: 8px 0 16px; }
@@ -396,17 +406,17 @@ optgroup {
   gap: 8px;
 }
 .setting-error {
-  color: var(--danger);
+  color: var(--danger-text);
 }
 
 .settings-dialog h2 { margin: 2px 0 16px; font-size: 16px; }
 .appearance-setting { display: flex; align-items: center; justify-content: space-between; margin-bottom: 16px; }
 .appearance-setting select {
-  height: 30px;
+  height: 32px;
   padding: 0 12px;
   border: 1px solid var(--border);
   border-radius: var(--radius);
-  background: var(--control-solid);
+  background: var(--surface-raised);
   box-shadow: var(--control-shadow);
 }
 
@@ -447,18 +457,18 @@ optgroup {
 .exclusion-add input {
   flex: 1;
   min-width: 0;
-  height: 30px;
+  height: 32px;
   padding: 0 12px;
   border: 1px solid var(--border);
   border-radius: var(--radius);
-  background: var(--control-solid);
-  box-shadow: inset 0 1px 2px rgb(0 0 0 / 8%);
+  background: var(--surface-raised);
+  box-shadow: var(--control-shadow);
   color: var(--text);
   font: inherit;
 }
 .exclusion-add input:focus-visible {
   outline: 2px solid var(--focus-ring);
-  outline-offset: 1px;
+  outline-offset: 2px;
 }
 
 .last-scan {
@@ -466,4 +476,12 @@ optgroup {
   color: var(--text-2);
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
+}
+
+.swift-search input::placeholder, .swift-ext-field input::placeholder { color: var(--raised-muted); }
+@media (prefers-reduced-motion: no-preference) {
+  .settings-dialog[open], .toast, .action-notice, .context-menu, .modal {
+    animation: menu-enter 180ms var(--ease-curve);
+  }
+  @keyframes menu-enter { from { opacity: 0; } }
 }

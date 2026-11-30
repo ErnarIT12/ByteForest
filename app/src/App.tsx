@@ -10,15 +10,8 @@ import { Sidebar } from './components/Sidebar';
 import { StatusBar } from './components/StatusBar';
 import { TopBar } from './components/TopBar';
 import { listenToScanEvents, loadEnvironment } from './scanController';
+import { handleQuitShortcut, isTypingTarget } from './quitShortcut';
 import { useAppStore } from './store';
-
-/** Backspace goes up a level unless the user is typing into a control. */
-function isTypingTarget(target: EventTarget | null): boolean {
-  return (
-    target instanceof HTMLElement &&
-    (target.isContentEditable || ['INPUT', 'TEXTAREA', 'SELECT'].includes(target.tagName))
-  );
-}
 
 /** Window shell: full-height sidebar, minimal right-pane top bar, active view and status bar. */
 export default function App() {
@@ -40,6 +33,7 @@ export default function App() {
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
+      if (handleQuitShortcut(e, useAppStore.getState().isMac)) return;
       if (e.key === 'Backspace' && !isTypingTarget(e.target)) {
         e.preventDefault();
         useAppStore.getState().goUp();
@@ -50,7 +44,7 @@ export default function App() {
   }, []);
 
   const main =
-    scanning && !root ? (
+    !root && (scanning || view === 'map') ? (
       <EmptyState />
     ) : view === 'overview' || !root || scanId === null ? (
       <OverviewView />

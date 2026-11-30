@@ -1,42 +1,11 @@
 import type { SystemOverview, VolumeSummary } from '../api';
 import { formatBytes, formatInt } from '../format';
-import { DRIVE_WARN_PCT, drivePercent, formatWholePercent, memoryPercent } from '../overviewModel';
+import { drivePercent, formatWholePercent, memoryPercent } from '../overviewModel';
 import { runScan } from '../scanController';
 import { folderLabel, scanTargetFor } from '../scanTargets';
 import { useAppStore } from '../store';
 import { strings } from '../strings';
-
-const RING_RADIUS = 23;
-const RING_CIRCUMFERENCE = 2 * Math.PI * RING_RADIUS;
-
-function MiniRing({
-  percent,
-  label,
-  warn = false,
-}: {
-  percent: number;
-  label: string;
-  warn?: boolean;
-}) {
-  const clamped = Math.min(100, Math.max(0, percent));
-  const offset = RING_CIRCUMFERENCE * (1 - clamped / 100);
-  return (
-    <div className={`overview-ring${warn ? ' tone-warn' : ''}`} aria-hidden="true">
-      <svg viewBox="0 0 60 60">
-        <circle className="overview-ring-track" cx="30" cy="30" r={RING_RADIUS} />
-        <circle
-          className="overview-ring-fill"
-          cx="30"
-          cy="30"
-          r={RING_RADIUS}
-          strokeDasharray={RING_CIRCUMFERENCE}
-          strokeDashoffset={offset}
-        />
-      </svg>
-      <span>{label}</span>
-    </div>
-  );
-}
+import { PlatterRing } from './PlatterRing';
 
 function driveTitle(drive: VolumeSummary): string {
   if (drive.path) return drive.label || folderLabel(drive.path);
@@ -47,7 +16,6 @@ function driveValue(drive: VolumeSummary): string {
   return drive.path ?? drive.letter ?? '';
 }
 
-/** Compact resources strip: mini radial rings for CPU, Memory, and clickable Drives. */
 export function OverviewResourcesCard({ data }: { data: SystemOverview | null }) {
   const drives = useAppStore((s) => s.drives);
   const scanning = useAppStore((s) => s.scanning);
@@ -65,46 +33,40 @@ export function OverviewResourcesCard({ data }: { data: SystemOverview | null })
 
   return (
     <section className="overview-card overview-resources" aria-label={strings.overviewResources}>
-      <div className="overview-ring-grid">
-        <div className="resource-tile">
-          <MiniRing percent={cpuPct} label={data ? formatWholePercent(cpuPct) : '—'} />
-          <div className="resource-meta">
-            <strong>{strings.overviewCpu}</strong>
-            <span>
-              {data ? strings.overviewCpuCores(formatInt(data.cpu_cores)) : strings.overviewSampling}
-            </span>
-          </div>
+      <div className="resource-strip">
+        <div className="resource-stat">
+          <span>{strings.overviewCpu}</span>
+          <strong>{data ? formatWholePercent(cpuPct) : '—'}</strong>
+          <small title={data?.cpu_brand}>
+            {data ? strings.overviewCpuCores(formatInt(data.cpu_cores)) : strings.overviewSampling}
+            {data?.cpu_brand && <span className="cpu-model"> · {data.cpu_brand}</span>}
+          </small>
         </div>
-
-        <div className="resource-tile">
-          <MiniRing percent={memPct} label={data ? formatWholePercent(memPct) : '—'} />
-          <div className="resource-meta">
-            <strong>{strings.overviewMemory}</strong>
-            <span>
-              {data
-                ? strings.overviewMemoryOf(formatBytes(data.mem_used_bytes), formatBytes(data.mem_total_bytes))
-                : strings.overviewSampling}
-            </span>
-          </div>
+        <div className="resource-stat">
+          <span>{strings.overviewMemory}</span>
+          <strong>{data ? formatBytes(data.mem_used_bytes) : '—'}
+            {data && <small> of {formatBytes(data.mem_total_bytes).replace('.0 ', ' ')}</small>}
+          </strong>
+          <small>{data ? `${formatWholePercent(memPct)} used` : strings.overviewSampling}</small>
         </div>
-
         {storageDrives.map((drive) => {
           const name = driveTitle(drive);
+          const capacity = strings.overviewDriveFree(formatBytes(drive.free), formatBytes(drive.total).replace('.0 ', ' '));
           const pct = drivePercent(drive.free, drive.total);
           return (
             <button
               key={driveValue(drive)}
               type="button"
-              className="resource-tile resource-drive"
+              className="resource-drive"
               disabled={scanning}
-              aria-label={strings.overviewScanDrive(name)}
-              title={`${strings.overviewScanDrive(name)} (${strings.overviewDriveFree(formatBytes(drive.free))})`}
+              aria-label={`${strings.overviewScanDrive(name)}, ${formatWholePercent(pct)} used`}
+              title={`${strings.overviewScanDrive(name)} (${capacity})`}
               onClick={() => scanDrive(drive)}
             >
-              <MiniRing percent={pct} label={formatWholePercent(pct)} warn={pct >= DRIVE_WARN_PCT} />
+              <PlatterRing percent={pct} />
               <div className="resource-meta">
                 <strong>{name}</strong>
-                <span>{strings.overviewDriveFree(formatBytes(drive.free))}</span>
+                <span>{capacity}</span>
               </div>
             </button>
           );
