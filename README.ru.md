@@ -32,7 +32,7 @@
   <a href="README.ja.md">日本語</a>
 </p>
 
-![Карта диска ByteForest с treemap, деревом папок и панелью сведений в теме Graphite](docs/screenshots/macos-treemap-graphite.png)
+![Карта диска ByteForest с treemap, деревом папок и панелью сведений в теме Graphite](docs/screenshots/disk-map-treemap-graphite.png)
 
 *Скриншоты сделаны на вымышленных демо-данных.*
 
@@ -67,7 +67,7 @@
 - **Синхронизированное дерево и инспектор**: выделение синхронизировано между деревом, картой и панелью сведений (размер, оценка занятого места, доля, число файлов, дата изменения, типы файлов).
 - **Режимы цвета и отчёты**: раскраска карт по **Folders** или **File types** с легендой и экспорт любой папки в CSV или JSON через **Export report…**.
 
-![Диаграмма Sunburst, дерево папок и панель сведений ByteForest в теме Silver](docs/screenshots/macos-sunburst-silver.png)
+![Диаграмма Sunburst, дерево папок и панель сведений ByteForest в теме Silver](docs/screenshots/disk-map-sunburst-silver.png)
 
 ### Поиск и очистка
 
@@ -77,7 +77,7 @@
 
 | Крупные файлы и пресеты кешей | Проверенные дубликаты BLAKE3 |
 | --- | --- |
-| ![Таблица крупных файлов и пресеты в теме Graphite](docs/screenshots/windows-largest-files.png) | ![Поиск дубликатов с группами BLAKE3 в теме Graphite](docs/screenshots/duplicates-graphite.png) |
+| ![Таблица крупных файлов и пресеты в теме Graphite](docs/screenshots/largest-files-graphite.png) | ![Поиск дубликатов с группами BLAKE3 в теме Graphite](docs/screenshots/duplicates-graphite.png) |
 
 ### Сравнение во времени
 
@@ -92,7 +92,9 @@
 - **Группировка Top apps**: объединяет процессы одного исполняемого файла со счётчиком (например, `×24`), суммарной памятью и % ЦП; по клику раскрывается до 10 процессов, доступна сортировка **Memory** / **CPU**.
 - **Опрос только пока окно видимо**: переиспользуемый сборщик `sysinfo` в Rust опрашивается каждые 2 секунды только пока открыта вкладка **Overview** и окно видимо.
 
-![Панель Overview в ByteForest в теме Graphite](docs/screenshots/overview-graphite.png)
+| Обзор в теме Graphite (сортировка по памяти) | Обзор в теме Silver (сортировка по ЦП, раскрытая группа) |
+| --- | --- |
+| ![Панель Overview в ByteForest в теме Graphite с графиком Load и сгруппированными Top apps](docs/screenshots/overview-graphite.png) | ![Панель Overview в ByteForest в теме Silver с сортировкой по ЦП и раскрытой группой процессов](docs/screenshots/overview-cpu-silver.png) |
 
 ### Командная строка
 

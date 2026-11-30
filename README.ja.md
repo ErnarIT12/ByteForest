@@ -32,7 +32,7 @@
   <a href="README.ja.md">日本語</a>
 </p>
 
-![Graphite テーマでの ByteForest ディスクマップ（treemap、フォルダーツリー、選択項目の詳細）](docs/screenshots/macos-treemap-graphite.png)
+![Graphite テーマでの ByteForest ディスクマップ（treemap、フォルダーツリー、選択項目の詳細）](docs/screenshots/disk-map-treemap-graphite.png)
 
 *スクリーンショットには架空のデモデータを使用しています。*
 
@@ -67,7 +67,7 @@
 - **同期されたツリーとインスペクター**：ツリー、マップ、詳細パネルの選択が同期し、サイズ、割り当て推定値、割合、ファイル数、更新日時、ファイルタイプ内訳を表示します。
 - **カラーモードとレポート**：**Folders** または **File types** で凡例つき着色を切り替え、**Export report…** から任意のフォルダーを CSV または JSON に出力できます。
 
-![Silver テーマでの ByteForest sunburst チャート、フォルダーツリー、選択項目の詳細](docs/screenshots/macos-sunburst-silver.png)
+![Silver テーマでの ByteForest sunburst チャート、フォルダーツリー、選択項目の詳細](docs/screenshots/disk-map-sunburst-silver.png)
 
 ### 検索と整理
 
@@ -77,7 +77,7 @@
 
 | 大きなファイルとキャッシュプリセット | BLAKE3 で検証済みの重複ファイル |
 | --- | --- |
-| ![Graphite テーマの大きなファイル一覧とプリセット](docs/screenshots/windows-largest-files.png) | ![Graphite テーマの BLAKE3 重複ファイル検索](docs/screenshots/duplicates-graphite.png) |
+| ![Graphite テーマの大きなファイル一覧とプリセット](docs/screenshots/largest-files-graphite.png) | ![Graphite テーマの BLAKE3 重複ファイル検索](docs/screenshots/duplicates-graphite.png) |
 
 ### 時間経過での比較
 
@@ -92,7 +92,9 @@
 - **アプリ単位の Top apps**：同じ実行ファイルのプロセスを件数バッジ（`×24`）、合計メモリ、CPU % で集約し、クリックで最大 10 件展開・**Memory** / **CPU** 並べ替えができます。
 - **表示中のみサンプリング**：Rust 側の再利用可能な `sysinfo` サンプラーを、**Overview** が表示されウィンドウが可視のときだけ 2 秒ごとにポーリングします。
 
-![Graphite テーマでの ByteForest Overview ダッシュボード](docs/screenshots/overview-graphite.png)
+| Graphite テーマの Overview（メモリ順） | Silver テーマの Overview（CPU 順、グループ展開） |
+| --- | --- |
+| ![Load チャートとグループ化された Top apps を表示する Graphite テーマの ByteForest Overview ダッシュボード](docs/screenshots/overview-graphite.png) | ![CPU 順でプロセスグループを展開した Silver テーマの ByteForest Overview ダッシュボード](docs/screenshots/overview-cpu-silver.png) |
 
 ### コマンドラインインターフェース
 
