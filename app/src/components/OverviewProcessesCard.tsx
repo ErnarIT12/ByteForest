@@ -1,44 +1,39 @@
-import type { ProcessInfo } from '../api';
-import { formatBytes } from '../format';
+import type { ProcessGroup } from '../api';
+import { useExpandedGroups } from '../hooks/useExpandedGroups';
+import { setProcessSort, useProcessSort } from '../hooks/useProcessSort';
+import { maxMetric, orderGroups } from '../processGroupsModel';
 import { strings } from '../strings';
+import { ProcessGroupRow } from './ProcessGroupRow';
+import { ProcessSortToggle } from './ProcessSortToggle';
 
-/** Clean horizontal bar rows for the top 6–8 processes by memory usage. */
-export function OverviewProcessesCard({
-  processes,
-  totalMemBytes,
-}: {
-  processes: readonly ProcessInfo[];
-  totalMemBytes: number;
-}) {
-  const maxBytes = processes.reduce((max, p) => Math.max(max, p.memory_bytes), 0);
-  const scaleDenom = maxBytes > 0 ? maxBytes : Math.max(1, totalMemBytes);
+/** Top applications (processes grouped by executable) ranked by memory or CPU. */
+export function OverviewProcessesCard({ groups }: { groups: readonly ProcessGroup[] }) {
+  const sort = useProcessSort();
+  const ordered = orderGroups(groups, sort);
+  const max = maxMetric(ordered, sort);
+  const { expanded, toggle } = useExpandedGroups(ordered.map((g) => g.key));
 
   return (
-    <section className="overview-card overview-processes" aria-label={strings.overviewTopProcesses}>
+    <section className="overview-card overview-processes" aria-label={strings.overviewTopApps}>
       <header className="overview-card-head">
-        <h2>{strings.overviewTopProcesses}</h2>
+        <h2>{strings.overviewTopApps}</h2>
+        <ProcessSortToggle sort={sort} onChange={setProcessSort} />
       </header>
 
-      {processes.length === 0 ? (
+      {ordered.length === 0 ? (
         <p className="overview-empty">{strings.overviewProcessesEmpty}</p>
       ) : (
         <ul className="process-list">
-          {processes.map((proc) => {
-            const widthPct = Math.min(100, Math.max(2, (proc.memory_bytes * 100) / scaleDenom));
-            return (
-              <li
-                key={proc.pid}
-                className="process-row"
-                title={`${proc.name} · PID ${proc.pid} · ${proc.cpu_pct.toFixed(1)}% CPU`}
-              >
-                <span className="process-name">{proc.name}</span>
-                <span className="process-bar" aria-hidden="true">
-                  <span style={{ width: `${widthPct}%` }} />
-                </span>
-                <span className="process-mem">{formatBytes(proc.memory_bytes)}</span>
-              </li>
-            );
-          })}
+          {ordered.map((group) => (
+            <ProcessGroupRow
+              key={group.key}
+              group={group}
+              sort={sort}
+              max={max}
+              expanded={expanded.has(group.key)}
+              onToggle={toggle}
+            />
+          ))}
         </ul>
       )}
     </section>

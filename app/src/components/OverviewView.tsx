@@ -1,3 +1,4 @@
+import { useProcessSort } from '../hooks/useProcessSort';
 import { useSystemOverview } from '../hooks/useSystemOverview';
 import { memoryPercent } from '../overviewModel';
 import { strings } from '../strings';
@@ -7,7 +8,8 @@ import { OverviewLoadChart } from './OverviewLoadChart';
 
 /** Lightweight live system dashboard: resources strip, main load chart, and top processes. */
 export function OverviewView() {
-  const { data, cpuHistory, memHistory, error } = useSystemOverview();
+  const sort = useProcessSort();
+  const { data, cpuHistory, memHistory, error } = useSystemOverview(sort);
   const memPct = data ? memoryPercent(data.mem_used_bytes, data.mem_total_bytes) : null;
 
   return (
@@ -30,8 +32,7 @@ export function OverviewView() {
           />
 
           <OverviewProcessesCard
-            processes={data?.top_processes ?? []}
-            totalMemBytes={data?.mem_total_bytes ?? 0}
+            groups={data?.top_groups ?? []}
           />
         </div>
       </div>
