@@ -23,6 +23,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - **Safer atomic file writes & elevation arguments**: create uniquely named temporary files with `create_new` when saving settings, snapshots, and reports (avoiding predictable `.tmp` symlink races), enforce local-drive validation without control characters or `..` traversal before relaunching elevated, sanitize settings loaded from disk, and open snapshot files before checking size limits.
 - **CSV export & snapshot parser hardening**: neutralize leading newlines and whitespace-prefixed formula triggers in CSV reports, and guard snapshot decompression limits against integer overflow.
 - **Dependency & CI hardening**: override `minimatch` to `^11.0.1` to resolve GHSA-g3hv-75wg-m249 in dev tooling, pin all GitHub Actions to full commit SHAs with `persist-credentials: false`, and ignore `.env` and credential files in `.gitignore`.
+- **Privacy CI guard**: add a `privacy` CI job on pull requests and pushes to `main` that enforces GitHub noreply commit emails on PRs, scans the PR/push commit range for secrets with a pinned, checksum-verified `gitleaks` binary, and runs `scripts/check-privacy.mjs` over tracked text files to block personal profile paths, non-noreply emails, and private-key headers.
 
 ## [0.5.0] - 2026-11-28
 
