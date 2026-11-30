@@ -87,9 +87,9 @@ Son cifras de máquinas concretas, no un benchmark formal. Mide tus propios vol�
 
 ### Resumen del sistema
 
-- **Indicadores en vivo**: Abre en **Overview** con indicadores radiales de CPU, memoria y discos (haz clic en un disco para analizar), destacando unidades al 90% o más.
-- **Gráfico único Load**: Un gráfico ancho de 60 segundos muestra CPU y memoria juntos con una leyenda en vivo.
-- **Top apps agrupadas**: Agrupa procesos de un mismo ejecutable con contador (`×24`), memoria sumada y % de CPU; haz clic para ver hasta 10 procesos y alterna la ordenación **Memory** / **CPU**.
+- **Recursos en vivo**: **Overview** muestra el uso de CPU y memoria junto a un anillo de capacidad para cada unidad. Haz clic en un anillo para analizar el volumen; el arco ocupado cambia a ámbar al llegar al 90% de capacidad.
+- **Gráfico Load**: Sigue la línea continua de CPU y la línea discontinua de memoria durante los últimos 60 segundos; la leyenda muestra ambas lecturas actuales.
+- **Top apps agrupadas**: Agrupa procesos de un mismo ejecutable con su recuento de procesos (`×24`), memoria sumada y % de CPU; haz clic para ver hasta 10 procesos y alterna la ordenación **Memory** / **CPU**.
 - **Muestreo solo cuando está visible**: Consulta un muestreador `sysinfo` reutilizable en Rust cada 2 segundos solo mientras **Overview** está abierto y la ventana es visible.
 
 | Overview en Graphite (orden por memoria) | Overview en Silver (orden por CPU, grupo expandido) |
@@ -239,3 +239,5 @@ Salvo que indiques expresamente lo contrario, cualquier contribución enviada in
 ## Agradecimientos
 
 Construido con [Tauri](https://v2.tauri.app), [React](https://react.dev), [Zustand](https://zustand-demo.pmnd.rs), [TanStack Virtual](https://tanstack.com/virtual), [sysinfo](https://github.com/GuillaumeGomez/sysinfo), [BLAKE3](https://github.com/BLAKE3-team/BLAKE3), [Rayon](https://github.com/rayon-rs/rayon), [clap](https://github.com/clap-rs/clap) y [trash](https://github.com/Byron/trash-rs). Los iconos proceden de [Lucide](https://lucide.dev) (ISC). Inspirado en WinDirStat y WizTree; la interfaz minimalista toma inspiración de UX de [Radix](https://github.com/colinvkim/Radix) (MIT), sin usar código de Radix.
+
+La interfaz incluye las fuentes [Geist y Geist Mono](https://github.com/vercel/geist-font) de los Geist Project Authors bajo la licencia [SIL Open Font License 1.1](app/public/Geist-OFL.txt).

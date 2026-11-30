@@ -12,7 +12,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Changed
 
-- **UI polish pass**: section and column labels are sentence case without tracking, font weights top out at 500, and the active sidebar item uses a quiet neutral step with a hairline instead of an accent fill. Overview now shows one wide **Load** chart (CPU in the accent, memory in a neutral step, legend with live values) instead of two sparkline cards, and gauges, sidebar disk bars, process bars, and tree share bars use neutral steps, with a warning tone for drives at least 90% full. Bar tracks carry hairline ticks at 25/50/75%, numbers are tabular everywhere, spacing and radii follow a 4px grid, and the `Admin` badge is quiet muted text.
+- Redesigned the desktop interface around the silver ByteForest logo. Graphite and Silver use locally bundled Geist fonts, monochrome controls, and a shared metals palette for disk maps and file types.
+- The main window opens centered in the monitor work area and adapts down to 960 × 640. Settings now includes Quit ByteForest, also available with Ctrl+Q on Windows and Command+Q on macOS.
+- Overview shows CPU and memory readouts, dashed drive-capacity rings, and a 60-second Load chart with a solid CPU trace and dashed memory trace. Drive arcs turn amber at 90% usage.
 
 ### Security
 

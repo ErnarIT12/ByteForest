@@ -57,7 +57,7 @@ export function Explorer({ root, scanId, split, onSplitChange }: {
   split: number;
   onSplitChange: (value: number) => void;
 }) {
-  const [treeShare, setTreeShare] = useState(0.4);
+  const [treeShare, setTreeShare] = useState(0.43);
   const view = useAppStore((s) => s.resultView);
   const search = view === 'files';
   const comparing = useAppStore((s) => s.baseline !== null);
@@ -165,7 +165,7 @@ export function Explorer({ root, scanId, split, onSplitChange }: {
       className={search ? "explorer files-expanded" : mapOnly ? "explorer map-expanded" : "explorer"}
       // Flexible tracks share the width split : (1 - split) whatever the content; the
       // minimums keep both panes usable in a narrow window.
-      style={{ gridTemplateColumns: search || mapOnly ? 'minmax(0, 1fr)' : `minmax(300px, ${split}fr) 8px minmax(280px, ${1 - split}fr)`,
+      style={{ gridTemplateColumns: search || mapOnly ? 'minmax(0, 1fr)' : `minmax(300px, ${split}fr) 8px minmax(300px, ${1 - split}fr)`,
         gridTemplateRows: search || mapOnly ? undefined : `auto minmax(110px, ${treeShare}fr) 8px minmax(100px, ${1 - treeShare}fr)` }}
     >
       <header className="scan-heading">

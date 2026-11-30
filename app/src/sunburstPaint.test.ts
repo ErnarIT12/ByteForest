@@ -13,7 +13,7 @@ import {
   sunburstGeometry,
   sunburstHitTest,
 } from './sunburstPaint';
-import { categoryColor, treemapColor } from './treemapPaint';
+import { categoryColor, treemapColor } from './metals';
 
 const TAU = Math.PI * 2;
 

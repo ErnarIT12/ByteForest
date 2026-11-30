@@ -87,9 +87,9 @@ Single-machine numbers, not a formal benchmark. Measure your own volumes with `b
 
 ### System overview
 
-- **Live resource gauges**: Opens on **Overview** with radial gauges for CPU, memory, and mounted drives (click a drive ring to scan), highlighting drives at 90% capacity or higher.
-- **Single Load chart**: One wide 60-second chart plots CPU and memory together with a live legend.
-- **Grouped Top apps**: Groups processes sharing an executable with a count badge (such as `×24`), summed memory, and CPU %; click to inspect up to 10 processes and toggle **Memory** / **CPU** sorting.
+- **Live resources.** Overview shows CPU usage and memory alongside a capacity ring for each drive. Click a ring to scan its volume. Its used arc turns amber at 90% capacity.
+- **Load chart.** Follow the solid CPU line and dashed memory line over the last 60 seconds. The legend shows both current readings.
+- **Grouped Top apps**: Groups processes sharing an executable with a process count (such as `×24`), summed memory, and CPU %; click to inspect up to 10 processes and toggle **Memory** / **CPU** sorting.
 - **Samples only while visible**: Polls a reusable `sysinfo` sampler in Rust every 2 seconds only while **Overview** is mounted and the window is visible.
 
 | Overview in Graphite (memory sort) | Overview in Silver (CPU sort, expanded group) |
@@ -239,3 +239,5 @@ at your option. Unless you explicitly state otherwise, any contribution intentio
 ## Acknowledgements
 
 Built with [Tauri](https://v2.tauri.app), [React](https://react.dev), [Zustand](https://zustand-demo.pmnd.rs), [TanStack Virtual](https://tanstack.com/virtual), [sysinfo](https://github.com/GuillaumeGomez/sysinfo), [BLAKE3](https://github.com/BLAKE3-team/BLAKE3), [Rayon](https://github.com/rayon-rs/rayon), [clap](https://github.com/clap-rs/clap), and [trash](https://github.com/Byron/trash-rs). Icons are from [Lucide](https://lucide.dev) (ISC). Inspired by WinDirStat and WizTree; the minimalist interface takes UX inspiration from [Radix](https://github.com/colinvkim/Radix) (MIT), with no Radix code used.
+
+The interface bundles [Geist and Geist Mono](https://github.com/vercel/geist-font) by the Geist Project Authors under the [SIL Open Font License 1.1](app/public/Geist-OFL.txt).

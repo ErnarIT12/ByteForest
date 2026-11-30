@@ -1,3 +1,5 @@
+import { drivePercent } from '../overviewModel';
+import { PlatterRing } from './PlatterRing';
 import { FolderOpen, HardDrive } from 'lucide-react';
 import { Icon } from './Icon';
 import type { VolumeSummary } from '../api';
@@ -14,17 +16,10 @@ import { FastScanButton } from './FastScanButton';
 export function VolumeUsage({ drive }: { drive: VolumeSummary }) {
   const free = Math.max(0, Math.min(drive.total, drive.free));
   const used = drive.total - free;
-  const percent = Math.round(100 * used / drive.total);
+  const percent = drivePercent(free, drive.total);
   return (
     <div className="volume-summary">
-      <div className="volume-ring">
-        <svg viewBox="0 0 100 100" aria-hidden="true">
-          <circle className="volume-track" cx="50" cy="50" r="43" />
-          <circle className="volume-fill" cx="50" cy="50" r="43" pathLength="100"
-            strokeDasharray="100" strokeDashoffset={100 - percent} />
-        </svg>
-        <span><strong>{percent}%</strong> used</span>
-      </div>
+      <PlatterRing percent={percent} showUsed />
       <div className="volume-figures">
         <span>{strings.volumeAvailable}</span>
         <strong>{formatBytes(free)}</strong>
@@ -58,7 +53,7 @@ export function EmptyState() {
         ) : (
           <>
             <div className="scan-location">
-              <Icon icon={drive?.total ? HardDrive : FolderOpen} size={24} />
+              <Icon icon={drive?.total ? HardDrive : FolderOpen} />
               <h1 title={shownTarget ?? undefined}>{heading ?? strings.emptyTitle}</h1>
             </div>
             {drive && drive.total > 0 ? <VolumeUsage drive={drive} /> :

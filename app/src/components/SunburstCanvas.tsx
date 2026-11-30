@@ -13,6 +13,7 @@ import { guardWritable } from '../readOnly';
 import { useDiscardPile } from '../discardPile';
 import { useFileActions } from '../fileActions';
 import { formatBytes } from '../format';
+import { useCanvasFontsReady } from '../hooks/useCanvasFontsReady';
 import { useColorScheme } from '../hooks/useColorScheme';
 import { useDebouncedSize } from '../hooks/useDebouncedSize';
 import { useTreemapColorMode } from '../hooks/useTreemapColorMode';
@@ -49,6 +50,7 @@ export function SunburstCanvas() {
   const queuedIds = useDiscardPile((s) => s.idSet);
   const theme = useColorScheme();
   const colorMode = useTreemapColorMode();
+  const fontsReady = useCanvasFontsReady();
 
   const wrapRef = useRef<HTMLDivElement>(null);
   const baseRef = useRef<HTMLCanvasElement>(null);
@@ -104,27 +106,27 @@ export function SunburstCanvas() {
     canvas.width = layout.width;
     canvas.height = layout.height;
     const css = getComputedStyle(canvas);
-    const token = (name: string, fallback: string) => css.getPropertyValue(name).trim() || fallback;
+    const token = (name: string) => css.getPropertyValue(name).trim();
     paintSunburst(
       ctx,
       layout,
       theme,
       colorMode,
       {
-        background: token('--tm-bg', '#808080'),
-        centerFill: token('--surface-raised', '#303030'),
-        ink: token('--text', '#ffffff'),
-        inkSub: token('--text-2', '#cccccc'),
+        background: token('--tm-bg'),
+        centerFill: token('--surface-raised'),
+        ink: token('--text'),
+        inkSub: token('--text-2'),
       },
       comparing
         ? {
-            grow: token('--delta-grow', '#9a3412'),
-            shrink: token('--delta-shrink', '#17663a'),
-            halo: token('--tm-sel-inner', '#000000'),
+            grow: token('--delta-grow'),
+            shrink: token('--delta-shrink'),
+            halo: token('--tm-sel-inner'),
           }
         : null,
     );
-  }, [layout, theme, colorMode, comparing]);
+  }, [layout, theme, colorMode, comparing, fontsReady]);
 
   // Overlay: hover, selection and Discard Pile markers.
   const hoverIndex = hover?.hit.zone === 'arc' ? hover.hit.index : -1;
@@ -150,13 +152,13 @@ export function SunburstCanvas() {
     if (canvas.width !== layout.width) canvas.width = layout.width;
     if (canvas.height !== layout.height) canvas.height = layout.height;
     const css = getComputedStyle(canvas);
-    const token = (name: string, fallback: string) => css.getPropertyValue(name).trim() || fallback;
+    const token = (name: string) => css.getPropertyValue(name).trim();
     paintSunburstHighlights(ctx, layout, hoverIndex, hoverCenter, selectedIndex, queuedIndexes, {
-      accent: token('--accent', '#5edb7f'),
-      hoverFill: token('--tm-hover-fill', 'rgba(255,255,255,0.08)'),
-      hoverLine: token('--tm-hover-line', 'rgba(206,251,246,0.85)'),
-      selectedInner: token('--tm-sel-inner', '#000000'),
-      queued: token('--tm-discard', '#7a1626'),
+      accent: token('--accent'),
+      hoverFill: token('--tm-hover-fill'),
+      hoverLine: token('--tm-hover-line'),
+      selectedInner: token('--tm-sel-inner'),
+      queued: token('--tm-discard'),
     });
   }, [layout, hoverIndex, hoverCenter, selectedIndex, queuedIndexes, theme]);
 

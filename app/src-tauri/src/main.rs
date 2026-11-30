@@ -10,6 +10,12 @@ mod logging;
 mod settings;
 mod state;
 mod system_overview;
+mod window_setup;
+
+#[tauri::command]
+fn quit_app(app: tauri::AppHandle) {
+    app.exit(0);
+}
 
 fn main() {
     let _log_guard = logging::init();
@@ -28,7 +34,9 @@ fn main() {
 
     let result = builder
         .manage(app_state)
+        .setup(window_setup::setup)
         .invoke_handler(tauri::generate_handler![
+            quit_app,
             commands::list_drives,
             commands::start_scan,
             commands::cancel_scan,

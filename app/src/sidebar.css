@@ -1,6 +1,7 @@
 /* Unified left sidebar: views, locations, recent scans and the Cleanup card. */
 
 .sidebar {
+  --text-3: var(--raised-muted);
   display: flex;
   flex-direction: column;
   width: 224px;
@@ -8,14 +9,13 @@
   padding: 0;
   overflow: hidden;
   border-right: 1px solid var(--border);
-  background: var(--bg-top);
+  background: var(--sidebar);
   font-variant-numeric: tabular-nums;
-  transition: width var(--ease-ui);
 }
 .sidebar[data-mac="true"] {
   width: 240px;
 }
-/* Collapsed by the user, or forced below 1000 px: an icon rail. */
+/* Collapsed manually or by default below 1100 px: an icon rail. */
 .sidebar[data-rail] {
   width: 60px;
 }
@@ -29,11 +29,12 @@
   align-items: center;
   justify-content: space-between;
   gap: 8px;
-  height: 44px;
-  padding: 0 12px 0 16px;
+  height: 52px;
+  padding: 0 12px 0 20px;
   background: transparent;
   border-bottom: 1px solid var(--border);
 }
+.sidebar-head .bf-logo { opacity: .8; }
 .sidebar-head .sidebar-toggle {
   color: var(--text-3);
 }
@@ -59,7 +60,7 @@
   display: flex;
   flex: 1;
   flex-direction: column;
-  gap: 16px;
+  gap: 24px;
   min-height: 0;
   padding: 12px 12px 12px;
   overflow-x: hidden;
@@ -67,11 +68,18 @@
 }
 .sidebar[data-rail] .sidebar-body {
   padding-inline: 8px;
+  scrollbar-width: none;
+}
+.sidebar[data-rail] .sidebar-body::-webkit-scrollbar {
+  display: none;
+}
+.sidebar[data-rail] .settings {
+  padding-inline: 8px;
 }
 
 .sidebar-section { display: grid; gap: 2px; }
 .sidebar-heading {
-  margin: 0 0 4px;
+  margin: 0 0 6px;
   padding: 0 8px;
   color: var(--text-3);
   font-size: 12px;
@@ -88,16 +96,16 @@
 .sidebar-item {
   display: flex;
   align-items: center;
-  gap: 12px;
+  gap: 8px;
   width: 100%;
-  min-height: 32px;
-  padding: 8px 8px;
+  min-height: 36px;
+  padding: 4px 8px;
   border: 1px solid transparent;
   border-radius: var(--radius);
   background: transparent;
   color: var(--text);
   font: inherit;
-  font-size: 13px;
+  font-size: 14px;
   text-align: left;
   transition: background-color var(--ease-ui), border-color var(--ease-ui), color var(--ease-ui);
 }
@@ -105,8 +113,8 @@
 .sidebar-item:active { background: var(--pressed); }
 .sidebar-item[aria-current="true"],
 .sidebar-item[aria-current="page"] {
-  border-color: var(--nav-active-line);
-  background: var(--nav-active);
+  border-color: var(--border-strong);
+  background: var(--surface-raised);
   color: var(--text);
 }
 .sidebar-item[aria-current="true"] .sidebar-icon,
@@ -139,10 +147,7 @@
   padding: 16px;
   border: 1px solid var(--border);
   border-radius: var(--radius-lg);
-  background: var(--glass-card);
-  backdrop-filter: var(--glass-blur);
-  -webkit-backdrop-filter: var(--glass-blur);
-  box-shadow: var(--elev-1);
+  background: var(--surface);
 }
 .discard-heading {
   display: flex;
@@ -152,22 +157,8 @@
   padding: 0;
 }
 .discard-dock .sidebar-note { padding-left: 30px; }
-.discard-icon { position: relative; display: inline-flex; flex: none; }
-.discard-badge {
-  position: absolute;
-  top: -6px;
-  right: -8px;
-  min-width: 16px;
-  padding: 0 4px;
-  border-radius: 999px;
-  background: var(--accent);
-  color: var(--on-accent);
-  font-size: 10px;
-  font-weight: 500;
-  font-variant-numeric: tabular-nums;
-  line-height: 16px;
-  text-align: center;
-}
+.discard-icon { display: inline-flex; align-items: center; gap: 8px; flex: none; }
+.discard-badge { color: var(--text-2); font: 400 12px/16px var(--mono); }
 .discard-summary {
   margin: 0 0 8px;
   padding: 0 2px;
@@ -277,3 +268,10 @@
     transition: none;
   }
 }
+
+.sidebar-detail, .discard-summary, .discard-size, .discard-name, .snapshot-size, .snapshot-when {
+  font-family: var(--mono);
+}
+.discard-name { font-size: 13px; color: var(--text-2); }
+.sidebar-item:has(.sidebar-meter) { min-height: 64px; }
+.sidebar[data-rail] .sidebar-item { min-height: 36px; }

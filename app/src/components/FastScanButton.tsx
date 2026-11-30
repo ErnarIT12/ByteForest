@@ -17,12 +17,12 @@ export function FastScanButton({ subtle = false }: { subtle?: boolean }) {
   return (
     <button
       type="button"
-      className={subtle ? 'fast-scan-link' : 'btn'}
+      className={subtle ? 'fast-scan-link' : 'btn fast-scan-button'}
       aria-label={strings.fastScanAria}
       disabled={scanning || elevating}
       onClick={() => void requestElevation(`${target}:`)}
     >
-      {subtle && <Icon icon={ShieldCheck} size={15} />}
+      {subtle && <Icon icon={ShieldCheck} />}
       {elevating ? strings.waitingForPermission : subtle ? 'Fast scan as administrator' : strings.fastScan}
     </button>
   );

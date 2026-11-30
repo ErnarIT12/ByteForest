@@ -40,15 +40,15 @@ export function WindowControls() {
     <div className="caption-buttons" role="group" aria-label="Window controls">
       <button type="button" disabled={!isTauri()} aria-label="Minimize window" title="Minimize window"
         onClick={() => void getCurrentWindow().minimize().catch(reportError)}>
-        <Icon icon={Minus} size={14} />
+        <Icon icon={Minus} />
       </button>
       <button type="button" disabled={!isTauri()} aria-label={toggleLabel} title={toggleLabel}
         onClick={() => void getCurrentWindow().toggleMaximize().catch(reportError)}>
-        {maximized ? <Icon icon={Copy} size={13} /> : <Icon icon={Square} size={13} />}
+        {maximized ? <Icon icon={Copy} /> : <Icon icon={Square} />}
       </button>
       <button type="button" disabled={!isTauri()} className="caption-close" aria-label="Close window" title="Close window"
         onClick={() => void getCurrentWindow().close().catch(reportError)}>
-        <Icon icon={X} size={14} />
+        <Icon icon={X} />
       </button>
     </div>
   );

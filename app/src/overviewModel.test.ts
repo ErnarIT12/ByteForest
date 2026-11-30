@@ -6,6 +6,7 @@ import {
   drivePercent,
   formatWholePercent,
   loadChartModel,
+  platterArcOffset,
   loadChartX,
   pushTimedSample,
   recordLoadSample,
@@ -89,6 +90,7 @@ describe('loadChartModel', () => {
     const model = loadChartModel([at(58_000, 10), at(60_000, 20)], [], 600, 100);
     expect(loadChartX(58_000, 60_000, 600)).toBeCloseTo(580, 5);
     expect(model.cpu.path.startsWith('M 580 ')).toBe(true);
+    expect(model.cpu.area).toBe(`${model.cpu.path} L 600 92 L 580 92 Z`);
   });
 
   it('uses straight segments and shares one scale between both lines', () => {
@@ -122,3 +124,8 @@ describe('recordLoadSample', () => {
     expect(second.count).toBe(2);
   });
 });
+
+it.each([[0, 100], [62, 38], [90, 10], [100, 0]])(
+  'leaves the correct length of the normalized platter track uncovered at %i%%',
+  (percent, uncovered) => expect(platterArcOffset(percent)).toBe(uncovered),
+);

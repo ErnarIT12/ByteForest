@@ -87,9 +87,9 @@
 
 ### システム概要
 
-- **ライブ・リソースゲージ**：起動時に開く **Overview** で CPU、メモリ、マウント済みドライブのリングゲージを表示し（ドライブクリックでスキャン開始）、使用率 90% 以上を警告トーンで示します。
-- **単一の Load チャート**：横長 60 秒チャートに CPU とメモリをライブ凡例つきで描画します。
-- **アプリ単位の Top apps**：同じ実行ファイルのプロセスを件数バッジ（`×24`）、合計メモリ、CPU % で集約し、クリックで最大 10 件展開・**Memory** / **CPU** 並べ替えができます。
+- **ライブ・リソース**：**Overview** に CPU 使用率とメモリ使用量、そして各ドライブの容量リングを並べて表示します。リングをクリックするとそのボリュームをスキャンでき、使用率が 90% 以上になると使用量の弧がアンバー色に変わります。
+- **Load チャート**：直近 60 秒間の CPU（実線）とメモリ（破線）の推移を確認でき、凡例に両方の現在値を表示します。
+- **アプリ単位の Top apps**：同じ実行ファイルのプロセスをプロセス数（`×24`）、合計メモリ、CPU % で集約し、クリックで最大 10 件展開・**Memory** / **CPU** 並べ替えができます。
 - **表示中のみサンプリング**：Rust 側の再利用可能な `sysinfo` サンプラーを、**Overview** が表示されウィンドウが可視のときだけ 2 秒ごとにポーリングします。
 
 | Graphite テーマの Overview（メモリ順） | Silver テーマの Overview（CPU 順、グループ展開） |
@@ -239,3 +239,5 @@ issue と pull request を歓迎します。pull request を作成する前に [
 ## 謝辞
 
 [Tauri](https://v2.tauri.app)、[React](https://react.dev)、[Zustand](https://zustand-demo.pmnd.rs)、[TanStack Virtual](https://tanstack.com/virtual)、[sysinfo](https://github.com/GuillaumeGomez/sysinfo)、[BLAKE3](https://github.com/BLAKE3-team/BLAKE3)、[Rayon](https://github.com/rayon-rs/rayon)、[clap](https://github.com/clap-rs/clap)、[trash](https://github.com/Byron/trash-rs) を使って構築されています。アイコンは [Lucide](https://lucide.dev)（ISC）によるものです。WinDirStat と WizTree に着想を得ており、ミニマルな UI は [Radix](https://github.com/colinvkim/Radix)（MIT）の UX に着想を得ています（Radix のコードは使用していません）。
+
+UI には The Geist Project Authors による [Geist および Geist Mono](https://github.com/vercel/geist-font) フォントを [SIL Open Font License 1.1](app/public/Geist-OFL.txt) のもとで同梱しています。

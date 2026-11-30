@@ -10,7 +10,7 @@ export function ErrorToast() {
   if (!error) return null;
   return (
     <div className="toast" role="alert">
-      <Icon icon={CircleAlert} size={18} className="toast-icon" />
+      <Icon icon={CircleAlert} className="toast-icon" />
       <div className="toast-body">
         <strong>{title ?? strings.scanFailed}</strong>
         <span>{error}</span>
