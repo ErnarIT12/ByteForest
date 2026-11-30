@@ -1,6 +1,6 @@
 import type { SystemOverview, VolumeSummary } from '../api';
 import { formatBytes, formatInt } from '../format';
-import { drivePercent, formatWholePercent, memoryPercent } from '../overviewModel';
+import { DRIVE_WARN_PCT, drivePercent, formatWholePercent, memoryPercent } from '../overviewModel';
 import { runScan } from '../scanController';
 import { folderLabel, scanTargetFor } from '../scanTargets';
 import { useAppStore } from '../store';
@@ -12,16 +12,16 @@ const RING_CIRCUMFERENCE = 2 * Math.PI * RING_RADIUS;
 function MiniRing({
   percent,
   label,
-  tone = 'accent',
+  warn = false,
 }: {
   percent: number;
   label: string;
-  tone?: 'accent' | 'silver' | 'warm';
+  warn?: boolean;
 }) {
   const clamped = Math.min(100, Math.max(0, percent));
   const offset = RING_CIRCUMFERENCE * (1 - clamped / 100);
   return (
-    <div className={`overview-ring tone-${tone}`} aria-hidden="true">
+    <div className={`overview-ring${warn ? ' tone-warn' : ''}`} aria-hidden="true">
       <svg viewBox="0 0 60 60">
         <circle className="overview-ring-track" cx="30" cy="30" r={RING_RADIUS} />
         <circle
@@ -67,7 +67,7 @@ export function OverviewResourcesCard({ data }: { data: SystemOverview | null })
     <section className="overview-card overview-resources" aria-label={strings.overviewResources}>
       <div className="overview-ring-grid">
         <div className="resource-tile">
-          <MiniRing percent={cpuPct} label={data ? formatWholePercent(cpuPct) : '—'} tone="accent" />
+          <MiniRing percent={cpuPct} label={data ? formatWholePercent(cpuPct) : '—'} />
           <div className="resource-meta">
             <strong>{strings.overviewCpu}</strong>
             <span>
@@ -77,7 +77,7 @@ export function OverviewResourcesCard({ data }: { data: SystemOverview | null })
         </div>
 
         <div className="resource-tile">
-          <MiniRing percent={memPct} label={data ? formatWholePercent(memPct) : '—'} tone="silver" />
+          <MiniRing percent={memPct} label={data ? formatWholePercent(memPct) : '—'} />
           <div className="resource-meta">
             <strong>{strings.overviewMemory}</strong>
             <span>
@@ -91,7 +91,6 @@ export function OverviewResourcesCard({ data }: { data: SystemOverview | null })
         {storageDrives.map((drive) => {
           const name = driveTitle(drive);
           const pct = drivePercent(drive.free, drive.total);
-          const tone = pct >= 88 ? 'warm' : 'accent';
           return (
             <button
               key={driveValue(drive)}
@@ -102,7 +101,7 @@ export function OverviewResourcesCard({ data }: { data: SystemOverview | null })
               title={`${strings.overviewScanDrive(name)} (${strings.overviewDriveFree(formatBytes(drive.free))})`}
               onClick={() => scanDrive(drive)}
             >
-              <MiniRing percent={pct} label={formatWholePercent(pct)} tone={tone} />
+              <MiniRing percent={pct} label={formatWholePercent(pct)} warn={pct >= DRIVE_WARN_PCT} />
               <div className="resource-meta">
                 <strong>{name}</strong>
                 <span>{strings.overviewDriveFree(formatBytes(drive.free))}</span>

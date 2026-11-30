@@ -6,6 +6,7 @@ import { useMediaQuery } from '../hooks/useMediaQuery';
 import { watchAutoSnapshots } from '../autoSnapshots';
 import { chooseFolderAndScan, runScan } from '../scanController';
 import { folderLabel, scanTargetFor } from '../scanTargets';
+import { DRIVE_WARN_PCT } from '../overviewModel';
 import { useAppStore } from '../store';
 import { strings } from '../strings';
 import { useDiscardSync } from './DiscardPileDock';
@@ -143,7 +144,7 @@ function LocationList({ locations, target, onChoose }: {
                 <span className="sidebar-name">{location.name}</span>
                 {location.detail && <span className="sidebar-detail">{location.detail}</span>}
                 {location.used !== null && (
-                  <span className="sidebar-meter" role="img"
+                  <span className={`sidebar-meter${location.used * 100 >= DRIVE_WARN_PCT ? ' meter-warn' : ''}`} role="img"
                     aria-label={strings.driveUsageLabel(`${Math.round(location.used * 100)}%`)}>
                     <span style={{ width: `${100 * location.used}%` }} />
                   </span>

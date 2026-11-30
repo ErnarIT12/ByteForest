@@ -3,9 +3,9 @@ import { memoryPercent } from '../overviewModel';
 import { strings } from '../strings';
 import { OverviewProcessesCard } from './OverviewProcessesCard';
 import { OverviewResourcesCard } from './OverviewResourcesCard';
-import { OverviewSparklineCard } from './OverviewSparklineCard';
+import { OverviewLoadChart } from './OverviewLoadChart';
 
-/** Lightweight live system dashboard: resources strip, full-width sparklines, and top processes. */
+/** Lightweight live system dashboard: resources strip, main load chart, and top processes. */
 export function OverviewView() {
   const { data, cpuHistory, memHistory, error } = useSystemOverview();
   const memPct = data ? memoryPercent(data.mem_used_bytes, data.mem_total_bytes) : null;
@@ -22,20 +22,12 @@ export function OverviewView() {
         <div className="overview-grid">
           <OverviewResourcesCard data={data} />
 
-          <div className="overview-sparklines">
-            <OverviewSparklineCard
-              title={strings.overviewCpuUsage}
-              currentPct={data ? data.cpu_usage_pct : null}
-              samples={cpuHistory}
-              tone="accent"
-            />
-            <OverviewSparklineCard
-              title={strings.overviewMemoryUsage}
-              currentPct={memPct}
-              samples={memHistory}
-              tone="silver"
-            />
-          </div>
+          <OverviewLoadChart
+            cpuHistory={cpuHistory}
+            memHistory={memHistory}
+            cpuPct={data ? data.cpu_usage_pct : null}
+            memPct={memPct}
+          />
 
           <OverviewProcessesCard
             processes={data?.top_processes ?? []}

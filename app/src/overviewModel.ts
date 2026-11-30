@@ -102,3 +102,115 @@ export function sparklineGeometry(
   const areaPath = `M ${first.x} ${height} L ${first.x} ${first.y} ${curves} L ${last.x} ${height} Z`;
   return { linePoints, smoothLinePath, areaPath, lastPoint: last };
 }
+
+/** Drive usage (percent) from which gauges switch to the warning color. */
+export const DRIVE_WARN_PCT = 90;
+
+export const LOAD_CHART_W = 600;
+export const LOAD_CHART_H = 200;
+const LOAD_CHART_PAD_Y = 8;
+
+/** Width of the fixed time window shown by the load chart (ms). */
+export const LOAD_WINDOW_MS = 60_000;
+
+/** A percentage reading with the time (ms) it was taken. */
+export interface TimedSample {
+  t: number;
+  v: number;
+}
+
+/** Appends a reading and drops everything older than the chart window. */
+export function pushTimedSample(
+  history: readonly TimedSample[],
+  t: number,
+  value: number,
+  windowMs = LOAD_WINDOW_MS,
+): TimedSample[] {
+  const next = [...history, { t, v: clampPercent(value) }];
+  return next.filter((s) => t - s.t <= windowMs);
+}
+
+export interface LoadHistories {
+  cpu: TimedSample[];
+  mem: TimedSample[];
+  /** Number of readings seen so far, including the skipped first one. */
+  count: number;
+}
+
+/**
+ * Records one poll. The very first CPU reading is ignored because `sysinfo` needs two
+ * refreshes before it reports real usage; memory is valid immediately.
+ */
+export function recordLoadSample(
+  prev: LoadHistories,
+  t: number,
+  cpuPct: number,
+  memPct: number,
+): LoadHistories {
+  return {
+    cpu: prev.count === 0 ? prev.cpu : pushTimedSample(prev.cpu, t, cpuPct),
+    mem: pushTimedSample(prev.mem, t, memPct),
+    count: prev.count + 1,
+  };
+}
+
+export interface LoadLine {
+  /** Straight-segment SVG path, empty without samples. */
+  path: string;
+  lastPoint: { x: number; y: number } | null;
+}
+
+export interface LoadChartModel {
+  cpu: LoadLine;
+  mem: LoadLine;
+  /** Horizontal grid lines, top (100%) to bottom (0%). */
+  grid: { pct: number; y: number }[];
+}
+
+/** Y coordinate of a `0..100` percentage inside the chart plot area. */
+export function loadChartY(pct: number, height = LOAD_CHART_H, padY = LOAD_CHART_PAD_Y): number {
+  const innerH = Math.max(1, height - padY * 2);
+  return Number((padY + innerH * (1 - clampPercent(pct) / 100)).toFixed(2));
+}
+
+/** X coordinate of a reading taken at `t` in a window of `windowMs` ending at `now` (right edge). */
+export function loadChartX(
+  t: number,
+  now: number,
+  width = LOAD_CHART_W,
+  windowMs = LOAD_WINDOW_MS,
+): number {
+  const age = Math.min(windowMs, Math.max(0, now - t));
+  return Number((width * (1 - age / windowMs)).toFixed(2));
+}
+
+function loadLine(
+  samples: readonly TimedSample[],
+  now: number,
+  width: number,
+  height: number,
+  windowMs: number,
+): LoadLine {
+  const points = samples
+    .filter((s) => now - s.t <= windowMs)
+    .map((s) => ({ x: loadChartX(s.t, now, width, windowMs), y: loadChartY(s.v, height) }));
+  if (points.length === 0) return { path: '', lastPoint: null };
+  const path = points.map((p, i) => `${i === 0 ? 'M' : 'L'} ${p.x} ${p.y}`).join(' ');
+  return { path, lastPoint: points[points.length - 1] };
+}
+
+/** Shared time and percent scale for both lines plus the muted grid at 0/25/50/75/100%. */
+export function loadChartModel(
+  cpu: readonly TimedSample[],
+  mem: readonly TimedSample[],
+  width = LOAD_CHART_W,
+  height = LOAD_CHART_H,
+  windowMs = LOAD_WINDOW_MS,
+): LoadChartModel {
+  const latest = [...cpu, ...mem].reduce((max, s) => Math.max(max, s.t), 0);
+  return {
+    cpu: loadLine(cpu, latest, width, height, windowMs),
+    mem: loadLine(mem, latest, width, height, windowMs),
+    grid: [100, 75, 50, 25, 0].map((pct) => ({ pct, y: loadChartY(pct, height) })),
+  };
+}
