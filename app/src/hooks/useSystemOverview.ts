@@ -3,26 +3,30 @@ import { getSystemOverview, type SystemOverview } from '../api';
 import {
   OVERVIEW_POLL_MS,
   memoryPercent,
-  pushHistorySample,
+  recordLoadSample,
+  type TimedSample,
 } from '../overviewModel';
 
 export interface SystemOverviewState {
   data: SystemOverview | null;
-  cpuHistory: number[];
-  memHistory: number[];
+  cpuHistory: TimedSample[];
+  memHistory: TimedSample[];
+  /** Readings seen so far (the first CPU reading is dropped). */
+  count: number;
   error: string | null;
 }
 
 /**
  * Polls `get_system_overview` every 2 seconds ONLY while mounted and while
  * `document.visibilityState === 'visible'`. Maintains a 30-point (~60s) ring buffer
- * for CPU and memory sparklines and guarantees zero background IPC when unmounted.
+ * for the CPU and memory load chart and guarantees zero background IPC when unmounted.
  */
 export function useSystemOverview(): SystemOverviewState {
   const [state, setState] = useState<SystemOverviewState>({
     data: null,
     cpuHistory: [],
     memHistory: [],
+    count: 0,
     error: null,
   });
 
@@ -39,12 +43,16 @@ export function useSystemOverview(): SystemOverviewState {
         const snapshot = await getSystemOverview();
         if (!alive) return;
         const memPct = memoryPercent(snapshot.mem_used_bytes, snapshot.mem_total_bytes);
-        setState((prev) => ({
-          data: snapshot,
-          cpuHistory: pushHistorySample(prev.cpuHistory, snapshot.cpu_usage_pct),
-          memHistory: pushHistorySample(prev.memHistory, memPct),
-          error: null,
-        }));
+        const t = Date.now();
+        setState((prev) => {
+          const next = recordLoadSample(
+            { cpu: prev.cpuHistory, mem: prev.memHistory, count: prev.count },
+            t,
+            snapshot.cpu_usage_pct,
+            memPct,
+          );
+          return { data: snapshot, cpuHistory: next.cpu, memHistory: next.mem, count: next.count, error: null };
+        });
       } catch (err) {
         if (!alive) return;
         setState((prev) => ({ ...prev, error: String(err) }));

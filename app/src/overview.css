@@ -17,7 +17,7 @@
   border-radius: var(--radius);
   background: color-mix(in srgb, var(--danger) 10%, var(--surface));
   color: var(--danger);
-  font-size: 12.5px;
+  font-size: 13px;
 }
 
 .overview-scroll {
@@ -29,12 +29,12 @@
 
 .overview-grid {
   display: grid;
-  gap: 14px;
+  gap: 16px;
 }
 
 /* Uniform 12px card language with subtle top specular highlight */
 .overview-card {
-  padding: 16px 18px;
+  padding: 16px 16px;
   border: 1px solid var(--border);
   border-radius: var(--radius-lg);
   background: var(--surface);
@@ -46,41 +46,39 @@
   align-items: baseline;
   justify-content: space-between;
   gap: 12px;
-  margin-bottom: 10px;
+  margin-bottom: 12px;
 }
 
-.overview-card-head h2,
-.sparkline-header h2 {
+.overview-card-head h2 {
   margin: 0;
   font-size: 13px;
   font-weight: 500;
-  letter-spacing: -0.008em;
   color: var(--text-2);
 }
 
-/* Resources strip: single flat card with smooth radial rings & subtle ambient glow (zero box-inside-box) */
+/* Resources strip: flat stat items with neutral radial rings. */
 .overview-resources {
-  padding: 14px 16px;
+  padding: 8px;
 }
 
 .overview-ring-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
-  gap: 6px 8px;
+  grid-template-columns: repeat(auto-fit, minmax(176px, 1fr));
+  gap: 4px;
 }
 
 .resource-tile {
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: 12px;
   min-width: 0;
-  padding: 6px;
+  padding: 8px;
   border: 1px solid transparent;
-  border-radius: var(--radius);
+  border-radius: var(--radius-sm);
   background: transparent;
   color: var(--text);
   text-align: left;
-  transition: background-color var(--ease-ui), border-color var(--ease-ui), transform var(--ease-ui);
+  transition: background-color var(--ease-ui), border-color var(--ease-ui);
 }
 
 .resource-drive {
@@ -105,18 +103,17 @@
   position: relative;
   display: grid;
   place-items: center;
-  width: 56px;
-  height: 56px;
+  width: 48px;
+  height: 48px;
   flex: none;
 }
 
 .overview-ring svg {
-  width: 56px;
-  height: 56px;
+  width: 48px;
+  height: 48px;
   transform: rotate(-90deg);
   fill: none;
-  stroke-width: 4.5;
-  overflow: visible;
+  stroke-width: 4;
 }
 
 .overview-ring-track {
@@ -124,28 +121,20 @@
 }
 
 .overview-ring-fill {
-  stroke: var(--accent);
+  stroke: var(--bar-fill);
   stroke-linecap: round;
-  filter: drop-shadow(0 0 5px color-mix(in srgb, var(--accent) 44%, transparent));
   transition: stroke-dashoffset var(--ease-ui);
 }
 
-.overview-ring.tone-silver .overview-ring-fill {
-  stroke: var(--text-2);
-  filter: drop-shadow(0 0 4px color-mix(in srgb, var(--text-2) 32%, transparent));
-}
-
-.overview-ring.tone-warm .overview-ring-fill {
-  stroke: var(--delta-grow);
-  filter: drop-shadow(0 0 5px color-mix(in srgb, var(--delta-grow) 44%, transparent));
+.overview-ring.tone-warn .overview-ring-fill {
+  stroke: var(--meter-warn);
 }
 
 .overview-ring span {
   position: absolute;
   font-size: 12px;
-  font-weight: 600;
+  font-weight: 500;
   color: var(--text);
-  font-variant-numeric: tabular-nums;
 }
 
 .resource-meta {
@@ -156,7 +145,7 @@
 
 .resource-meta strong {
   font-size: 13px;
-  font-weight: 600;
+  font-weight: 500;
   color: var(--text);
   overflow: hidden;
   text-overflow: ellipsis;
@@ -171,89 +160,117 @@
   white-space: nowrap;
 }
 
-/* Side-by-side full-width edge-to-edge smooth area-sparkline cards */
-.overview-sparklines {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 14px;
-}
-
-@media (max-width: 820px) {
-  .overview-sparklines {
-    grid-template-columns: 1fr;
-  }
-}
-
-.sparkline-card {
-  display: flex;
-  flex-direction: column;
-  padding: 0;
-  overflow: hidden;
-}
-
-.sparkline-header {
+/* Main load chart: CPU in the accent, memory in a neutral step. */
+.load-chart-head {
   display: flex;
   align-items: baseline;
   justify-content: space-between;
-  gap: 12px;
-  padding: 15px 18px 4px;
+  gap: 16px;
+  margin-bottom: 12px;
 }
 
-.sparkline-value {
-  flex: none;
-  font: 600 22px/1.1 var(--font-display);
-  letter-spacing: -0.025em;
+.load-chart-head h2 {
+  margin: 0;
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--text-2);
+}
+
+.load-legend {
+  display: flex;
+  gap: 16px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: 12px;
+  color: var(--text-2);
+}
+
+.load-legend li {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.load-legend i {
+  width: 8px;
+  height: 8px;
+  border-radius: 999px;
+  background: var(--text-2);
+}
+
+.load-legend .series-cpu i {
+  background: var(--accent);
+}
+
+.load-legend strong {
+  font-weight: 500;
   color: var(--text);
 }
 
-.sparkline-canvas {
-  width: 100%;
-  height: 112px;
+.load-chart-body {
+  display: grid;
+  grid-template-columns: 32px minmax(0, 1fr);
+  grid-template-rows: 200px auto;
+  column-gap: 8px;
+  font-family: ui-monospace, 'SF Mono', 'Cascadia Mono', Consolas, monospace;
+  font-size: 11px;
+  color: var(--text-3);
 }
 
-.sparkline-canvas svg {
+.load-axis-y {
+  position: relative;
+}
+
+.load-axis-y span {
+  position: absolute;
+  right: 0;
+  transform: translateY(-50%);
+}
+
+.load-plot {
   display: block;
   width: 100%;
   height: 100%;
 }
 
-.spark-line {
+.load-grid line {
+  stroke: var(--border);
+  stroke-width: 1;
+}
+
+.load-line {
   fill: none;
-  stroke: var(--accent);
-  stroke-width: 1.85;
+  stroke-width: 2;
   stroke-linecap: round;
   stroke-linejoin: round;
 }
 
-.spark-stop-top {
-  stop-color: var(--accent);
-  stop-opacity: 0.28;
+.load-line.series-cpu {
+  stroke: var(--accent);
 }
 
-.spark-stop-bottom {
-  stop-color: var(--accent);
-  stop-opacity: 0.01;
-}
-
-.sparkline-card.tone-silver .spark-line {
+.load-line.series-mem {
   stroke: var(--text-2);
 }
 
-.sparkline-card.tone-silver .spark-stop-top {
-  stop-color: var(--text-2);
-  stop-opacity: 0.22;
+.load-axis-x {
+  grid-column: 2;
+  display: flex;
+  justify-content: space-between;
+  padding-top: 8px;
 }
 
-.sparkline-card.tone-silver .spark-stop-bottom {
-  stop-color: var(--text-2);
-  stop-opacity: 0.01;
+.load-axis-x span {
+  font: inherit;
+  color: var(--text-3);
 }
 
 /* Top processes by memory */
 .overview-empty {
   margin: 0;
   color: var(--text-3);
-  font-size: 12.5px;
+  font-size: 13px;
 }
 
 .process-list {
@@ -268,7 +285,7 @@
   grid-template-columns: minmax(140px, 210px) minmax(100px, 1fr) 82px;
   align-items: center;
   gap: 16px;
-  height: 34px;
+  height: 36px;
   padding: 0 2px;
   border-bottom: 1px solid var(--border);
   font-size: 13px;
@@ -280,7 +297,7 @@
 
 .process-name {
   min-width: 0;
-  font-weight: 500;
+  font-weight: 400;
   color: var(--text);
   overflow: hidden;
   text-overflow: ellipsis;
@@ -288,30 +305,30 @@
 }
 
 .process-bar {
-  height: 5px;
+  height: 4px;
   border-radius: 999px;
   background: var(--bar-track);
-  overflow: hidden;
 }
 
 .process-bar > span {
   display: block;
   height: 100%;
   border-radius: 999px;
-  background: linear-gradient(90deg, var(--accent-2), var(--accent));
+  background: var(--bar-fill);
   transition: width var(--ease-ui);
 }
 
 .process-mem {
   text-align: right;
-  font-weight: 500;
+  font-weight: 400;
+  font-variant-numeric: tabular-nums;
   color: var(--text-2);
 }
 
 @media (max-width: 760px) {
   .process-row {
     grid-template-columns: minmax(110px, 1fr) minmax(60px, 120px) 74px;
-    gap: 10px;
+    gap: 12px;
   }
 }
 
