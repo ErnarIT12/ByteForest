@@ -32,7 +32,7 @@
   <a href="README.ja.md">日本語</a>
 </p>
 
-![ByteForest-Speicherkarte mit Treemap, Ordnerbaum und Auswahldetails im Graphite-Design](docs/screenshots/macos-treemap-graphite.png)
+![ByteForest-Speicherkarte mit Treemap, Ordnerbaum und Auswahldetails im Graphite-Design](docs/screenshots/disk-map-treemap-graphite.png)
 
 *Die Screenshots zeigen fiktive Demodaten.*
 
@@ -67,7 +67,7 @@ Dies sind Messwerte einzelner Rechner, kein formaler Benchmark. Messen Sie Ihre 
 - **Synchronisierter Baum und Inspektor**: Die Auswahl bleibt zwischen Baum, Karte und Detailbereich synchron (Größe, geschätzte Belegung, Anteil, Dateianzahl, Änderungsdatum, Dateitypen).
 - **Farbmodi und Berichte**: Färbt Karten nach **Folders** oder **File types** mit Legende und exportiert jeden Ordner über **Export report…** als CSV oder JSON.
 
-![ByteForest-Sunburst-Diagramm, Ordnerbaum und Auswahldetails im Silver-Design](docs/screenshots/macos-sunburst-silver.png)
+![ByteForest-Sunburst-Diagramm, Ordnerbaum und Auswahldetails im Silver-Design](docs/screenshots/disk-map-sunburst-silver.png)
 
 ### Finden und bereinigen
 
@@ -77,7 +77,7 @@ Dies sind Messwerte einzelner Rechner, kein formaler Benchmark. Messen Sie Ihre 
 
 | Größte Dateien und Cache-Vorlagen | Per BLAKE3 geprüfte Duplikate |
 | --- | --- |
-| ![Tabelle der größten Dateien und Vorlagen in Graphite](docs/screenshots/windows-largest-files.png) | ![Duplikatsuche mit geprüften BLAKE3-Gruppen in Graphite](docs/screenshots/duplicates-graphite.png) |
+| ![Tabelle der größten Dateien und Vorlagen in Graphite](docs/screenshots/largest-files-graphite.png) | ![Duplikatsuche mit geprüften BLAKE3-Gruppen in Graphite](docs/screenshots/duplicates-graphite.png) |
 
 ### Über die Zeit vergleichen
 
@@ -92,7 +92,9 @@ Dies sind Messwerte einzelner Rechner, kein formaler Benchmark. Messen Sie Ihre 
 - **Gruppierte Top apps**: Fasst Prozesse derselben ausführbaren Datei mit Zähler (`×24`), summiertem Speicher und CPU % zusammen; Klick zeigt bis zu 10 Prozesse, umschaltbar zwischen **Memory** und **CPU**.
 - **Abfrage nur bei sichtbarem Fenster**: Fragt einen wiederverwendbaren `sysinfo`-Sampler in Rust nur alle 2 Sekunden ab, solange **Overview** geöffnet und das Fenster sichtbar ist.
 
-![ByteForest-Overview-Dashboard im Graphite-Design](docs/screenshots/overview-graphite.png)
+| Overview in Graphite (Speicher-Sortierung) | Overview in Silver (CPU-Sortierung, aufgeklappte Gruppe) |
+| --- | --- |
+| ![ByteForest-Overview-Dashboard im Graphite-Design mit Load-Diagramm und gruppierten Top apps](docs/screenshots/overview-graphite.png) | ![ByteForest-Overview-Dashboard im Silver-Design nach CPU sortiert mit aufgeklappter Prozessgruppe](docs/screenshots/overview-cpu-silver.png) |
 
 ### Kommandozeile
 

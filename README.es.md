@@ -32,7 +32,7 @@
   <a href="README.ja.md">日本語</a>
 </p>
 
-![Mapa de disco de ByteForest con treemap, árbol de carpetas y detalles de selección en el tema Graphite](docs/screenshots/macos-treemap-graphite.png)
+![Mapa de disco de ByteForest con treemap, árbol de carpetas y detalles de selección en el tema Graphite](docs/screenshots/disk-map-treemap-graphite.png)
 
 *Las capturas utilizan datos de demostración ficticios.*
 
@@ -67,7 +67,7 @@ Son cifras de máquinas concretas, no un benchmark formal. Mide tus propios vol�
 - **Árbol e inspector sincronizados**: La selección se mantiene sincronizada entre el árbol, el mapa y el panel de detalles (tamaño, tamaño asignado estimado, porcentaje, archivos, fecha y desglose por tipo).
 - **Modos de color e informes**: Colorea mapas por **Folders** o **File types** con leyenda y exporta cualquier carpeta a CSV o JSON con **Export report…**.
 
-![Gráfico sunburst, árbol de carpetas y detalles de selección de ByteForest en el tema Silver](docs/screenshots/macos-sunburst-silver.png)
+![Gráfico sunburst, árbol de carpetas y detalles de selección de ByteForest en el tema Silver](docs/screenshots/disk-map-sunburst-silver.png)
 
 ### Búsqueda y limpieza
 
@@ -77,7 +77,7 @@ Son cifras de máquinas concretas, no un benchmark formal. Mide tus propios vol�
 
 | Archivos grandes y preajustes de caché | Duplicados verificados con BLAKE3 |
 | --- | --- |
-| ![Tabla de archivos grandes y preajustes en Graphite](docs/screenshots/windows-largest-files.png) | ![Buscador de duplicados con grupos BLAKE3 en Graphite](docs/screenshots/duplicates-graphite.png) |
+| ![Tabla de archivos grandes y preajustes en Graphite](docs/screenshots/largest-files-graphite.png) | ![Buscador de duplicados con grupos BLAKE3 en Graphite](docs/screenshots/duplicates-graphite.png) |
 
 ### Comparación en el tiempo
 
@@ -92,7 +92,9 @@ Son cifras de máquinas concretas, no un benchmark formal. Mide tus propios vol�
 - **Top apps agrupadas**: Agrupa procesos de un mismo ejecutable con contador (`×24`), memoria sumada y % de CPU; haz clic para ver hasta 10 procesos y alterna la ordenación **Memory** / **CPU**.
 - **Muestreo solo cuando está visible**: Consulta un muestreador `sysinfo` reutilizable en Rust cada 2 segundos solo mientras **Overview** está abierto y la ventana es visible.
 
-![Panel Overview de ByteForest en el tema Graphite](docs/screenshots/overview-graphite.png)
+| Overview en Graphite (orden por memoria) | Overview en Silver (orden por CPU, grupo expandido) |
+| --- | --- |
+| ![Panel Overview de ByteForest en Graphite con gráfico Load y Top apps agrupadas](docs/screenshots/overview-graphite.png) | ![Panel Overview de ByteForest en Silver ordenado por CPU con un grupo de procesos expandido](docs/screenshots/overview-cpu-silver.png) |
 
 ### Interfaz de línea de comandos
 
