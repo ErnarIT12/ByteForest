@@ -1,42 +1,91 @@
-# Repository Guidelines
+# ByteForest Repository Guidelines
 
-## Project Structure
+Single source of rules for human contributors and AI agents. `CLAUDE.md` imports this file via `@AGENTS.md`.
 
-ByteForest is a Rust disk analyzer with a React and TypeScript desktop UI. `app/src/` contains React components, state, and Vitest tests. `app/src-tauri/` contains Tauri commands and platform integration. In `crates/`, `bf-core` builds the file tree and treemap, `bf-ntfs` parses NTFS metadata, `bf-scan` handles filesystem traversal, and `bf-cli` exposes the command line. Rust integration tests live under each crate’s `tests/`. App icons live in `app/src-tauri/icons/`, project artwork in `assets/`, and screenshots in `docs/screenshots/`.
+## 1. Project map
 
-## Build and Development
+- `crates/bf-ntfs/` — pure NTFS volume and MFT record parser (no Windows APIs); integration tests in `tests/`.
+- `crates/bf-core/` — file tree, aggregates, treemap/sunburst layout, snapshots, diff, duplicates model, and reports (no Windows APIs); integration tests in `tests/`.
+- `crates/bf-scan/` — Windows NTFS MFT scanner (raw blocks + record fallback), parallel directory walker, and BLAKE3 duplicate verification.
+- `crates/bf-cli/` — `byteforest` command-line binary (`drives`, `scan`, `dupes`, `bench`).
+- `app/src/` — React 19 + TypeScript UI, Zustand store, hooks (`hooks/`), CSS tokens, and colocated Vitest tests (`*.test.ts`).
+- `app/src-tauri/` — Tauri 2 desktop shell, IPC commands, `sysinfo` overview sampler, Trash integration, and app icons (`icons/`).
+- `scripts/` — `readme-capture/capture.mjs` (fictional-data README screenshots) and `check-privacy.mjs` (tracked-file personal-data check).
+- `docs/` & `assets/` — README screenshots (`docs/screenshots/`) and the silver project mark (`assets/logo.png`).
 
-Run commands from the repository root. Use Node 24 or newer and the Rust toolchain in `rust-toolchain.toml`. Windows needs MSVC and the Windows SDK. macOS needs Xcode Command Line Tools.
+## 2. Commands
 
-- `npm --prefix app ci` installs locked frontend dependencies.
-- `npm --prefix app run tauri dev` starts the desktop app for development.
-- `npm --prefix app run build` type-checks and bundles the frontend. Run it before workspace-wide Cargo checks because Tauri embeds the output.
-- `npm --prefix app run tauri build` builds the desktop package for the host platform.
+Run commands from the repository root. Requires Node 24+, the Rust toolchain in `rust-toolchain.toml`, MSVC + Windows SDK on Windows, and Xcode Command Line Tools on macOS.
 
-## Coding Style
+```sh
+# Install, develop, and package
+npm --prefix app ci
+npm --prefix app run tauri dev
+npm --prefix app run tauri build
+```
 
-Use UTF-8, LF, and spaces. Indent Rust with four spaces and TypeScript, JSON, and YAML with two. Use `snake_case` for Rust functions, `PascalCase` for React components, and `camelCase` for TypeScript functions. Run `cargo fmt --all --check`, `cargo clippy --workspace --all-targets -- -D warnings`, and the app’s `typecheck` and `lint` scripts. Keep `bf-core` and `bf-ntfs` independent of Windows APIs. Handle malformed disk data without panics.
+Run the full verification suite in order before pushing. `npm --prefix app run build` must run before workspace Cargo checks because `app/src-tauri` embeds `app/dist/`:
 
-## Testing
+```sh
+node scripts/check-privacy.mjs
+node --test scripts/check-privacy.test.mjs
+npm --prefix app run typecheck
+npm --prefix app run lint
+npm --prefix app test
+npm --prefix app run build
+cargo fmt --all --check
+cargo clippy --workspace --all-targets -- -D warnings
+cargo test --workspace
+cargo deny check
+```
 
-Run `cargo test --workspace`, `npm --prefix app test`, and `cargo deny check`. Name Rust tests after the behavior they verify and colocate frontend tests as `*.test.ts`. Add or update tests for changed behavior. For scanner changes, run the Windows [administrator tests](CONTRIBUTING.md#admin-tests) from an elevated shell.
+For scanner changes on Windows, also run the elevated administrator integration tests documented in [CONTRIBUTING.md](CONTRIBUTING.md#admin-tests).
 
-## Commits and Pull Requests
+## 3. Code rules
 
-Use the repository’s documented Conventional Commits style, such as `fix(scan): handle unreadable folders`. Keep pull requests focused. Explain what changed and why, link relevant issues with `Closes #123`, and report checks run. Update `CHANGELOG.md` under `[Unreleased]` for user-visible changes. Whenever a noticeable UI redesign or new visual feature lands, keep `README.md` and `docs/screenshots/` clean and up to date incrementally for the affected screens. Report security issues privately via [SECURITY.md](SECURITY.md).
+- **Formatting & naming**: UTF-8, LF, spaces (4 for Rust, 2 for TypeScript/JSON/YAML). Use `snake_case` for Rust functions, `PascalCase` for React components, and `camelCase` for TypeScript functions.
+- **Crate boundaries**: keep `bf-core` and `bf-ntfs` completely independent of Windows APIs.
+- **Untrusted input**: treat all disk, NTFS, and snapshot bytes as untrusted and handle malformed data without panics.
+- **Tests & strings**: name Rust tests after the behavior they verify; colocate frontend tests as `*.test.ts`. Add or update tests for changed behavior. Keep user-visible UI strings in `app/src/strings.ts`.
+- **Component size & structure**: keep React components concise (~300 lines max). Extract state, effects, and IPC subscriptions into `app/src/hooks/` and pure logic into `*.ts` model modules.
+- **React state hygiene**: never call `setState` synchronously during render; reset state via React `key`, derived values, event handlers, or effects.
+- **Zustand selectors**: subscribe with granular selectors (primitives or minimal slices); isolate fast-changing subscriptions (`selectedId`, `focusId`, `idSet`) in leaf components rather than top-level shells.
+- **Large lists**: paginate or virtualize lists that can exceed 100 rows (for example via `@tanstack/react-virtual` or incremental "Show more" batches).
 
-## Performance & Simplicity Guardrails
+## 4. Design system
 
-- Keep React components concise (~300 lines max); extract state, effects, and IPC subscriptions into custom hooks (`app/src/hooks/`) and pure logic into `*.ts` model modules.
-- Never call `setState` synchronously during render; reset state via React `key`, derived values, or event handlers and effects.
-- Subscribe to Zustand stores with granular selectors (primitives or minimal slices); isolate fast-changing subscriptions (`selectedId`, `focusId`, `idSet`) in leaf components rather than top-level shells.
-- Paginate or virtualize lists that can exceed 100 rows (for example via `@tanstack/react-virtual` or incremental "Show more" batches).
+Theme tokens live in `app/src/styles.css`, data-visualization colors in `app/src/metals.ts`, and automated WCAG AA contrast tests in `app/src/theme.test.ts`. Keep UI work inside these guardrails:
 
-## Branch, Worktree, and Merge Workflow
+- **Surfaces**: cool graphite neutrals (`--sidebar`, `--bg`, `--surface`, `--surface-raised`, `--border`, `--border-strong`) across dark Graphite (`:root[data-theme="dark"]`) and light Silver (`:root`).
+- **Accent**: Silver (`--accent`: `#e6e8ec`, `--on-accent`: `#121316`) in dark theme or graphite-ink (`--accent`: `#1d2026`, `--on-accent`: `#ffffff`) in light theme by default, and no blue. Other options are allowed only through the curated Settings presets (alternate accents, backgrounds, or map palettes), each with contrast tests in `app/src/theme.test.ts`.
+- **Status tokens**: use `--positive`, `--warning`, `--danger`, `--danger-text`, `--delta-grow`, and `--delta-shrink` only for semantic states and snapshot diffs.
+- **Metals palette** (`app/src/metals.ts`): treemap, sunburst, and file-type colors come exclusively from `FOLDER_METALS` (`steel`, `copper`, `brass`, `bronze`, `pewter`, `slate`, `gunmetal`, `titanium`). Each metal has a fixed meaning in `CATEGORY_METALS`:
+  - `steel` → `diskimage`
+  - `copper` → `video`
+  - `brass` → `archive`
+  - `bronze` → `media`
+  - `pewter` → `codebuild`
+  - `slate` → `system`
+  - `gunmetal` → `other`
+- **Typography**: locally bundled Geist (`--font`: `'Geist Variable'`) and Geist Mono (`--mono`: `'Geist Mono Variable'`) with `font-variant-numeric: tabular-nums`. Use `--mono` for figures, sizes, percentages, timestamps, and paths.
+- **Scale & geometry**: font weights `400` and `500` only; sentence case for labels and headings; 4px spacing grid; radii `--radius` (`8px`), `--radius-lg` (`12px`), and `--radius-panel` (`14px`) (plus `--radius-sm` `4px` for small badges/bars).
+- **Icons**: Lucide icons inherit the text-role color (`--text`, `--text-2`, `--text-3`).
+- **Platter ring**: the dashed `.platter-ring` (`app/src/components/PlatterRing.tsx`) is used ONLY for drive capacity (switching to `--warning` at `>= 90%`).
+- **Motion & restraint**: use the single easing curve `--ease-curve: cubic-bezier(0.22, 1, 0.36, 1)` (`--ease-ui: 150ms var(--ease-curve)`), respect `prefers-reduced-motion`, and never add glows or hue gradients.
 
-- Keep `main` clean at all times; never commit directly to `main`.
-- For every new feature or fix, create a dedicated `git worktree` from up-to-date `main` on a topic branch (`feat/...`, `fix/...`, etc.) and do all work strictly inside that worktree.
-- Before pushing, run the full local verification suite: `npm --prefix app run typecheck`, `npm --prefix app run lint`, `npm --prefix app test`, `npm --prefix app run build`, `cargo fmt --all --check`, `cargo clippy --workspace --all-targets -- -D warnings`, `cargo test --workspace`, and `cargo deny check`.
-- Push the branch and open a Pull Request via `gh pr create` with a clear summary of changes and checks run.
-- Watch CI checks (`gh pr checks --watch`); if any check fails or reports issues, fix them on the branch and push until all required checks pass.
-- Before merging, self-review the PR diff, then merge into `main`, verify that `main` is clean and green, and remove the temporary worktree and merged branch.
+## 5. Privacy and data-leak rules
+
+- **Noreply commit emails**: configure Git to commit only with your GitHub noreply address (`<id>+<user>@users.noreply.github.com`). CI rejects PR commits that use personal email addresses.
+- **No personal data in the repo**: never commit personal paths (`C:\Users\<you>`, `/Users/<you>`), usernames, real process lists, drive labels, `.env` files, private keys, tokens, or AI tool configs. Use placeholders such as `<you>` or `%USERPROFILE%`.
+- **Screenshots**: generate `docs/screenshots/` only with `scripts/readme-capture/capture.mjs` (fictional demo tree and isolated temporary profile). Never commit local QA captures.
+- **Pre-commit check**: inspect `git diff --cached` for personal data and run `node scripts/check-privacy.mjs` before committing.
+- **Security issues**: report vulnerabilities privately via [SECURITY.md](SECURITY.md); never open public issues for security problems.
+
+## 6. Git workflow
+
+- **Clean `main`, one worktree per task**: never commit directly to `main`. Create a dedicated `git worktree` and topic branch (`feat/...`, `fix/...`, `docs/...`, etc.) from up-to-date `main`.
+- **Conventional Commits**: use `type(scope): summary` in the imperative mood (for example `fix(scan): handle unreadable folders`).
+- **No AI attribution**: do not add `Co-Authored-By` trailers or AI tool attribution lines to commit messages or pull requests.
+- **Pull requests**: keep PRs focused, explain what changed and why, link relevant issues (`Closes #123`), report the checks run, and wait for all CI checks to pass before merging.
+- **Changelog & visuals**: update `CHANGELOG.md` under `[Unreleased]` for user-visible changes. When noticeable UI changes land, update `README.md` (and translations) and refresh `docs/screenshots/` via `scripts/readme-capture/capture.mjs`.
+- **Post-merge cleanup**: self-review the diff, merge into `main`, verify `main` is clean and green, and remove the temporary worktree and merged branch.
