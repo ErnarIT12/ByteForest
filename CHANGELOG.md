@@ -6,6 +6,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [0.6.0] - 2026-12-01
+
 ### Added
 
 - The new Settings page puts appearance, scanning, snapshots, Overview, cleanup and app information in the sidebar. Preview theme, accent, background and disk map colors, adjust density and interface size (90–125%), and choose reduced motion. Set the duplicate finder's hidden-file default, the Overview refresh interval (1, 2 or 5 seconds), whether to pause it while hidden, and whether moving items to the trash requires confirmation. Preferences are saved in `settings.json`; existing theme and map color preferences migrate on first use.
@@ -142,8 +144,10 @@ This release also contains everything planned for 0.3.0, which was never release
 - Hard links are not de-duplicated by the directory walker.
 - Builds are not code-signed, so Windows SmartScreen shows a warning.
 
-[Unreleased]: https://github.com/ErnarIT12/byteforest/compare/v0.4.0...HEAD
-[0.4.0]: https://github.com/ErnarIT12/byteforest/compare/v0.2.0...v0.4.0
-[0.2.0]: https://github.com/ErnarIT12/byteforest/compare/v0.1.1...v0.2.0
-[0.1.1]: https://github.com/ErnarIT12/byteforest/compare/v0.1.0...v0.1.1
-[0.1.0]: https://github.com/ErnarIT12/byteforest/releases/tag/v0.1.0
+[Unreleased]: https://github.com/ErnarIT12/ByteForest/compare/v0.6.0...HEAD
+[0.6.0]: https://github.com/ErnarIT12/ByteForest/compare/v0.5.0...v0.6.0
+[0.5.0]: https://github.com/ErnarIT12/ByteForest/compare/v0.4.0...v0.5.0
+[0.4.0]: https://github.com/ErnarIT12/ByteForest/compare/v0.2.0...v0.4.0
+[0.2.0]: https://github.com/ErnarIT12/ByteForest/compare/v0.1.1...v0.2.0
+[0.1.1]: https://github.com/ErnarIT12/ByteForest/compare/v0.1.0...v0.1.1
+[0.1.0]: https://github.com/ErnarIT12/ByteForest/releases/tag/v0.1.0
