@@ -24,7 +24,7 @@
   background: transparent;
   color: var(--text);
   font: inherit;
-  font-size: 13px;
+  font-size: 0.8125rem;
   text-align: left;
   cursor: default;
   transition: background-color var(--ease-ui), color var(--ease-ui);
@@ -81,7 +81,7 @@
 
 .modal h2 {
   margin: 0 0 8px;
-  font-size: 16px;
+  font-size: 1rem;
 }
 
 .modal p {

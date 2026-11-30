@@ -154,9 +154,18 @@ describe('migrateLegacyStorage', () => {
         [LEGACY_COLOR_MODE_KEY]: 'depth',
       }),
     );
-    expect(result.changed).toBe(false);
-    expect(result.settings).toEqual(loaded);
+    expect(result.changed).toBe(true);
+    expect(result.settings).toEqual({ ...loaded, legacy_preferences_migrated: true });
     expect(result.keysToRemove).toEqual([LEGACY_APPEARANCE_KEY, LEGACY_COLOR_MODE_KEY]);
+  });
+
+  it('keeps a later reset even when the webview could not remove a migrated key', () => {
+    const storage = makeStorage({ [LEGACY_APPEARANCE_KEY]: 'light' });
+    const migrated = migrateLegacyStorage(DEFAULT_SETTINGS, storage).settings;
+    const reset = { ...migrated, theme: DEFAULT_SETTINGS.theme };
+    expect(migrateLegacyStorage(reset, storage)).toEqual({
+      settings: reset, changed: false, keysToRemove: [LEGACY_APPEARANCE_KEY],
+    });
   });
 
   it('ignores invalid legacy values and handles missing or throwing storage gracefully', () => {
@@ -164,8 +173,8 @@ describe('migrateLegacyStorage', () => {
       DEFAULT_SETTINGS,
       makeStorage({ [LEGACY_APPEARANCE_KEY]: 'neon', [LEGACY_COLOR_MODE_KEY]: 'rainbow' }),
     );
-    expect(bad.changed).toBe(false);
-    expect(bad.settings).toEqual(DEFAULT_SETTINGS);
+    expect(bad.changed).toBe(true);
+    expect(bad.settings).toEqual({ ...DEFAULT_SETTINGS, legacy_preferences_migrated: true });
     expect(bad.keysToRemove).toEqual([LEGACY_APPEARANCE_KEY, LEGACY_COLOR_MODE_KEY]);
 
     expect(migrateLegacyStorage(DEFAULT_SETTINGS, null)).toEqual({

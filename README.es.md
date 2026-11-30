@@ -73,7 +73,7 @@ Son cifras de máquinas concretas, no un benchmark formal. Mide tus propios vol�
 
 - **Archivos grandes y preajustes**: Filtra por nombre, extensión, tipo o tamaño, o usa preajustes en una fila (`Cache folders`, `node_modules`, `target`, `.venv`, `.git`, `Disk images`, `Over 1 GB`) con el espacio recuperable.
 - **Buscador de duplicados exactos**: Abre **Duplicates** o **Find duplicates here** en cualquier carpeta para verificar coincidencias exactas con BLAKE3, filtrar resultados y aplicar **Keep oldest**, **Keep newest** o **Keep shortest path**.
-- **Limpieza en cola (Cleanup)**: Pon elementos en cola desde cualquier vista (`Delete` o clic derecho), revisa rutas y tamaño total en **Cleanup** y muévelos a la Papelera en un solo paso confirmado.
+- **Limpieza en cola (Cleanup)**: Pon elementos en cola desde cualquier vista (`Delete` o clic derecho), revisa rutas y tamaño total en **Cleanup** y muévelos a la Papelera de una sola vez. De forma predeterminada se pide confirmación.
 
 | Archivos grandes y preajustes de caché | Duplicados verificados con BLAKE3 |
 | --- | --- |
@@ -103,6 +103,7 @@ Son cifras de máquinas concretas, no un benchmark formal. Mide tus propios vol�
 ### Temas y privacidad sin conexión
 
 - **Temas Graphite y Silver**: Incluye **Graphite** (oscuro, predeterminado), **Silver** (claro) y seguimiento del tema del sistema, contraste WCAG AA, cifras tabulares y movimiento reducido.
+- En **Configuración** puedes ajustar la apariencia, las opciones de escaneo predeterminadas, el número de instantáneas que se conservan, la frecuencia de actualización del resumen y la confirmación antes de limpiar.
 - **Totalmente sin conexión**: Sin telemetría, cuentas ni comprobación de actualizaciones; la Content Security Policy solo permite IPC local con Rust.
 - **Rutas de almacenamiento local**:
   - Ajustes: `%APPDATA%\ByteForest\settings.json` (Windows) · `~/Library/Application Support/ByteForest/settings.json` (macOS)

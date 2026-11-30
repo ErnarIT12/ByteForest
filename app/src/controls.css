@@ -6,7 +6,7 @@ input[type="checkbox"] {
   width: 16px;
   height: 16px;
   margin: 0;
-  accent-color: var(--accent);
+  accent-color: var(--text);
   border-radius: 4px;
   cursor: pointer;
 }
@@ -119,7 +119,7 @@ input[type="checkbox"]:disabled {
   border: 0;
   background: transparent;
   color: var(--text);
-  font-size: 13px;
+  font-size: 0.8125rem;
   outline: none;
 }
 .swift-search input::placeholder {
@@ -168,7 +168,7 @@ input[type="checkbox"]:disabled {
 .swift-ext-prefix {
   flex: none;
   color: var(--text-3);
-  font-size: 12px;
+  font-size: 0.75rem;
   font-weight: 500;
   user-select: none;
 }
@@ -181,7 +181,7 @@ input[type="checkbox"]:disabled {
   border: 0;
   background: transparent;
   color: var(--text);
-  font-size: 13px;
+  font-size: 0.8125rem;
   outline: none;
 }
 .swift-ext-field input::placeholder {
@@ -196,7 +196,7 @@ input[type="checkbox"]:disabled {
   background: var(--surface-raised);
   box-shadow: var(--control-shadow);
   color: var(--text);
-  font-size: 13px;
+  font-size: 0.8125rem;
   font-variant-numeric: tabular-nums;
   transition: background-color var(--ease-ui), border-color var(--ease-ui);
 }
@@ -226,7 +226,7 @@ input[type="checkbox"]:disabled {
   background: var(--surface-raised);
   color: var(--text-2);
   font: inherit;
-  font-size: 12px;
+  font-size: 0.75rem;
   font-weight: 500;
   font-variant-numeric: tabular-nums;
   cursor: default;
@@ -298,7 +298,7 @@ input[type="checkbox"]:disabled {
   border-color: var(--text-3);
 }
 .switch[aria-checked="true"] {
-  background: var(--accent);
+  background: var(--text);
   border-color: transparent;
 }
 .switch-thumb {
@@ -311,7 +311,7 @@ input[type="checkbox"]:disabled {
   transition: transform var(--ease-ui), background-color var(--ease-ui);
 }
 .switch[aria-checked="true"] .switch-thumb {
-  background: var(--on-accent);
+  background: var(--surface);
   transform: translateX(calc(16px * var(--scale)));
 }
 .switch:disabled {

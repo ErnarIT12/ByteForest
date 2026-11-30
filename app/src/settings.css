@@ -102,9 +102,9 @@
   height: calc(28px * var(--scale));
   padding: 0 var(--space-2);
   border: 0;
-  border-radius: var(--radius-sm);
+  border-radius: var(--radius);
   background: transparent;
-  color: var(--text-3);
+  color: var(--text-2);
   font: 400 0.75rem/1 var(--font);
   white-space: nowrap;
   cursor: pointer;
@@ -115,7 +115,8 @@
   color: var(--text);
 }
 .settings-reset:disabled {
-  opacity: 0.45;
+  color: var(--text-3);
+  opacity: 1;
   cursor: default;
 }
 
@@ -253,7 +254,7 @@
   height: var(--row-h);
   padding: 0 var(--space-2);
   border: 1px solid var(--border-strong);
-  border-radius: 6px;
+  border-radius: var(--radius);
   background: var(--surface-raised);
   color: var(--text);
   font-size: 0.8125rem;
@@ -307,7 +308,7 @@
   gap: 2px;
   min-width: 0;
   padding: var(--space-2);
-  border-radius: 4px;
+  border-radius: var(--radius);
   overflow: hidden;
 }
 .preview-block.selected {
@@ -462,4 +463,12 @@
     border-right: 0;
     border-bottom: 1px solid var(--border);
   }
+}
+
+.settings-row-control .segmented {
+  max-width: 100%;
+  flex-wrap: wrap;
+}
+.settings-section-head h2:focus-visible {
+  outline-offset: 2px;
 }

@@ -193,13 +193,13 @@ export const ACCENT_TOKENS: Record<Theme, Record<AccentPreference, AccentTokens>
       accent: '#8b3f22',
       'accent-hover': '#733219',
       'on-accent': '#ffffff',
-      'focus-ring': '#8b3f22',
+      'focus-ring': '#3a3e46',
     },
     brass: {
       accent: '#6a5817',
       'accent-hover': '#564711',
       'on-accent': '#ffffff',
-      'focus-ring': '#6a5817',
+      'focus-ring': '#3a3e46',
     },
   },
   dark: {
@@ -213,13 +213,13 @@ export const ACCENT_TOKENS: Record<Theme, Record<AccentPreference, AccentTokens>
       accent: '#d69375',
       'accent-hover': '#e2a78c',
       'on-accent': '#121316',
-      'focus-ring': '#c88465',
+      'focus-ring': '#c9ccd2',
     },
     brass: {
       accent: '#cbb96b',
       'accent-hover': '#d8c882',
       'on-accent': '#121316',
-      'focus-ring': '#baa85c',
+      'focus-ring': '#c9ccd2',
     },
   },
 };

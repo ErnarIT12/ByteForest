@@ -327,8 +327,10 @@ export function paintSunburst(
   colors: SunburstColors,
   diffColors: DiffColors | null,
   palette: MapPalette = 'metals',
+  scale = 1,
 ): void {
-  const { arcs, slot, cx, cy, dpr, hole, ring } = layout;
+  const { arcs, slot, cx, cy, hole, ring } = layout;
+  const dpr = layout.dpr * scale;
   ctx.setTransform(1, 0, 0, 1, 0, 0);
   ctx.setLineDash([]);
   ctx.fillStyle = colors.background;

@@ -114,8 +114,10 @@ export function paintTreemap(
   background: string,
   mode: ColorMode = 'depth',
   palette: MapPalette = 'metals',
+  scale = 1,
 ): void {
-  const { rects, slot, dpr, header } = layout;
+  const { rects, slot, header } = layout;
+  const dpr = layout.dpr * scale;
   const cache = new Map<string, string>();
   const paint = (s: number, depth: number, role: Role, category: FileCategory | null = null) => {
     // In category mode only the category and role matter, not the slot or depth.

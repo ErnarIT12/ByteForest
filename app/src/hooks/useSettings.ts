@@ -20,10 +20,12 @@ interface SettingsState {
   systemReducedMotion: boolean;
   update(patch: Partial<Settings>): Promise<void>;
   resetSection(section: SettingsSectionId, isMac?: boolean): Promise<void>;
-  clearSaveError(): void;
 }
 
-let saveSeq = 0;
+let loading: Promise<void> | undefined;
+let writes = Promise.resolve();
+let confirmed = DEFAULT_SETTINGS;
+let legacyKeys: readonly string[] = [];
 let listenersBound = false;
 
 function readMediaMatch(query: string): boolean {
@@ -76,21 +78,29 @@ export const useSettingsStore = create<SettingsState>()((set, get) => ({
   systemReducedMotion: readMediaMatch('(prefers-reduced-motion: reduce)'),
 
   update: async (patch) => {
-    const seq = ++saveSeq;
-    const { settings: previous, systemDark, systemReducedMotion } = get();
-    const next = normalizeSettings(mergeSettings(previous, patch));
+    if (!get().loaded) await loadSettingsFromBackend();
+    if (!get().loaded) return;
+    const { settings, systemDark, systemReducedMotion } = get();
+    const next = normalizeSettings(mergeSettings(settings, patch));
     set({ settings: next, saveError: null });
     applyAppearanceToDocument(next, systemDark, systemReducedMotion);
-    try {
-      await saveSettings(next);
-    } catch (error) {
-      if (seq === saveSeq) {
-        set({ settings: previous, saveError: strings.settingsSaveFailed(String(error)) });
-        applyAppearanceToDocument(previous, get().systemDark, get().systemReducedMotion);
-      } else {
-        set({ saveError: strings.settingsSaveFailed(String(error)) });
+    // The IPC writes whole documents. Preserve edit order and roll back only to disk state.
+    writes = writes.then(async () => {
+      try {
+        await saveSettings(next);
+        confirmed = next;
+        if (next.legacy_preferences_migrated && legacyKeys.length > 0) {
+          removeLegacyKeys(readLocalStorage(), legacyKeys);
+          legacyKeys = [];
+        }
+      } catch (error) {
+        if (get().settings === next) {
+          set({ settings: confirmed, saveError: strings.settingsSaveFailed(String(error)) });
+          applyAppearanceToDocument(confirmed, get().systemDark, get().systemReducedMotion);
+        }
       }
-    }
+    });
+    await writes;
   },
 
   resetSection: async (section, isMac = false) => {
@@ -98,8 +108,6 @@ export const useSettingsStore = create<SettingsState>()((set, get) => ({
     if (Object.keys(patch).length === 0) return;
     await get().update(patch);
   },
-
-  clearSaveError: () => set({ saveError: null }),
 }));
 
 /** Loads `settings.json`, runs one-time `localStorage` migration, and tracks OS media queries. */
@@ -123,44 +131,42 @@ export function initializeSettings(): Promise<void> {
     motionMq.addEventListener('change', syncMedia);
   }
 
-  return loadSettingsFromBackend();
+  return useSettingsStore.getState().loaded ? Promise.resolve() : loadSettingsFromBackend();
 }
 
-export async function loadSettingsFromBackend(): Promise<void> {
-  const seqBefore = saveSeq;
+function loadSettingsFromBackend(): Promise<void> {
+  loading ??= hydrate().finally(() => { loading = undefined; });
+  return loading;
+}
+
+async function hydrate(): Promise<void> {
   try {
-    const raw = await getSettings();
-    // If the user already edited a setting before initial load returned, keep their live edit.
-    if (saveSeq !== seqBefore) return;
-    const normalized = normalizeSettings(raw);
+    confirmed = normalizeSettings(await getSettings());
     const storage = readLocalStorage();
-    const migration = migrateLegacyStorage(normalized, storage);
-    const { systemDark, systemReducedMotion } = useSettingsStore.getState();
-    useSettingsStore.setState({
-      settings: migration.settings,
-      loaded: true,
-      loadError: null,
-    });
-    applyAppearanceToDocument(migration.settings, systemDark, systemReducedMotion);
-    if (migration.changed) {
-      try {
-        await saveSettings(migration.settings);
-        removeLegacyKeys(storage, migration.keysToRemove);
-      } catch {
-        /* Leave legacy keys intact so migration retries on the next launch. */
-      }
-    } else if (migration.keysToRemove.length > 0) {
-      removeLegacyKeys(storage, migration.keysToRemove);
+    const migration = migrateLegacyStorage(confirmed, storage);
+    legacyKeys = migration.keysToRemove;
+    let saveError: string | null = null;
+    try {
+      if (migration.changed) await saveSettings(migration.settings);
+      confirmed = migration.settings;
+      removeLegacyKeys(storage, legacyKeys);
+      legacyKeys = [];
+    } catch (error) {
+      saveError = strings.settingsSaveFailed(String(error));
     }
+    const { systemDark, systemReducedMotion } = useSettingsStore.getState();
+    applyAppearanceToDocument(migration.settings, systemDark, systemReducedMotion);
+    useSettingsStore.setState({ settings: migration.settings, loaded: true, loadError: null, saveError });
   } catch {
-    useSettingsStore.setState({ loaded: true, loadError: strings.settingsLoadFailed });
+    useSettingsStore.setState({ loaded: false, loadError: strings.settingsLoadFailed });
   }
 }
 
 /** Resets store state for unit tests. */
 export function resetSettingsStore(initial: Partial<Settings> = {}): void {
-  saveSeq = 0;
+  legacyKeys = [];
   const settings = normalizeSettings({ ...DEFAULT_SETTINGS, ...initial });
+  confirmed = settings;
   useSettingsStore.setState({
     settings,
     loaded: true,

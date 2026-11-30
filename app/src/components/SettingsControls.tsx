@@ -27,7 +27,7 @@ export function SettingsSection({
   return (
     <section id={`settings-${id}`} className="settings-section" aria-labelledby={headingId}>
       <header className="settings-section-head">
-        <h2 id={headingId}>{title}</h2>
+        <h2 id={headingId} tabIndex={-1}>{title}</h2>
         {onReset && (
           <button
             type="button"
@@ -116,14 +116,30 @@ export function SettingsSegmented<T extends string | number>({
   onChange: (value: T) => void;
 }) {
   return (
-    <div className="segmented" role="group" aria-label={label}>
-      {options.map((opt) => (
+    <div className="segmented" role="radiogroup" aria-label={label}>
+      {options.map((opt, index) => (
         <button
           key={String(opt.value)}
           type="button"
           className={opt.mono ? 'settings-mono' : undefined}
           data-value={String(opt.value)}
-          aria-pressed={value === opt.value}
+          role="radio"
+          aria-checked={value === opt.value}
+          tabIndex={value === opt.value ? 0 : -1}
+          onKeyDown={(event) => {
+            const last = options.length - 1;
+            let next: number;
+            switch (event.key) {
+              case 'ArrowRight': case 'ArrowDown': next = (index + 1) % options.length; break;
+              case 'ArrowLeft': case 'ArrowUp': next = (index + last) % options.length; break;
+              case 'Home': next = 0; break;
+              case 'End': next = last; break;
+              default: return;
+            }
+            event.preventDefault();
+            event.currentTarget.parentElement?.querySelectorAll('button')[next]?.focus();
+            onChange(options[next].value);
+          }}
           aria-label={opt.ariaLabel}
           title={opt.ariaLabel}
           onClick={() => onChange(opt.value)}

@@ -129,28 +129,24 @@ export function useSystemOverview(sort: ProcessSort = 'memory'): SystemOverviewS
       pauseWhenHidden,
       onSample: (snapshot, t) => {
         const memPct = memoryPercent(snapshot.mem_used_bytes, snapshot.mem_total_bytes);
-        setState((prev) => {
-          const next = recordLoadSample(
-            { cpu: prev.cpuHistory, mem: prev.memHistory, count: prev.count },
-            t,
-            snapshot.cpu_usage_pct,
-            memPct,
-          );
-          cachedState = {
-            data: snapshot,
-            cpuHistory: next.cpu,
-            memHistory: next.mem,
-            count: next.count,
-            error: null,
-          };
-          return cachedState;
-        });
+        const next = recordLoadSample(
+          { cpu: cachedState.cpuHistory, mem: cachedState.memHistory, count: cachedState.count },
+          t,
+          snapshot.cpu_usage_pct,
+          memPct,
+        );
+        cachedState = {
+          data: snapshot,
+          cpuHistory: next.cpu,
+          memHistory: next.mem,
+          count: next.count,
+          error: null,
+        };
+        setState(cachedState);
       },
       onError: (err) => {
-        setState((prev) => {
-          cachedState = { ...prev, error: String(err) };
-          return cachedState;
-        });
+        cachedState = { ...cachedState, error: String(err) };
+        setState(cachedState);
       },
     });
   }, [sort, intervalMs, pauseWhenHidden]);

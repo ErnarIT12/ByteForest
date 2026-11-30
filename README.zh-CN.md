@@ -73,7 +73,7 @@
 
 - **大文件与预设**：按名称、扩展名、类型或大小筛选扫描结果，或点击单行预设（`Cache folders`、`node_modules`、`target`、`.venv`、`.git`、`Disk images`、`Over 1 GB`）查看可释放总量。
 - **精确重复文件查找**：在 **Duplicates** 或任意文件夹的 **Find duplicates here** 中使用 BLAKE3 哈希验证精确重复项，支持筛选与 **Keep oldest**、**Keep newest**、**Keep shortest path** 预设。
-- **分步清理（Cleanup）**：从任意视图将项目加入队列（`Delete` 或右键），在 **Cleanup** 中核对路径与总大小后一步确认移至回收站或废纸篓。
+- **分步清理（Cleanup）**：从任意视图将项目加入队列（`Delete` 或右键），在 **Cleanup** 中核对路径与总大小后统一移至回收站或废纸篓，默认会在移动前要求确认。
 
 | 大文件与缓存预设 | 经 BLAKE3 验证的重复文件 |
 | --- | --- |
@@ -103,6 +103,7 @@
 ### 主题与离线隐私
 
 - **Graphite 与 Silver 主题**：内置 **Graphite**（深色，默认）、**Silver**（浅色）及跟随系统主题，满足 WCAG AA 对比度，支持等宽数字与减少动态效果。
+- 在**设置**页面可统一调整外观、默认扫描选项、快照保留数量、概览刷新频率以及清理前的确认提示。
 - **完全离线**：无遥测、无账号、无更新检查；应用窗口的 Content Security Policy 仅允许本地 Rust IPC 通信。
 - **本地存储路径**：
   - 设置：`%APPDATA%\ByteForest\settings.json`（Windows）· `~/Library/Application Support/ByteForest/settings.json`（macOS）

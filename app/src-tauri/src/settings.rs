@@ -190,6 +190,9 @@ where
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
 #[serde(default)]
 pub struct Settings {
+    /// Ignore legacy webview preferences after the first successful migration.
+    #[serde(deserialize_with = "de_or_default")]
+    pub legacy_preferences_migrated: bool,
     /// Theme choice: Graphite (`dark`), Silver (`light`), or follow OS (`system`).
     #[serde(deserialize_with = "de_or_default")]
     pub theme: ThemePreference,
@@ -241,6 +244,7 @@ pub struct Settings {
 impl Default for Settings {
     fn default() -> Self {
         Settings {
+            legacy_preferences_migrated: false,
             theme: ThemePreference::default(),
             accent: AccentPreference::default(),
             background: BackgroundPreference::default(),
@@ -334,10 +338,10 @@ pub fn save(path: &Path, s: &Settings) -> io::Result<()> {
     })
 }
 
-/// `%APPDATA%\ByteForest\settings.json`, or `None` when `APPDATA` is unset or empty.
+/// Platform configuration base, or `None` when the configured location is not absolute.
 /// There is deliberately no fallback to the current folder: an elevated process often
 /// starts in `C:\Windows\System32`.
-pub fn settings_path() -> Option<PathBuf> {
+pub(crate) fn config_base() -> Option<PathBuf> {
     #[cfg(windows)]
     let base = std::env::var_os("APPDATA");
     #[cfg(target_os = "macos")]
@@ -345,13 +349,16 @@ pub fn settings_path() -> Option<PathBuf> {
     #[cfg(all(unix, not(target_os = "macos")))]
     let base = std::env::var_os("XDG_CONFIG_HOME")
         .or_else(|| std::env::home_dir().map(|p| p.join(".config").into_os_string()));
-    path_in(base)
+    absolute_base(base)
+}
+
+fn absolute_base(base: Option<std::ffi::OsString>) -> Option<PathBuf> {
+    base.map(PathBuf::from).filter(|path| path.is_absolute())
 }
 
 /// Settings file below the given `APPDATA` value.
-fn path_in(appdata: Option<std::ffi::OsString>) -> Option<PathBuf> {
-    let base = PathBuf::from(appdata.filter(|v| !v.is_empty())?);
-    Some(base.join("ByteForest").join("settings.json"))
+pub fn settings_path() -> Option<PathBuf> {
+    Some(config_base()?.join("ByteForest").join("settings.json"))
 }
 
 /// Loads the settings from the default path, or the defaults when there is none.
@@ -408,15 +415,14 @@ mod tests {
     }
 
     #[test]
-    #[cfg(windows)]
-    fn no_appdata_means_no_settings_path() {
-        assert_eq!(path_in(None), None);
-        assert_eq!(path_in(Some(std::ffi::OsString::new())), None);
+    fn config_base_must_be_absolute() {
+        assert_eq!(absolute_base(None), None);
+        assert_eq!(absolute_base(Some("".into())), None);
+        assert_eq!(absolute_base(Some("relative".into())), None);
+        let base = temp_dir();
         assert_eq!(
-            path_in(Some(r"C:\Users\x\AppData\Roaming".into())),
-            Some(PathBuf::from(
-                r"C:\Users\x\AppData\Roaming\ByteForest\settings.json"
-            ))
+            absolute_base(Some(base.path().into())),
+            Some(base.path().into())
         );
     }
 
@@ -453,6 +459,7 @@ mod tests {
         let dir = temp_dir();
         let path = dir.path().join("sub").join("settings.json");
         let s = Settings {
+            legacy_preferences_migrated: true,
             theme: ThemePreference::Light,
             accent: AccentPreference::Copper,
             background: BackgroundPreference::Carbon,

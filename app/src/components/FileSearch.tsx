@@ -1,9 +1,8 @@
 import { useMemo, useState } from 'react';
 import type { FileCategory, FileFilter, SearchKind } from '../api';
 import { formatBytes, formatInt } from '../format';
-import { useColorScheme } from '../hooks/useColorScheme';
 import { useFileSearch } from '../hooks/useFileSearch';
-import { useMapPalette } from '../hooks/useSettings';
+import { useEffectiveTheme, useMapPalette } from '../hooks/useSettings';
 import { presetFilter, type SearchPresetId } from '../searchPresets';
 import { useAppStore, type SearchPreset } from '../store';
 import { strings } from '../strings';
@@ -36,7 +35,7 @@ export function FileSearch(props: FileSearchProps) {
 function FileSearchBody({ scanId, active, onOpen, opening, navigationError, initialPreset }: FileSearchProps & {
   initialPreset: SearchPreset | null;
 }) {
-  const theme = useColorScheme();
+  const theme = useEffectiveTheme();
   const palette = useMapPalette();
   const isMac = useAppStore((s) => s.isMac);
   const isLive = useAppStore((s) => s.resultSource.kind === 'live');

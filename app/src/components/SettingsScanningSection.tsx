@@ -17,6 +17,7 @@ export function SettingsScanningSection() {
 
   const [draft, setDraft] = useState('');
   const [draftError, setDraftError] = useState<string | null>(null);
+  const [visibleCount, setVisibleCount] = useState(50);
   const baseId = useId();
 
   const addDraft = () => {
@@ -88,7 +89,7 @@ export function SettingsScanningSection() {
           <p className="settings-exclusion-empty">{strings.settingsExclusionsEmpty}</p>
         ) : (
           <ul className="settings-exclusion-list" aria-labelledby={`${baseId}-excl-label`}>
-            {exclusions.map((pattern) => (
+            {exclusions.slice(0, visibleCount).map((pattern) => (
               <li key={pattern}>
                 <code title={pattern}>{pattern}</code>
                 <button
@@ -107,6 +108,12 @@ export function SettingsScanningSection() {
               </li>
             ))}
           </ul>
+        )}
+
+        {exclusions.length > visibleCount && (
+          <button type="button" className="btn" onClick={() => setVisibleCount(visibleCount + 50)}>
+            {strings.settingsShowMoreExclusions}
+          </button>
         )}
 
         <form

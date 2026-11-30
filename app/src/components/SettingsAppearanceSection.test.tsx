@@ -66,13 +66,13 @@ describe('SettingsAppearanceSection', () => {
     expect(html).toContain(treemapColor('dark', 0, 1, 'file', 'metals'));
 
     // Default active states.
-    expect(html).toMatch(/data-value="dark"[^>]*aria-pressed="true"/);
-    expect(html).toMatch(/data-value="silver"[^>]*aria-pressed="true"/);
-    expect(html).toMatch(/data-value="graphite"[^>]*aria-pressed="true"/);
-    expect(html).toMatch(/data-value="metals"[^>]*aria-pressed="true"/);
-    expect(html).toMatch(/data-value="comfortable"[^>]*aria-pressed="true"/);
-    expect(html).toMatch(/data-value="100"[^>]*aria-pressed="true"/);
-    expect(html).toMatch(/data-value="system"[^>]*aria-pressed="true"/);
+    expect(html).toMatch(/data-value="dark"[^>]*aria-checked="true"/);
+    expect(html).toMatch(/data-value="silver"[^>]*aria-checked="true"/);
+    expect(html).toMatch(/data-value="graphite"[^>]*aria-checked="true"/);
+    expect(html).toMatch(/data-value="metals"[^>]*aria-checked="true"/);
+    expect(html).toMatch(/data-value="comfortable"[^>]*aria-checked="true"/);
+    expect(html).toMatch(/data-value="100"[^>]*aria-checked="true"/);
+    expect(html).toMatch(/data-value="system"[^>]*aria-checked="true"/);
 
     // Accessibility label on High contrast map palette.
     expect(html).toContain('colorblind-safe accessibility palette');
@@ -108,10 +108,10 @@ describe('SettingsAppearanceSection', () => {
     expect(html).toContain(treemapColor('light', 2, 1, 'file', 'high_contrast'));
 
     // Customized states are pressed and Reset is enabled.
-    expect(html).toMatch(/data-value="copper"[^>]*aria-pressed="true"/);
-    expect(html).toMatch(/data-value="high_contrast"[^>]*aria-pressed="true"/);
-    expect(html).toMatch(/data-value="compact"[^>]*aria-pressed="true"/);
-    expect(html).toMatch(/data-value="125"[^>]*aria-pressed="true"/);
+    expect(html).toMatch(/data-value="copper"[^>]*aria-checked="true"/);
+    expect(html).toMatch(/data-value="high_contrast"[^>]*aria-checked="true"/);
+    expect(html).toMatch(/data-value="compact"[^>]*aria-checked="true"/);
+    expect(html).toMatch(/data-value="125"[^>]*aria-checked="true"/);
     expect(html).not.toMatch(/class="settings-reset"[^>]*disabled=""/);
   });
 

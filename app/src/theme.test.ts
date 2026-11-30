@@ -89,6 +89,15 @@ const tok = (
   accent: AccentPreference = 'silver',
 ) => resolveCssToken(rawTokensFor(theme, background, accent), name, backdrop);
 
+const settingsCss = readFileSync(new URL('./settings.css', import.meta.url), 'utf8');
+
+function resetInk(disabled: boolean) {
+  const selector = disabled ? '.settings-reset:disabled' : '.settings-reset';
+  const rule = settingsCss.split(selector + ' {')[1].split('}')[0];
+  expect(Number(rule.match(/opacity: ([\d.]+)/)?.[1] ?? 1)).toBe(1);
+  return rule.match(/color: var\(--([\w-]+)\)/)![1];
+}
+
 describe('contrastRatio', () => {
   it('computes known ratios', () => {
     expect(contrastRatio('#000000', '#ffffff')).toBeCloseTo(21, 1);
@@ -173,6 +182,8 @@ describe('brand theme contrast across all accent × background × theme combinat
             ['title bar (--text on --bg)', t('text'), t('bg'), 4.5],
             ['caption button hover (--text on --hover)', t('text'), t('hover'), 4.5],
             ['close button hover (--on-accent on --danger)', t('on-accent'), t('danger'), 4.5],
+            ['reset text', t(resetInk(false)), t('surface'), 4.5],
+            ['disabled reset text', t(resetInk(true)), t('surface'), 4.5],
             ['focus ring on surface', t('focus-ring'), t('surface'), 3],
             ['focus ring on raised', t('focus-ring'), t('surface-raised'), 3],
           ];
@@ -288,7 +299,7 @@ describe('snapshot change, danger, sidebar, and platter ring contrast across bac
         expect(contrastRatio(warning, raised), `${label} warning on raised`).toBeGreaterThanOrEqual(3);
 
         for (const accent of ACCENTS) {
-          const usedArc = tok(theme, 'accent', undefined, bg, accent);
+          const usedArc = tok(theme, 'text', undefined, bg, accent);
           expect(contrastRatio(usedArc, surface), `${label}/${accent} arc on surface`).toBeGreaterThanOrEqual(3);
           expect(contrastRatio(usedArc, raised), `${label}/${accent} arc on raised`).toBeGreaterThanOrEqual(3);
         }
