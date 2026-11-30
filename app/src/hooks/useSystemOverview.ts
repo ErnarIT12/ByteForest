@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { getSystemOverview, type SystemOverview } from '../api';
+import { getSystemOverview, type ProcessSort, type SystemOverview } from '../api';
 import {
   OVERVIEW_POLL_MS,
   memoryPercent,
@@ -19,9 +19,9 @@ export interface SystemOverviewState {
 /**
  * Polls `get_system_overview` every 2 seconds ONLY while mounted and while
  * `document.visibilityState === 'visible'`. Maintains a 30-point (~60s) ring buffer
- * for the CPU and memory load chart and guarantees zero background IPC when unmounted.
+ * for the CPU and memory load chart (changing `sort` refetches immediately) and guarantees zero background IPC when unmounted.
  */
-export function useSystemOverview(): SystemOverviewState {
+export function useSystemOverview(sort: ProcessSort = 'memory'): SystemOverviewState {
   const [state, setState] = useState<SystemOverviewState>({
     data: null,
     cpuHistory: [],
@@ -40,7 +40,7 @@ export function useSystemOverview(): SystemOverviewState {
       if (typeof document !== 'undefined' && document.visibilityState !== 'visible') return;
       inFlight = true;
       try {
-        const snapshot = await getSystemOverview();
+        const snapshot = await getSystemOverview(sort);
         if (!alive) return;
         const memPct = memoryPercent(snapshot.mem_used_bytes, snapshot.mem_total_bytes);
         const t = Date.now();
@@ -98,7 +98,7 @@ export function useSystemOverview(): SystemOverviewState {
         document.removeEventListener('visibilitychange', onVisibilityChange);
       }
     };
-  }, []);
+  }, [sort]);
 
   return state;
 }
