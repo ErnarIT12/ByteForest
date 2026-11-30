@@ -6,7 +6,7 @@
  * and colour mode, so a repaint is one fill and one stroke per colour (about a hundred calls
  * for 20 000 arcs) and hover/selection never touch the base layer.
  */
-import { OTHER_ARC_ID, type FileCategory, type SunburstArc } from './api';
+import { OTHER_ARC_ID, type FileCategory, type MapPalette, type SunburstArc } from './api';
 import {
   MAX_MARKED,
   applyMarkStyle,
@@ -209,11 +209,12 @@ export function arcColor(
   mode: ColorMode,
   arc: Pick<SunburstArc, 'id' | 'is_dir' | 'category' | 'depth'>,
   slot: number,
+  palette: MapPalette = 'metals',
 ): string {
   const role: Role = arc.is_dir ? 'header' : 'file';
-  if (arc.id === OTHER_ARC_ID) return categoryColor(theme, null, 'file');
-  if (mode === 'category') return categoryColor(theme, arc.category as FileCategory | null, role);
-  return treemapColor(theme, slot, arc.depth, role);
+  if (arc.id === OTHER_ARC_ID) return categoryColor(theme, null, 'file', palette);
+  if (mode === 'category') return categoryColor(theme, arc.category as FileCategory | null, role, palette);
+  return treemapColor(theme, slot, arc.depth, role, palette);
 }
 
 // ---- Path building ----------------------------------------------------------------------
@@ -241,8 +242,8 @@ interface ColorGroup {
 
 const prepared = new WeakMap<SunburstLayout, { key: string; groups: ColorGroup[] }>();
 
-function groupsFor(layout: SunburstLayout, theme: Theme, mode: ColorMode): ColorGroup[] {
-  const key = `${theme}|${mode}`;
+function groupsFor(layout: SunburstLayout, theme: Theme, mode: ColorMode, palette: MapPalette): ColorGroup[] {
+  const key = `${theme}|${palette}|${mode}`;
   const hit = prepared.get(layout);
   if (hit && hit.key === key) return hit.groups;
   const byColor = new Map<string, ColorGroup>();
@@ -250,7 +251,7 @@ function groupsFor(layout: SunburstLayout, theme: Theme, mode: ColorMode): Color
   for (let i = 0; i < arcs.length; i += 1) {
     const a = arcs[i];
     if (!(a.end > a.start)) continue;
-    const color = arcColor(theme, mode, a, slot[i]);
+    const color = arcColor(theme, mode, a, slot[i], palette);
     let g = byColor.get(color);
     if (!g) {
       g = { color, fill: new Path2D(), stroke: new Path2D() };
@@ -325,6 +326,7 @@ export function paintSunburst(
   mode: ColorMode,
   colors: SunburstColors,
   diffColors: DiffColors | null,
+  palette: MapPalette = 'metals',
 ): void {
   const { arcs, slot, cx, cy, dpr, hole, ring } = layout;
   ctx.setTransform(1, 0, 0, 1, 0, 0);
@@ -332,7 +334,7 @@ export function paintSunburst(
   ctx.fillStyle = colors.background;
   ctx.fillRect(0, 0, layout.width, layout.height);
 
-  const groups = groupsFor(layout, theme, mode);
+  const groups = groupsFor(layout, theme, mode, palette);
   ctx.strokeStyle = colors.background;
   ctx.lineWidth = Math.max(1, Math.round(dpr));
   ctx.lineJoin = 'round';
@@ -356,7 +358,7 @@ export function paintSunburst(
     const mid = (r0 + r1) / 2;
     const room = labelRoom(span * mid, ring, mid, lineH, minRoom);
     if (!room) continue;
-    const fill = arcColor(theme, mode, a, slot[i]);
+    const fill = arcColor(theme, mode, a, slot[i], palette);
     let text = a.name;
     if (a.id === OTHER_ARC_ID) text = '…';
     else if (marks?.levels[i] === 2) {

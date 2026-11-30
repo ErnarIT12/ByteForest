@@ -1,10 +1,12 @@
 import { useColorScheme } from '../hooks/useColorScheme';
+import { useMapPalette } from '../hooks/useSettings';
 import { strings } from '../strings';
 import { CATEGORIES, categoryColor } from '../metals';
 
 /** Names the file-type colours of the treemap (shown in the "File types" mode). */
 export function TreemapLegend() {
   const theme = useColorScheme();
+  const palette = useMapPalette();
   return (
     <ul className="treemap-legend" aria-label={strings.legendLabel}>
       {CATEGORIES.map((category) => (
@@ -12,7 +14,7 @@ export function TreemapLegend() {
           <span
             className="legend-swatch"
             aria-hidden="true"
-            style={{ background: categoryColor(theme, category, 'file') }}
+            style={{ background: categoryColor(theme, category, 'file', palette) }}
           />
           {strings.categoryNames[category]}
         </li>

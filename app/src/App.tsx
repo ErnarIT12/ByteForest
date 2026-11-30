@@ -6,6 +6,7 @@ import { FileActionsHost } from './components/FileActionsHost';
 import { Explorer } from './components/Explorer';
 import { OverviewView } from './components/OverviewView';
 import { ScanAnnouncer } from './components/ScanAnnouncer';
+import { SettingsView } from './components/SettingsView';
 import { Sidebar } from './components/Sidebar';
 import { StatusBar } from './components/StatusBar';
 import { TopBar } from './components/TopBar';
@@ -34,7 +35,11 @@ export default function App() {
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (handleQuitShortcut(e, useAppStore.getState().isMac)) return;
-      if (e.key === 'Backspace' && !isTypingTarget(e.target)) {
+      if (
+        e.key === 'Backspace' &&
+        !isTypingTarget(e.target) &&
+        useAppStore.getState().resultView !== 'settings'
+      ) {
         e.preventDefault();
         useAppStore.getState().goUp();
       }
@@ -44,7 +49,9 @@ export default function App() {
   }, []);
 
   const main =
-    !root && (scanning || view === 'map') ? (
+    view === 'settings' ? (
+      <SettingsView />
+    ) : !root && (scanning || view === 'map') ? (
       <EmptyState />
     ) : view === 'overview' || !root || scanId === null ? (
       <OverviewView />

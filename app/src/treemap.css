@@ -180,7 +180,3 @@ button.crumb:hover {
 .legend-mark[data-tone="shrunk"] { border-style: dashed; border-color: var(--delta-shrink); }
 .tooltip-diff { color: var(--delta-grow); font-weight: 500; font-variant-numeric: tabular-nums; }
 .tooltip-diff[data-tone="shrunk"] { color: var(--delta-shrink); }
-
-@media (prefers-reduced-motion: reduce) {
-  .crumb { transition: none; }
-}

@@ -1,21 +1,24 @@
 import { useVirtualizer } from '@tanstack/react-virtual';
-import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent } from 'react';
 import type { NodeView } from '../api';
+import { useDensity, useUiScale } from '../hooks/useSettings';
 import { useTreeModel } from '../hooks/useTreeModel';
 import { deleteKeyIntent, isContextMenuKey } from '../contextMenu';
 import { guardWritable } from '../readOnly';
 import { useDiscardPile } from '../discardPile';
 import { useFileActions } from '../fileActions';
+import { treeRowHeight } from '../settingsModel';
 import { useAppStore } from '../store';
 import { strings } from '../strings';
 import { MoreRow, TreeRow } from './TreeRow';
-
-const ROW_HEIGHT = 32;
 
 /** Lazily loaded, virtualized folder tree of one scan result. */
 export function TreePanel({ root, scanId }: { root: NodeView; scanId: number }) {
   const tree = useTreeModel(root, scanId);
   const { model, rows, loadMore, setExpanded, revealPath, crumbsOf } = tree;
+  const density = useDensity();
+  const uiScale = useUiScale();
+  const rowHeight = treeRowHeight(density, uiScale);
   const selectedId = useAppStore((s) => s.selectedId);
   const focusId = useAppStore((s) => s.focusId);
   const reveal = useAppStore((s) => s.reveal);
@@ -34,9 +37,13 @@ export function TreePanel({ root, scanId }: { root: NodeView; scanId: number }) 
   const virtualizer = useVirtualizer({
     count: rows.length,
     getScrollElement: () => scrollRef.current,
-    estimateSize: () => ROW_HEIGHT,
+    estimateSize: () => rowHeight,
     overscan: 12,
   });
+
+  useEffect(() => {
+    virtualizer.measure();
+  }, [rowHeight, virtualizer]);
 
   const rowIndex = useMemo(() => {
     const m = new Map<number, number>();
@@ -184,7 +191,10 @@ export function TreePanel({ root, scanId }: { root: NodeView; scanId: number }) 
   };
 
   return (
-    <div className={comparing ? 'tree-panel comparing' : 'tree-panel'}>
+    <div
+      className={comparing ? 'tree-panel comparing' : 'tree-panel'}
+      style={{ '--tree-row-h': `${rowHeight}px` } as CSSProperties}
+    >
       <div className="tree-header" aria-hidden="true">
         <div className="cell name">{strings.colName}</div>
         <div className="cell num">{strings.colSize}</div>

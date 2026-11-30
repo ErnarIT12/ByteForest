@@ -574,12 +574,42 @@ function buildIpcMockScript(demoRoot) {
     const mockLog = [];
     window.__bfCaptureMockLog = mockLog;
 
+    let mockSettings = {
+      theme: 'dark',
+      accent: 'silver',
+      background: 'graphite',
+      map_palette: 'metals',
+      map_color_mode: 'depth',
+      density: 'comfortable',
+      ui_scale: 100,
+      reduce_motion: 'system',
+      always_elevated: false,
+      exclusions: [],
+      include_hidden_by_default: false,
+      auto_snapshot_keep: 0,
+      overview_refresh_secs: 2,
+      overview_pause_hidden: true,
+      confirm_before_trash: true,
+    };
+
     function handleMockCommand(cmd, args) {
       if (cmd === 'list_drives') return MOCK_DRIVES.map((d) => ({ ...d }));
       if (cmd === 'is_elevated') return true;
       if (cmd === 'user_folders') return MOCK_USER_FOLDERS.map((f) => ({ ...f }));
       if (cmd === 'list_auto_snapshots') return [];
-      if (cmd === 'get_settings') return { always_elevated: false, exclusions: [], auto_snapshot_keep: 0 };
+      if (cmd === 'get_settings') return { ...mockSettings, exclusions: [...mockSettings.exclusions] };
+      if (cmd === 'set_settings') {
+        if (args && args.settings) {
+          mockSettings = {
+            ...mockSettings,
+            ...args.settings,
+            exclusions: Array.isArray(args.settings.exclusions)
+              ? [...args.settings.exclusions]
+              : mockSettings.exclusions,
+          };
+        }
+        return null;
+      }
       if (cmd === 'pick_folder') return DEMO_ROOT;
       if (cmd === 'get_system_overview') return buildOverview(args && args.sort);
       return undefined;
@@ -764,33 +794,41 @@ function killProcessTree(proc) {
   }
 }
 
-async function setThemeViaSettings(cdp, targetTheme) {
-  const current = await cdp.evaluate('document.documentElement.dataset.theme');
-  if (current === targetTheme) return;
-
+async function openSettingsPage(cdp) {
   await cdp.waitFor(`document.querySelector('button[aria-label="Settings"]')`, {
     label: 'Settings button',
   });
   await cdp.evaluate(`document.querySelector('button[aria-label="Settings"]').click()`);
-  await cdp.waitFor(`document.querySelector('dialog.settings-dialog[open] .appearance-setting select')`, {
-    label: 'Appearance selector in Settings dialog',
+  await cdp.waitFor(`document.querySelector('.settings-page [aria-label="Theme"]')`, {
+    label: 'Settings page mounted',
   });
+}
 
-  await cdp.evaluate(`(() => {
-    const sel = document.querySelector('dialog.settings-dialog[open] .appearance-setting select');
-    const setter = Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value').set;
-    setter.call(sel, ${JSON.stringify(targetTheme)});
-    sel.dispatchEvent(new Event('change', { bubbles: true }));
-  })()`);
+async function clickSettingsSegment(cdp, groupLabel, value) {
+  const sel = `.settings-page [aria-label=${JSON.stringify(groupLabel)}] button[data-value=${JSON.stringify(String(value))}]`;
+  await cdp.waitFor(`document.querySelector(${JSON.stringify(sel)})`, {
+    label: `Settings ${groupLabel}=${value}`,
+  });
+  await cdp.evaluate(`document.querySelector(${JSON.stringify(sel)}).click()`);
+}
 
+async function setThemeViaSettings(cdp, targetTheme) {
+  const current = await cdp.evaluate('document.documentElement.dataset.theme');
+  if (current === targetTheme) return;
+
+  const previousView = await cdp.evaluate(
+    `document.querySelector('.sidebar-body .sidebar-item[aria-current="page"]')?.getAttribute('title') || null`,
+  );
+
+  await openSettingsPage(cdp);
+  await clickSettingsSegment(cdp, 'Theme', targetTheme);
   await cdp.waitFor(`document.documentElement.dataset.theme === ${JSON.stringify(targetTheme)}`, {
     label: `theme=${targetTheme}`,
   });
 
-  await cdp.evaluate(`document.querySelector('button[aria-label="Close settings"]').click()`);
-  await cdp.waitFor(`!document.querySelector('dialog.settings-dialog[open]')`, {
-    label: 'Settings dialog closed',
-  });
+  if (previousView) {
+    await clickSidebarView(cdp, previousView);
+  }
   await cdp.evaluate('document.activeElement?.blur?.()');
 }
 
@@ -878,7 +916,7 @@ async function captureViewport(cdp, dir, view, width, height, { expectDialog = f
           }
         }
         for (const el of document.querySelectorAll(
-          '.map-toolbar, .file-toolbar, .preset-strip, .category-strip, .overview-grid, .tree-scroll, .matches-scroll, .dupes-panel, .cleanup-content, .history-content'
+          '.map-toolbar, .file-toolbar, .preset-strip, .category-strip, .overview-grid, .tree-scroll, .matches-scroll, .dupes-panel, .cleanup-content, .history-content, .settings-page, .settings-content'
         )) {
           if (el.clientWidth && el.scrollWidth > el.clientWidth + 1) issues.push(el.className);
         }
@@ -926,14 +964,71 @@ async function captureReviewViews(cdp, dir) {
   await captureViewport(cdp, dir, 'cleanup', 960, 640);
   await captureViewport(cdp, dir, 'cleanup', 1366, 768);
 
-  await cdp.evaluate(`document.querySelector('button[aria-label="Settings"]').click()`);
-  await capture('settings.png', "document.querySelector('dialog[open] .exclusion-add input:not(:disabled)')");
-  await captureViewport(cdp, dir, 'settings', 960, 640, { expectDialog: true });
-  await captureViewport(cdp, dir, 'settings', 1366, 768, { expectDialog: true });
-  await cdp.evaluate(`document.querySelector('button[aria-label="Close settings"]').click()`);
-  await cdp.waitFor(`!document.querySelector('dialog.settings-dialog[open]')`, {
-    label: 'Settings dialog closed',
-  });
+  await openSettingsPage(cdp);
+  await cdp.evaluate(`document.querySelector('.settings-page')?.scrollTo(0, 0)`);
+  await capture(
+    'settings-appearance-graphite.png',
+    "document.querySelector('.settings-page .settings-preview') && document.documentElement.dataset.theme === 'dark'",
+  );
+  await captureViewport(cdp, dir, 'settings', 960, 640);
+  await captureViewport(cdp, dir, 'settings', 1366, 768);
+
+  // Verify 125% interface size still fits cleanly inside a 960x640 window with no horizontal overflow.
+  await clickSettingsSegment(cdp, 'Interface size', 125);
+  await cdp.waitFor(`document.documentElement.dataset.scale === '125'`, { label: 'scale=125' });
+  await cdp.send('Emulation.setDeviceMetricsOverride', { ...VIEWPORT, width: 960, height: 640 });
+  try {
+    await cdp.waitFor('innerWidth === 960 && innerHeight === 640');
+    await cdp.settle(500);
+    const scaleOverflow = await cdp.evaluate(`(() => {
+      const issues = [];
+      if (document.documentElement.scrollWidth > innerWidth) issues.push('root overflow');
+      const page = document.querySelector('.settings-page');
+      if (page && page.scrollWidth > page.clientWidth + 1) issues.push('settings-page overflow');
+      return issues;
+    })()`);
+    if (scaleOverflow.length) {
+      throw new Error(`settings 125% at 960×640: ${scaleOverflow.join(', ')}`);
+    }
+    await cdp.screenshot(path.join(dir, 'settings-scale-125-960x640.png'));
+  } finally {
+    await cdp.send('Emulation.setDeviceMetricsOverride', VIEWPORT);
+    await cdp.settle(300);
+  }
+  await clickSettingsSegment(cdp, 'Interface size', 100);
+  await cdp.waitFor(`document.documentElement.dataset.scale === '100'`, { label: 'scale=100' });
+
+  // Settings — Appearance in Silver (light theme)
+  await clickSettingsSegment(cdp, 'Theme', 'light');
+  await cdp.waitFor(`document.documentElement.dataset.theme === 'light'`, { label: 'theme=light' });
+  await cdp.evaluate(`document.querySelector('.settings-page')?.scrollTo(0, 0)`);
+  await capture(
+    'settings-appearance-silver.png',
+    "document.documentElement.dataset.theme === 'light' && document.querySelector('.settings-preview')",
+  );
+
+  // Settings — Appearance with Copper accent + Carbon background (dark theme)
+  await clickSettingsSegment(cdp, 'Theme', 'dark');
+  await cdp.waitFor(`document.documentElement.dataset.theme === 'dark'`, { label: 'theme=dark' });
+  await clickSettingsSegment(cdp, 'Accent', 'copper');
+  await clickSettingsSegment(cdp, 'Background', 'carbon');
+  await cdp.waitFor(
+    `document.documentElement.dataset.accent === 'copper' && document.documentElement.dataset.bg === 'carbon'`,
+    { label: 'accent=copper & bg=carbon' },
+  );
+  await cdp.evaluate(`document.querySelector('.settings-page')?.scrollTo(0, 0)`);
+  await capture(
+    'settings-appearance-copper-carbon.png',
+    "document.documentElement.dataset.accent === 'copper' && document.documentElement.dataset.bg === 'carbon'",
+  );
+
+  // Reset Appearance back to defaults before capturing the context menu shot.
+  await cdp.evaluate(`document.querySelector('#settings-appearance .settings-reset')?.click()`);
+  await cdp.waitFor(
+    `document.documentElement.dataset.accent === 'silver' && document.documentElement.dataset.bg === 'graphite'`,
+    { label: 'Appearance reset to defaults' },
+  );
+
   await clickSidebarView(cdp, 'Disk map');
   await selectTreeRow(cdp, 'Projects');
   await cdp.evaluate(`(() => {
@@ -1292,10 +1387,10 @@ async function main() {
       console.log(`  ${file}: ${bytes} bytes (${(bytes / 1024).toFixed(1)} KB)`);
     }
     if (extraDir) {
-      await cdp.evaluate("document.querySelector('button[aria-label=Settings]').click()");
-      await cdp.waitFor("document.querySelector('dialog[open] .quit-row')");
+      await openSettingsPage(cdp);
+      await cdp.waitFor("document.querySelector('.settings-page .quit-row')");
       // Let evaluate return before the WebView goes away.
-      await cdp.evaluate("setTimeout(() => document.querySelector('.quit-row').click(), 50)");
+      await cdp.evaluate("setTimeout(() => document.querySelector('.settings-page .quit-row').click(), 50)");
       for (let i = 0; i < 50 && proc.exitCode === null; i++) await pause(100);
       if (proc.exitCode !== 0) throw new Error('Quit ByteForest did not exit the demo app cleanly');
       console.log('Settings quit the packaged app with exit code 0');

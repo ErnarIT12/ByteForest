@@ -8,6 +8,7 @@ import './explorer.css';
 import './treemap.css';
 import './sidebar.css';
 import './overview.css';
+import './settings.css';
 
 initializeAppearance();
 createRoot(document.getElementById('root')!).render(
