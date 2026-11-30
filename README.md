@@ -32,7 +32,7 @@
   <a href="README.ja.md">日本語</a>
 </p>
 
-![ByteForest disk map showing a treemap, folder tree, and selection details in the Graphite theme](docs/screenshots/macos-treemap-graphite.png)
+![ByteForest disk map showing a treemap, folder tree, and selection details in the Graphite theme](docs/screenshots/disk-map-treemap-graphite.png)
 
 *Screenshots use fictional demo data.*
 
@@ -67,7 +67,7 @@ Single-machine numbers, not a formal benchmark. Measure your own volumes with `b
 - **Synchronized tree and inspector**: Selection stays synced across the folder tree, map, and details panel (size, allocated estimate, share, file count, modified date, and file-type breakdown).
 - **Color modes and reports**: Color maps by **Folders** or **File types** with a legend, and export any folder to CSV or JSON via **Export report…**.
 
-![ByteForest sunburst chart, folder tree, and selection details in the Silver theme](docs/screenshots/macos-sunburst-silver.png)
+![ByteForest sunburst chart, folder tree, and selection details in the Silver theme](docs/screenshots/disk-map-sunburst-silver.png)
 
 ### Find and clean
 
@@ -77,7 +77,7 @@ Single-machine numbers, not a formal benchmark. Measure your own volumes with `b
 
 | Largest files and cache presets | Verified BLAKE3 duplicates |
 | --- | --- |
-| ![Largest files table and space-hog presets in Graphite](docs/screenshots/windows-largest-files.png) | ![Duplicate finder with verified BLAKE3 groups in Graphite](docs/screenshots/duplicates-graphite.png) |
+| ![Largest files table and space-hog presets in Graphite](docs/screenshots/largest-files-graphite.png) | ![Duplicate finder with verified BLAKE3 groups in Graphite](docs/screenshots/duplicates-graphite.png) |
 
 ### Compare over time
 
@@ -92,7 +92,9 @@ Single-machine numbers, not a formal benchmark. Measure your own volumes with `b
 - **Grouped Top apps**: Groups processes sharing an executable with a count badge (such as `×24`), summed memory, and CPU %; click to inspect up to 10 processes and toggle **Memory** / **CPU** sorting.
 - **Samples only while visible**: Polls a reusable `sysinfo` sampler in Rust every 2 seconds only while **Overview** is mounted and the window is visible.
 
-![ByteForest Overview dashboard in Graphite](docs/screenshots/overview-graphite.png)
+| Overview in Graphite (memory sort) | Overview in Silver (CPU sort, expanded group) |
+| --- | --- |
+| ![ByteForest Overview dashboard in Graphite with Load chart and grouped Top apps](docs/screenshots/overview-graphite.png) | ![ByteForest Overview dashboard in Silver sorted by CPU with expanded process group](docs/screenshots/overview-cpu-silver.png) |
 
 ### Command-line interface
 

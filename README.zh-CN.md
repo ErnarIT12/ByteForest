@@ -32,7 +32,7 @@
   <a href="README.ja.md">日本語</a>
 </p>
 
-![Graphite 主题下的 ByteForest 磁盘图，显示 treemap、文件夹树和详情面板](docs/screenshots/macos-treemap-graphite.png)
+![Graphite 主题下的 ByteForest 磁盘图，显示 treemap、文件夹树和详情面板](docs/screenshots/disk-map-treemap-graphite.png)
 
 *截图使用虚构的演示数据拍摄。*
 
@@ -67,7 +67,7 @@
 - **同步的文件夹树与检查器**：树、磁盘图和详情面板保持选中同步，展示大小、分配估算、占比、文件数、修改日期与文件类型分布。
 - **着色模式与报告**：按 **Folders** 或 **File types** 着色并附带图例，通过 **Export report…** 将任意文件夹导出为 CSV 或 JSON。
 
-![Silver 主题下的 ByteForest sunburst 图、文件夹树与详情面板](docs/screenshots/macos-sunburst-silver.png)
+![Silver 主题下的 ByteForest sunburst 图、文件夹树与详情面板](docs/screenshots/disk-map-sunburst-silver.png)
 
 ### 查找与清理
 
@@ -77,7 +77,7 @@
 
 | 大文件与缓存预设 | 经 BLAKE3 验证的重复文件 |
 | --- | --- |
-| ![Graphite 主题下的大文件列表与预设](docs/screenshots/windows-largest-files.png) | ![Graphite 主题下的 BLAKE3 重复文件查找](docs/screenshots/duplicates-graphite.png) |
+| ![Graphite 主题下的大文件列表与预设](docs/screenshots/largest-files-graphite.png) | ![Graphite 主题下的 BLAKE3 重复文件查找](docs/screenshots/duplicates-graphite.png) |
 
 ### 跨时间对比
 
@@ -92,7 +92,9 @@
 - **分组 Top apps**：将同一可执行文件的进程合并为一行并显示计数（如 `×24`）、合计内存与 CPU %；点击可展开最多 10 个进程，支持 **Memory** / **CPU** 排序切换。
 - **仅在可见时采样**：仅当 **Overview** 挂载且窗口可见时，每 2 秒轮询一次 Rust 中可复用的 `sysinfo` 采样器。
 
-![Graphite 主题下的 ByteForest Overview 面板](docs/screenshots/overview-graphite.png)
+| Graphite 主题下的 Overview（按内存排序） | Silver 主题下的 Overview（按 CPU 排序，展开进程组） |
+| --- | --- |
+| ![Graphite 主题下的 ByteForest Overview 面板，显示 Load 曲线图与分组 Top apps](docs/screenshots/overview-graphite.png) | ![Silver 主题下的 ByteForest Overview 面板，按 CPU 排序并展开进程组](docs/screenshots/overview-cpu-silver.png) |
 
 ### 命令行界面
 
