@@ -1,14 +1,39 @@
+# Build and local output
 target/
 node_modules/
 dist/
 *.bfsnap
 *.tsbuildinfo
 
-# Personal AI assistant configuration
+# AI and agent tools (keep AGENTS.md and CLAUDE.md tracked)
 .claude/
 .agents/
 .codex/
 CLAUDE.local.md
+.gemini/
+GEMINI.md
+.orca/
+.antigravity/
+.cursor/
+.windsurf/
+.aider*
+.continue/
+
+# Editors
+.idea/
+.vscode/
+*.swp
+
+# OS junk
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# Logs and local captures
+*.log
+unslop/
+unslop-story/
+/review-shots/
 
 # Environment and credential files
 .env
