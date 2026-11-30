@@ -58,7 +58,11 @@
   --selected: color-mix(in srgb, var(--accent) 9%, var(--surface));
   --focus-ring: var(--accent);
   --bar-track: #d9dee7;
-  --bar-fill: var(--accent);
+  --bar-fill: #7b8494;
+  --meter-warn: color-mix(in srgb, var(--delta-grow) 85%, var(--surface));
+  --tick: color-mix(in srgb, var(--text) 14%, transparent);
+  --nav-active: color-mix(in srgb, var(--text) 8%, transparent);
+  --nav-active-line: color-mix(in srgb, var(--text) 8%, transparent);
   --folder: #526176;
   --folder-edge: #526176;
   --glow: none;
@@ -74,7 +78,9 @@
   --shadow: var(--elev-2);
   --radius: 8px;
   --radius-lg: 12px;
-  --ease-ui: 140ms cubic-bezier(0.2, 0, 0, 1);
+  --radius-sm: 4px;
+  --ease-curve: cubic-bezier(0.22, 1, 0.36, 1);
+  --ease-ui: 140ms var(--ease-curve);
 
   --chrome-bg: var(--glass-chrome);
   --chrome-border: var(--border);
@@ -178,7 +184,6 @@
   --accent-soft: color-mix(in srgb, #3b82f6 16%, transparent);
   --selected: color-mix(in srgb, #3b82f6 16%, var(--surface));
   --bar-track: #2b303b;
-  --bar-fill: #60a5fa;
   --folder: #93a4bc;
   --folder-edge: #93a4bc;
 
@@ -252,8 +257,8 @@ body {
   background: var(--bg-sheen), linear-gradient(180deg, var(--bg-top), var(--bg-bottom)), var(--bg);
   background-attachment: fixed;
   color: var(--text);
-  font: 13.5px/20px var(--font);
-  letter-spacing: -0.006em;
+  font: 14px/20px var(--font);
+  font-variant-numeric: tabular-nums;
   -webkit-font-smoothing: antialiased;
   user-select: none;
   overflow: hidden;
@@ -322,7 +327,7 @@ input {
 .topbar {
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: 12px;
   height: 44px;
   padding: 0 0 0 16px;
   position: relative;
@@ -350,8 +355,7 @@ input {
 }
 
 .topbar-title {
-  font: 600 13.5px/1.2 var(--font-display);
-  letter-spacing: -0.012em;
+  font: 500 14px/1.2 var(--font-display);
   color: var(--chrome-text);
   white-space: nowrap;
 }
@@ -376,12 +380,12 @@ input {
 .topbar-target {
   max-width: 260px;
   overflow: hidden;
-  padding: 4px 10px;
+  padding: 4px 12px;
   border: 1px solid var(--border);
   border-radius: var(--radius);
   background: var(--hover);
   color: var(--chrome-text);
-  font-size: 12.5px;
+  font-size: 13px;
   font-weight: 500;
   font-variant-numeric: tabular-nums;
   text-overflow: ellipsis;
@@ -399,7 +403,6 @@ input {
 .caption-name {
   font-weight: 500;
   font-size: 13px;
-  letter-spacing: -0.008em;
   color: var(--text-2);
   white-space: nowrap;
   overflow: hidden;
@@ -482,11 +485,11 @@ input {
   height: 4px;
   border-radius: 999px;
   background: var(--bar-track);
-  overflow: hidden;
 }
 .usage-fill {
   display: block;
   height: 100%;
+  border-radius: 999px;
   background: var(--bar-fill);
 }
 .status-spacer {
@@ -495,7 +498,7 @@ input {
 .badge {
   display: inline-flex;
   align-items: center;
-  gap: 5px;
+  gap: 4px;
   height: 22px;
   padding: 0 8px;
   border: 1px solid var(--border);
@@ -505,10 +508,40 @@ input {
   font-variant-numeric: tabular-nums;
 }
 .badge.admin {
-  border-color: color-mix(in srgb, var(--accent) 30%, transparent);
-  background: var(--accent-soft);
-  color: var(--accent);
-  font-weight: 600;
+  border-color: transparent;
+  background: transparent;
+  color: var(--text-3);
+  font-weight: 400;
+}
+
+/* Measuring-tape signature: small ruler marks below the track at 25/50/75%, never over the fill. */
+.sidebar-meter,
+.process-bar,
+.bar,
+.share-meter,
+.usage-bar {
+  position: relative;
+  overflow: visible;
+}
+.sidebar-meter::after,
+.process-bar::after,
+.bar::after,
+.share-meter::after,
+.usage-bar::after {
+  content: "";
+  position: absolute;
+  top: calc(100% + 2px);
+  right: 0;
+  left: 0;
+  height: 3px;
+  pointer-events: none;
+  background:
+    linear-gradient(var(--tick), var(--tick)) 25% 0 / 1px 100% no-repeat,
+    linear-gradient(var(--tick), var(--tick)) 50% 0 / 1px 100% no-repeat,
+    linear-gradient(var(--tick), var(--tick)) 75% 0 / 1px 100% no-repeat;
+}
+.sidebar-meter.meter-warn > span {
+  background: var(--meter-warn);
 }
 
 /* Empty / first-scan state */
@@ -537,16 +570,15 @@ input {
 .empty-card h1 {
   margin: 0;
   overflow-wrap: anywhere;
-  font: 600 26px/1.2 var(--font-display);
-  letter-spacing: -0.025em;
+  font: 500 26px/1.2 var(--font-display);
 }
 .empty-card p { margin: 12px 0; color: var(--text-2); overflow-wrap: anywhere; }
 .empty-card .progress-text { margin: 12px 0 0; }
 @media (prefers-reduced-motion: no-preference) {
-  .empty-card, .app > .explorer { animation: workspace-enter 140ms cubic-bezier(0.2, 0, 0, 1); }
-  .volume-fill { animation: capacity-enter 520ms cubic-bezier(.2,.7,.2,1); }
+  .empty-card, .app > .explorer { animation: workspace-enter 140ms var(--ease-curve); }
+  .volume-fill { animation: capacity-enter 520ms var(--ease-curve); }
   @keyframes capacity-enter { from { stroke-dashoffset: 100; } }
-  .treemap[data-ready] .treemap-layer { animation: chart-enter 140ms ease-out; }
+  .treemap[data-ready] .treemap-layer { animation: chart-enter 140ms var(--ease-curve); }
   @keyframes chart-enter { from { opacity: 0.45; } }
   @keyframes workspace-enter {
     from { opacity: 0.72; transform: translateY(4px); }
@@ -572,18 +604,18 @@ input {
 .volume-ring > * { grid-area: 1 / 1; }
 .volume-ring svg { width: 100%; transform: rotate(-90deg); fill: none; stroke-width: 6; }
 .volume-track { stroke: var(--bar-track); }
-.volume-fill { stroke: var(--accent); stroke-linecap: round; }
-.volume-ring span { display: grid; text-align: center; color: var(--text-2); font-size: 11px; }
+.volume-fill { stroke: var(--bar-fill); stroke-linecap: round; }
+.volume-ring span { display: grid; text-align: center; color: var(--text-2); font-size: 12px; }
 .volume-ring strong { color: var(--text); font-size: 18px; font-variant-numeric: tabular-nums; }
 .volume-figures { display: grid; gap: 4px; }
-.volume-figures strong { font: 600 30px/1.15 var(--font-display); letter-spacing: -0.03em; font-variant-numeric: tabular-nums; }
+.volume-figures strong { font: 500 30px/1.15 var(--font-display); font-variant-numeric: tabular-nums; }
 .volume-figures :is(span, small) { color: var(--text-2); font-size: 13px; }
 .empty-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 20px; }
 .empty-actions .btn { display: inline-flex; align-items: center; justify-content: center; gap: 8px; height: 34px; }
 .fast-scan-link {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
+  gap: 8px;
   margin-top: 12px;
   min-height: 28px;
   padding: 0;
