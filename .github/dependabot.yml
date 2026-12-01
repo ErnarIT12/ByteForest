@@ -6,6 +6,16 @@ updates:
       interval: "weekly"
     commit-message:
       prefix: "build"
+    # Tauri's npm packages and Rust crates must share a minor version, and
+    # Dependabot updates each ecosystem separately. Upgrade Tauri minors by
+    # hand on both sides in one PR; patches still arrive here.
+    ignore:
+      - dependency-name: "tauri"
+        update-types: ["version-update:semver-minor"]
+      - dependency-name: "tauri-build"
+        update-types: ["version-update:semver-minor"]
+      - dependency-name: "tauri-plugin-*"
+        update-types: ["version-update:semver-minor"]
     groups:
       cargo-minor-patch:
         update-types:
@@ -17,6 +27,13 @@ updates:
       interval: "weekly"
     commit-message:
       prefix: "build"
+    ignore:
+      # Upgraded by hand together with the Rust crates (see cargo above).
+      - dependency-name: "@tauri-apps/*"
+        update-types: ["version-update:semver-minor"]
+      # Keep the types on the Node major that CI runs (node-version: 24).
+      - dependency-name: "@types/node"
+        update-types: ["version-update:semver-major"]
     groups:
       npm-minor-patch:
         update-types:
