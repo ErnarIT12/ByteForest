@@ -6,6 +6,14 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Changed
+
+- Updated Tauri to 2.13 (Rust crates and npm packages together).
+
+### Security
+
+- Updated `cross-spawn` to 7.1.2 in dev tooling to fix a command injection on Windows when spawning batch files (GHSA-ghv9-86vm-4v8m).
+
 ## [0.6.0] - 2026-12-01
 
 ### Added
