@@ -59,6 +59,9 @@ export function NodeDetailsPanel({ scanId, id, scanSize }: { scanId: number; id:
     }
   };
 
+  const blocked = readOnly
+    ? strings.snapshotReadOnly
+    : details?.protected && strings.protectedReason[details.protected];
   const diff = details?.node.diff;
   const change = deltaCell(diff);
 
@@ -123,20 +126,21 @@ export function NodeDetailsPanel({ scanId, id, scanSize }: { scanId: number; id:
                 </button>
                 {id !== rootId && (
                   <button type="button" className="btn" aria-pressed={queued}
-                    disabled={readOnly && !queued} title={readOnly ? strings.snapshotReadOnly : undefined}
+                    disabled={!!blocked && !queued} title={blocked || undefined}
                     onClick={() => toggleQueued(id)}>
                     {queued ? strings.removeFromDiscardPile : strings.addToDiscardPile}
                   </button>
                 )}
                 {id !== rootId && (
-                  <button type="button" className="btn danger" disabled={busy || readOnly}
-                    title={readOnly ? strings.snapshotReadOnly : undefined}
+                  <button type="button" className="btn danger" disabled={busy || !!blocked}
+                    title={blocked || undefined}
                     onClick={() => void useFileActions.getState().requestTrash(scanId, id)}>
                     {isMac ? strings.moveToTrash : strings.moveToRecycleBin}
                   </button>
                 )}
               </div>
             ) : <p className="muted">{strings.noNativePath}</p>}
+            {blocked && id !== rootId && <p className="muted details-blocked">{blocked}</p>}
             {notice && <p className="details-notice" role="status">{notice}</p>}
           </footer>
         </>

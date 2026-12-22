@@ -46,6 +46,7 @@ const summaryOf = (...ids: number[]): DiscardSummary => ({
   items: ids.map((id) => ({ id, name: `n${id}`, path: `C:\\n${id}`, size: 100, is_dir: false })),
   count: ids.length,
   bytes: ids.length * 100,
+  refused: [],
 });
 
 /** Lets pending promise callbacks run. */
@@ -107,6 +108,17 @@ describe('Discard Pile queue', () => {
     await settle();
     expect(useDiscardPile.getState().ids).toEqual([4]);
     expect(useDiscardPile.getState().idSet.has(5)).toBe(false);
+  });
+
+  it('drops a protected place and says which one it was', async () => {
+    api.discardSummary.mockResolvedValue({
+      ...summaryOf(2),
+      refused: [{ id: 1, name: 'Windows', protection: 'system' }],
+    });
+    useDiscardPile.getState().add([1, 2]);
+    await settle();
+    expect(useDiscardPile.getState().ids).toEqual([2]);
+    expect(useDiscardPile.getState().refusal).toEqual({ name: 'Windows', protection: 'system' });
   });
 
   it('starts empty for another scan result', () => {

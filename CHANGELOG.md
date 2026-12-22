@@ -12,6 +12,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Security
 
+- **Protected places**: system folders, folders with installed programs, user profiles and the folders programs keep their data in can no longer be queued for cleanup or moved to the Recycle Bin / Trash. The menu and the inspector say why. What is inside those folders, except the operating system itself, can still go.
+- Updated `serde_json` to 1.0.157 and, in dev tooling, `minimatch` to 11.0.21 to fix published advisories.
 - Updated `cross-spawn` to 7.1.2 in dev tooling to fix a command injection on Windows when spawning batch files (GHSA-ghv9-86vm-4v8m).
 
 ## [0.6.0] - 2026-12-01

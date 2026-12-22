@@ -8,6 +8,7 @@ mod dto;
 #[cfg(windows)]
 mod elevation;
 mod logging;
+mod places;
 mod settings;
 mod state;
 mod system_overview;

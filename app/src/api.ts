@@ -245,10 +245,15 @@ export interface LocationStep {
   position: number | null;
 }
 
+/** Why an item must stay on the disk. */
+export type Protection = 'system' | 'programs' | 'profile' | 'app_data';
+
 export interface NodeDetails {
   node: NodeView;
   path: string;
   has_native_path: boolean;
+  /** Set when the item cannot be moved to the Recycle Bin / Trash. */
+  protected: Protection | null;
 }
 
 export const searchFiles = (scanId: number, filter: FileFilter) =>
@@ -318,6 +323,8 @@ export interface DiscardSummary {
   items: DiscardItem[];
   count: number;
   bytes: number;
+  /** Protected places among the queued nodes; never part of `items`. */
+  refused: { id: number; name: string; protection: Protection }[];
 }
 
 /** Most node ids the Discard Pile commands accept at once. */

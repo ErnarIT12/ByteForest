@@ -6,7 +6,7 @@
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
-use bf_core::{NodeFlags, NodeId, Tree, diff};
+use bf_core::{NodeFlags, NodeId, Protection, Tree, diff};
 use serde::Serialize;
 use tauri::State;
 
@@ -14,6 +14,7 @@ use crate::commands::{
     SNAPSHOT_READ_ONLY, case_insensitive_names, current_tree, display_path, lineage, native_path,
     node_id_checked, with_live_scan,
 };
+use crate::places;
 use crate::state::{AppState, Source};
 
 /// What `move_node_to_trash` removed from the tree.
@@ -85,12 +86,22 @@ pub struct DiscardItem {
     is_dir: bool,
 }
 
+/// A node that was asked for but must stay on the disk.
+#[derive(Serialize, Debug, PartialEq, Eq)]
+pub struct RefusedItem {
+    id: u32,
+    name: String,
+    protection: Protection,
+}
+
 /// The queued items that still exist, nested ones folded into their ancestor.
 #[derive(Serialize, Debug, PartialEq, Eq)]
 pub struct DiscardSummary {
     items: Vec<DiscardItem>,
     count: usize,
     bytes: u64,
+    /// Protected places among the queued nodes; they are never part of `items`.
+    refused: Vec<RefusedItem>,
 }
 
 fn checked_batch(nodes: &[u32]) -> Result<(), String> {
@@ -101,9 +112,31 @@ fn checked_batch(nodes: &[u32]) -> Result<(), String> {
     }
 }
 
-/// Builds the summary of the outermost existing nodes among `nodes`.
+/// Why `id` must stay on the disk, or `None`.
+pub(crate) fn protection_of_node(tree: &Tree, id: NodeId) -> Option<Protection> {
+    native_path(tree, id)
+        .ok()
+        .and_then(|path| places::protection_of(&path))
+}
+
+/// Builds the summary of the outermost existing nodes among `nodes`. Protected places are
+/// left out first, so one of them cannot swallow an allowed item inside it.
 fn discard_summary_of(tree: &Tree, nodes: &[u32]) -> DiscardSummary {
-    let ids: Vec<NodeId> = nodes.iter().map(|&n| NodeId(n)).collect();
+    let mut ids = Vec::with_capacity(nodes.len());
+    let mut refused = Vec::new();
+    for &node in nodes {
+        let Ok(id) = node_id_checked(tree, node) else {
+            continue;
+        };
+        match protection_of_node(tree, id) {
+            Some(protection) => refused.push(RefusedItem {
+                id: node,
+                name: tree.name(id).to_owned(),
+                protection,
+            }),
+            None => ids.push(id),
+        }
+    }
     let items: Vec<DiscardItem> = tree
         .outermost(&ids)
         .into_iter()
@@ -122,6 +155,7 @@ fn discard_summary_of(tree: &Tree, nodes: &[u32]) -> DiscardSummary {
         count: items.len(),
         bytes,
         items,
+        refused,
     }
 }
 
@@ -151,7 +185,8 @@ pub(crate) struct TrashTarget {
 
 /// The path of a node that may be moved to the trash, derived only from the tree.
 ///
-/// Refuses the scanned root, filesystem roots and entries without a usable native path.
+/// Refuses the scanned root, filesystem roots, protected places and entries without a usable
+/// native path.
 pub fn trash_target(tree: &Tree, node: u32) -> Result<PathBuf, String> {
     let id = node_id_checked(tree, node)?;
     if id == tree.root() {
@@ -160,6 +195,9 @@ pub fn trash_target(tree: &Tree, node: u32) -> Result<PathBuf, String> {
     let path = native_path(tree, id)?;
     if path.parent().is_none() || path.file_name().is_none() {
         return Err("A drive or filesystem root cannot be moved to the trash.".to_owned());
+    }
+    if let Some(why) = places::protection_of(&path) {
+        return Err(places::refusal(why).to_owned());
     }
     Ok(path)
 }
@@ -235,6 +273,12 @@ fn verify_trash_target(target: &TrashTarget) -> Result<(), String> {
         return Err(
             "Refused to move item: a parent folder changed or is a symbolic link.".to_owned(),
         );
+    }
+    // The scanned folder itself may be a link into a protected place.
+    if let Some(name) = target.path.file_name()
+        && let Some(why) = places::protection_of(&canonical_parent.join(name))
+    {
+        return Err(places::refusal(why).to_owned());
     }
     Ok(())
 }
@@ -486,6 +530,72 @@ mod tests {
         assert!(trash_target(&tree, 99).is_err());
         tree.remove_subtree(NodeId(1)).unwrap();
         assert!(trash_target(&tree, 1).is_err());
+    }
+
+    /// The system folder of this platform with something inside, next to an ordinary file.
+    /// Ids: 1 the system folder, 2 inside it, 3 the ordinary file.
+    fn system_tree() -> Tree {
+        let (root, system) = if cfg!(windows) {
+            ("C:", "Windows")
+        } else {
+            ("/", "usr")
+        };
+        let rec = |key, parent_key, name: &str, flags| EntryRecord {
+            key,
+            parent_key,
+            name: name.into(),
+            flags,
+            size: 0,
+            alloc: 0,
+            mtime: 0,
+        };
+        let mut b = TreeBuilder::new(1, root);
+        b.push(rec(2, 1, system, NodeFlags::DIR));
+        b.push(rec(3, 2, "inside", NodeFlags::empty()));
+        b.push(rec(4, 1, "byteforest-scratch.bin", NodeFlags::empty()));
+        b.finish()
+    }
+
+    #[test]
+    fn trash_target_refuses_protected_places() {
+        let tree = system_tree();
+        for node in [1, 2] {
+            let err = trash_target(&tree, node).unwrap_err();
+            assert!(err.contains("operating system"), "{err}");
+        }
+        assert!(trash_target(&tree, 3).is_ok());
+    }
+
+    #[test]
+    fn discard_summary_names_protected_places_instead_of_queuing_them() {
+        let tree = system_tree();
+        let summary = discard_summary_of(&tree, &[1, 3]);
+        assert_eq!(summary.items.len(), 1);
+        assert_eq!(summary.items[0].id, 3);
+        assert_eq!(summary.refused.len(), 1);
+        assert_eq!(summary.refused[0].id, 1);
+        assert_eq!(summary.refused[0].protection, Protection::System);
+    }
+
+    #[test]
+    #[cfg(unix)]
+    fn a_link_into_a_protected_place_is_refused_before_the_move() {
+        let dir = tempfile::tempdir().unwrap();
+        let link = dir.path().join("link");
+        std::os::unix::fs::symlink("/usr", &link).unwrap();
+        let mut b = TreeBuilder::new(1, link.to_str().unwrap());
+        b.push(EntryRecord {
+            key: 2,
+            parent_key: 1,
+            name: "bin".into(),
+            flags: NodeFlags::DIR,
+            size: 0,
+            alloc: 0,
+            mtime: 0,
+        });
+        let target = trash_plan(&b.finish(), 1).unwrap();
+        let err = verify_trash_target(&target).unwrap_err();
+        assert!(err.contains("operating system"), "{err}");
     }
 
     #[test]

@@ -228,6 +228,14 @@ export const strings = {
   confirmTrashBody: (bin: string) =>
     `It will be moved to the ${bin}. You can restore it from there. Disk space is freed once the ${bin} is emptied.`,
   confirmTrashSize: (size: string) => `Size: ${size}`,
+  /** Why a protected place cannot be moved, by `Protection`. */
+  protectedReason: {
+    system: 'Part of the operating system, so it stays in place.',
+    programs: 'Installed programs live here, so it stays in place.',
+    profile: 'A user profile folder, so it stays in place.',
+    app_data: 'Programs keep their data here, so it stays in place.',
+  },
+  protectedNotice: (name: string, reason: string) => `"${name}" was not added. ${reason}`,
   movedToTrash: (name: string, bin: string) => `Moved "${name}" to the ${bin}`,
   trashFailed: (reason: string) => `Could not move the item: ${reason}`,
   noNativePath: 'This entry has no usable filesystem path.',
