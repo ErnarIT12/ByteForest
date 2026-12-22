@@ -17,6 +17,7 @@ const details = (isDir: boolean, native = true): NodeDetails => ({
   },
   path: '/files/x',
   has_native_path: native,
+  protected: null,
 });
 
 describe('clampMenuPosition', () => {
@@ -87,6 +88,25 @@ describe('buildMenuEntries', () => {
   });
 });
 
+describe('protected places', () => {
+  const blocked = { ...details(true), protected: 'system' as const };
+  it('disables queueing and trashing and says why', () => {
+    const entries = buildMenuEntries(blocked, { isMac: false, isRoot: false });
+    const disabled = entries.flatMap((e) => (e.type === 'item' && e.disabled ? [e.action] : []));
+    expect(disabled).toEqual(['discardAdd', 'trash']);
+    expect(entries.at(-1)).toEqual({
+      type: 'note',
+      text: 'Part of the operating system, so it stays in place.',
+    });
+  });
+  it('still lets a queued item leave the queue', () => {
+    const entries = buildMenuEntries(blocked, { isMac: false, isRoot: false, queued: true });
+    expect(entries.find((e) => e.type === 'item' && e.action === 'discardRemove')).toMatchObject({
+      disabled: false,
+    });
+  });
+});
+
 describe('deleteKeyIntent', () => {
   it('queues on Delete and asks to trash on Shift+Delete', () => {
     expect(deleteKeyIntent({ key: 'Delete', shiftKey: false })).toBe('queue');
@@ -146,7 +166,7 @@ describe('read-only snapshot view', () => {
 
   it('leaves the entries enabled for a live result', () => {
     const entries = buildMenuEntries(details(true), { isMac: false, isRoot: false });
-    expect(entries.every((e) => e.type === 'separator' || !e.disabled)).toBe(true);
+    expect(entries.every((e) => e.type === 'item' ? !e.disabled : e.type === 'separator')).toBe(true);
   });
 });
 

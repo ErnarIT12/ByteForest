@@ -22,6 +22,13 @@ export function FileActionsHost() {
   const menuQueued = useDiscardPile((s) => (menu ? s.idSet.has(menu.details.node.id) : false));
   const confirmingBatch = useDiscardPile((s) => s.confirming);
   const outcome = useDiscardPile((s) => s.outcome);
+  const refusal = useDiscardPile((s) => s.refusal);
+
+  useEffect(() => {
+    if (!refusal) return;
+    const reason = strings.protectedReason[refusal.protection];
+    useFileActions.getState().setNotice(strings.protectedNotice(refusal.name, reason));
+  }, [refusal]);
 
   useEffect(() => {
     if (!notice) return;

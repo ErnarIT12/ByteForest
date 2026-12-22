@@ -7,9 +7,9 @@ use std::sync::Arc;
 
 use bf_core::{
     DuplicateFilter, ExclusionSet, FileFilter, MAX_SUNBURST_DEPTH, NodeFlags, NodeId, OTHER_ARC_ID,
-    Rect, ReportOptions, SnapshotDiff, SnapshotLimits, SortKey, SunburstArc, SunburstOptions, Tree,
-    TreemapOptions, category_of, diff, read_snapshot_with_limits, sort_duplicate_groups, write_csv,
-    write_snapshot,
+    Protection, Rect, ReportOptions, SnapshotDiff, SnapshotLimits, SortKey, SunburstArc,
+    SunburstOptions, Tree, TreemapOptions, category_of, diff, read_snapshot_with_limits,
+    sort_duplicate_groups, write_csv, write_snapshot,
 };
 use bf_scan::{
     CancelToken, DuplicateOutcome, HashOptions, ScanError, ScanRoot, ScanStats, VolumeSummary,
@@ -766,6 +766,8 @@ pub struct NodeDetails {
     node: NodeViewDto,
     path: String,
     has_native_path: bool,
+    /// Set when the item must stay on the disk.
+    protected: Option<Protection>,
 }
 
 #[tauri::command]
@@ -781,6 +783,7 @@ pub fn node_details(
     Ok(NodeDetails {
         node: NodeViewDto::new(tree.view(id), diff.as_deref(), &tree),
         has_native_path: path.is_ok(),
+        protected: path.as_deref().ok().and_then(crate::places::protection_of),
         path: path.map_or_else(
             |_| display_path(&tree, id),
             |p| p.to_string_lossy().into_owned(),

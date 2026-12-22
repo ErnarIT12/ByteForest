@@ -95,6 +95,8 @@ export function ContextMenu({ x, y, label, entries, onSelect, onClose }: Props) 
     >
       {entries.map((entry, i) => {
         if (entry.type === 'separator') return <div key={`sep-${i}`} className="context-menu-sep" role="separator" />;
+        // The disabled entries carry the same text for assistive technology.
+        if (entry.type === 'note') return <p key={`note-${i}`} className="context-menu-note" aria-hidden="true">{entry.text}</p>;
         return (
           <button
             key={entry.action}

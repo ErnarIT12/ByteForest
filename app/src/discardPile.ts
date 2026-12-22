@@ -10,6 +10,7 @@ import {
   moveNodesToTrash,
   type DiscardSummary,
   type FailedItem,
+  type Protection,
 } from './api';
 import { addIds, pruneIds, removeId, removeIds } from './discardModel';
 import { useSettingsStore } from './hooks/useSettings';
@@ -35,6 +36,8 @@ interface DiscardState {
   confirming: boolean;
   busy: boolean;
   outcome: DiscardOutcome | null;
+  /** The last protected place someone tried to queue; a new object per attempt. */
+  refusal: { name: string; protection: Protection } | null;
 
   has(id: number): boolean;
   add(ids: readonly number[]): void;
@@ -60,6 +63,7 @@ const initial = {
   confirming: false,
   busy: false,
   outcome: null,
+  refusal: null,
 };
 
 const message = (error: unknown) => (error instanceof Error ? error.message : String(error));
@@ -123,7 +127,13 @@ export const useDiscardPile = create<DiscardState>()((set, get) => {
         const summary = await discardSummary(scanId, [...ids]);
         if (seq !== refreshSeq || get().scanId !== scanId) return;
         const pruned = pruneIds(get().ids, summary);
-        set({ summary, ids: pruned, idSet: pruned === get().ids ? get().idSet : new Set(pruned) });
+        const [refused] = summary.refused;
+        set({
+          summary,
+          ids: pruned,
+          idSet: pruned === get().ids ? get().idSet : new Set(pruned),
+          ...(refused && { refusal: { name: refused.name, protection: refused.protection } }),
+        });
       } catch {
         // The scan changed under us; `bindScan` resets the queue.
       }

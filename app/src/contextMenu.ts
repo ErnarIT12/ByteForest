@@ -57,6 +57,8 @@ export type MenuAction =
 
 export type MenuEntry =
   | { type: 'separator' }
+  /** A line of text that explains the entries above it. */
+  | { type: 'note'; text: string }
   | {
       type: 'item';
       action: MenuAction;
@@ -68,7 +70,8 @@ export type MenuEntry =
     };
 
 /**
- * The entries for one node. The root cannot be trashed or queued, so it gets neither entry.
+ * The entries for one node. The root cannot be trashed or queued, so it gets neither entry;
+ * for a protected place or a snapshot both are disabled and a note says why.
  * `queued` turns "Add to Discard Pile" into "Remove from Discard Pile".
  */
 export function buildMenuEntries(
@@ -78,6 +81,9 @@ export function buildMenuEntries(
   const pathBased = !details.has_native_path;
   // A snapshot view never changes the disk.
   const readOnly = opts.readOnly === true;
+  const blocked = readOnly
+    ? strings.snapshotReadOnly
+    : details.protected && strings.protectedReason[details.protected];
   const entries: MenuEntry[] = [];
   if (details.node.is_dir) {
     entries.push(
@@ -109,19 +115,20 @@ export function buildMenuEntries(
         type: 'item',
         action: opts.queued ? 'discardRemove' : 'discardAdd',
         label: opts.queued ? strings.removeFromDiscardPile : strings.addToDiscardPile,
-        disabled: opts.queued ? false : pathBased || readOnly,
+        disabled: opts.queued ? false : pathBased || !!blocked,
         danger: false,
-        title: readOnly && !opts.queued ? strings.snapshotReadOnly : undefined,
+        title: blocked && !opts.queued ? blocked : undefined,
       },
       {
         type: 'item',
         action: 'trash',
         label: `${opts.isMac ? strings.moveToTrash : strings.moveToRecycleBin}…`,
-        disabled: pathBased || readOnly,
+        disabled: pathBased || !!blocked,
         danger: true,
-        title: readOnly ? strings.snapshotReadOnly : undefined,
+        title: blocked || undefined,
       },
     );
+    if (blocked) entries.push({ type: 'note', text: blocked });
   }
   return entries;
 }

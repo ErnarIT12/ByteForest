@@ -60,6 +60,15 @@
   background: var(--border);
 }
 
+.context-menu-note {
+  max-width: 28ch;
+  margin: 0;
+  padding: 4px 12px 8px;
+  color: var(--text-3);
+  font-size: 0.75rem;
+  line-height: 1.4;
+}
+
 .modal-backdrop {
   position: fixed;
   inset: 0;
