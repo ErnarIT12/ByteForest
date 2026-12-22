@@ -61,8 +61,8 @@ npm --prefix app test -- <файл>            # интерфейс
 
 ### Задача 0. Зависимости с известными уязвимостями
 
-- [ ] `cargo update -p serde_json` до 1.0.157 или новее; `cargo deny check` проходит целиком.
-- [ ] `npm --prefix app audit`: исправить, если правка не ломает мажорные версии.
+- [x] `cargo update -p serde_json` до 1.0.157 или новее; `cargo deny check` проходит целиком.
+- [x] `npm --prefix app audit`: исправить, если правка не ломает мажорные версии.
 
 ### Задача 1. Защищённые места
 
@@ -73,17 +73,19 @@ npm --prefix app test -- <файл>            # интерфейс
 ```rust
 pub enum Protection { System, Programs, Profile, AppData }           // serde: snake_case
 impl ProtectedPlaces {
-    pub fn new(fold_case: bool) -> Self;
+    pub fn new(style: PathStyle) -> Self;                            // Windows, Mac, Unix
     pub fn keep(self, path: &str, why: Protection) -> Self;          // сама папка и все её родители
     pub fn keep_tree(self, path: &str, why: Protection) -> Self;     // и всё внутри
+    pub fn keep_children(self, path: &str, why: Protection) -> Self; // папка и всё прямо в ней
     pub fn allow_inside(self, path: &str) -> Self;                   // исключение внутри keep_tree
+    pub fn allow_file(self, path: &str) -> Self;
     pub fn check(&self, path: &str) -> Option<Protection>;
 }
-pub fn places::for_this_machine() -> &'static ProtectedPlaces;       // пути берутся у системы, не угадываются
+pub fn places::protection_of(path: &Path) -> Option<Protection>;     // пути берутся у системы, не угадываются
 ```
 
-- [ ] Тесты: `a_kept_folder_and_its_ancestors_stay`, `contents_of_a_kept_folder_can_go`, `a_kept_tree_stays_except_allowed_places`, `case_and_separator_do_not_matter_on_windows`, `the_mac_data_volume_is_the_same_place`, `a_longer_name_is_not_protected`.
-- [ ] `trash_target` отказывает с причиной; меню и инспектор показывают пункт недоступным, а не ошибку после нажатия.
+- [x] Тесты: `a_kept_folder_and_its_ancestors_stay`, `contents_of_a_kept_folder_can_go`, `a_kept_tree_stays_except_allowed_places`, `case_and_separator_do_not_matter_on_windows`, `the_mac_data_volume_is_the_same_place`, `a_longer_name_is_not_protected`.
+- [x] `trash_target` отказывает с причиной; меню и инспектор показывают пункт недоступным, а не ошибку после нажатия.
 
 ### Задача 2. Клавиша удаления не поднимается по дереву
 
