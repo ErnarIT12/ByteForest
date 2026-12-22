@@ -577,12 +577,12 @@ mod tests {
             current_source(&state),
             Ok(Source::Snapshot { created_unix_ms: 9 })
         );
-        let denied = crate::commands::trash_target_live(&state, 3, 1);
+        let denied = crate::trashing::trash_target_live(&state, 3, 1);
         assert_eq!(denied, Err(SNAPSHOT_READ_ONLY.to_owned()));
         set(Source::Live);
         // Live results get past the guard (the path itself may still be refused).
         assert_ne!(
-            crate::commands::trash_target_live(&state, 3, 1),
+            crate::trashing::trash_target_live(&state, 3, 1),
             Err(SNAPSHOT_READ_ONLY.to_owned())
         );
     }
