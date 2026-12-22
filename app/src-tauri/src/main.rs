@@ -11,6 +11,7 @@ mod logging;
 mod settings;
 mod state;
 mod system_overview;
+mod trashing;
 mod window_setup;
 
 #[tauri::command]
@@ -50,9 +51,9 @@ fn main() {
             commands::node_details,
             commands::application_icon,
             commands::copy_node_path,
-            commands::move_node_to_trash,
-            commands::move_nodes_to_trash,
-            commands::discard_summary,
+            trashing::move_node_to_trash,
+            trashing::move_nodes_to_trash,
+            trashing::discard_summary,
             commands::reveal_node_in_file_manager,
             commands::get_treemap,
             commands::get_sunburst,
