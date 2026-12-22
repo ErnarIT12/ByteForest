@@ -10,6 +10,7 @@ mod diff;
 mod dupes;
 mod exclude;
 mod flags;
+mod protect;
 mod record;
 mod remove;
 mod report;
@@ -34,6 +35,7 @@ pub use exclude::{
     normalize_patterns,
 };
 pub use flags::NodeFlags;
+pub use protect::{PathStyle, ProtectedPlaces, Protection};
 pub use record::EntryRecord;
 pub use remove::{RemoveError, Removed};
 pub use report::{MAX_REPORT_DEPTH, MAX_REPORT_ROWS, Report, ReportOptions, ReportRow, write_csv};
