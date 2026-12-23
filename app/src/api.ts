@@ -102,6 +102,8 @@ export interface Rect {
   is_dir: boolean;
   /** Category of a file; null for folders. */
   category: FileCategory | null;
+  /** Last change of a file as a Windows FILETIME; 0 when it is not known and for folders. */
+  modified: number;
   /** Set only while comparing with a snapshot, and only when something changed. */
   diff?: NodeDiff | null;
 }
@@ -123,6 +125,8 @@ export interface SunburstArc {
   end: number;
   is_dir: boolean;
   category: FileCategory | null;
+  /** As in `Rect`; 0 for the merged arc too. */
+  modified: number;
   diff?: NodeDiff | null;
 }
 
@@ -478,7 +482,7 @@ export type ThemePreference = 'dark' | 'light' | 'system';
 export type AccentPreference = 'silver' | 'copper' | 'brass';
 export type BackgroundPreference = 'graphite' | 'carbon' | 'neutral';
 export type MapPalette = 'metals' | 'monochrome' | 'high_contrast';
-export type MapColorMode = 'depth' | 'category';
+export type MapColorMode = 'depth' | 'category' | 'age';
 export type Density = 'comfortable' | 'compact';
 export type ReduceMotion = 'system' | 'on' | 'off';
 export type UiScale = 90 | 100 | 110 | 125;

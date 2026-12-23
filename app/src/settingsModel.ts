@@ -102,7 +102,7 @@ export function normalizeMapPalette(value: unknown): MapPalette {
 }
 
 export function normalizeMapColorMode(value: unknown): MapColorMode {
-  return value === 'depth' || value === 'category' ? value : DEFAULT_SETTINGS.map_color_mode;
+  return value === 'depth' || value === 'category' || value === 'age' ? value : DEFAULT_SETTINGS.map_color_mode;
 }
 
 export function normalizeDensity(value: unknown): Density {

@@ -1,25 +1,35 @@
-import { useEffectiveTheme, useMapPalette } from '../hooks/useSettings';
+import { useMapLook } from '../hooks/useMapLook';
+import type { MapLook } from '../mapColors';
+import { CATEGORIES, ageColor, categoryColor } from '../metals';
 import { strings } from '../strings';
-import { CATEGORIES, categoryColor } from '../metals';
 
-/** Names the file-type colours of the treemap (shown in the "File types" mode). */
-export function TreemapLegend() {
-  const theme = useEffectiveTheme();
-  const palette = useMapPalette();
-  return (
+/** Key of the colors in `look`. Those that only tell folders apart mean nothing by themselves. */
+export function ColorLegend({ look: { theme, palette, mode } }: { look: MapLook }) {
+  if (mode === 'depth') return null;
+  const entry = (name: string, color: string) => (
+    <li key={name}>
+      <span className="legend-swatch" aria-hidden="true" style={{ background: color }} />
+      {name}
+    </li>
+  );
+  if (mode === 'category') return (
     <ul className="treemap-legend" aria-label={strings.legendLabel}>
-      {CATEGORIES.map((category) => (
-        <li key={category}>
-          <span
-            className="legend-swatch"
-            aria-hidden="true"
-            style={{ background: categoryColor(theme, category, 'file', palette) }}
-          />
-          {strings.categoryNames[category]}
-        </li>
-      ))}
+      {CATEGORIES.map((category) => entry(strings.categoryNames[category], categoryColor(theme, category, 'file', palette)))}
     </ul>
   );
+  return (
+    <div className="treemap-legend">
+      <span id="age-legend">{strings.legendAge}</span>
+      <ol aria-labelledby="age-legend">
+        {strings.ageSteps.map((name, step) => entry(name, ageColor(theme, step, 'file', palette)))}
+        {entry(strings.ageUnknown, ageColor(theme, null, 'file', palette))}
+      </ol>
+    </div>
+  );
+}
+
+export function TreemapLegend() {
+  return <ColorLegend look={useMapLook()} />;
 }
 
 /** Key of the change marks of the map, shown while comparing with a snapshot. */

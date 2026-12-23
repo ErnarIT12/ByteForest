@@ -13,7 +13,9 @@ const rect = (
   w: number,
   h: number,
   isDir = true,
-): Rect => ({ id, parent, name: `n${id}`, size: w * h, x, y, w, h, depth, is_dir: isDir, category: isDir ? null : 'other' });
+): Rect => ({
+  id, parent, name: `n${id}`, size: w * h, x, y, w, h, depth, is_dir: isDir, category: isDir ? null : 'other', modified: 0,
+});
 
 // Focused folder 10 with two top-level children; folder 11 holds file 13.
 const rects = [

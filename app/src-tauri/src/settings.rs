@@ -50,13 +50,15 @@ pub enum MapPalette {
     HighContrast,
 }
 
-/// How the disk map colors tiles (`depth` = by folder, `category` = by file type).
+/// How the disk map colors tiles (`depth` = by folder, `category` = by file type, `age` = by the
+/// time since the last change).
 #[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq, Eq, Default)]
 #[serde(rename_all = "snake_case")]
 pub enum MapColorMode {
     #[default]
     Depth,
     Category,
+    Age,
 }
 
 /// Row height and spacing density.
@@ -569,7 +571,7 @@ mod tests {
             accent: AccentPreference::Copper,
             background: BackgroundPreference::Carbon,
             map_palette: MapPalette::HighContrast,
-            map_color_mode: MapColorMode::Category,
+            map_color_mode: MapColorMode::Age,
             density: Density::Compact,
             ui_scale: 110,
             reduce_motion: ReduceMotion::On,
@@ -589,6 +591,7 @@ mod tests {
             text.contains("\"map_palette\": \"high_contrast\""),
             "{text}"
         );
+        assert!(text.contains("\"map_color_mode\": \"age\""), "{text}");
         assert!(text.contains("\"ui_scale\": 110"), "{text}");
     }
 

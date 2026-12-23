@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { OTHER_ARC_ID, type SunburstArc } from './api';
 import {
-  arcColor,
+  arcColors,
   arcRadii,
   buildSunburstLayout,
   isNodeArc,
@@ -13,7 +13,8 @@ import {
   sunburstGeometry,
   sunburstHitTest,
 } from './sunburstPaint';
-import { categoryColor, treemapColor } from './metals';
+import type { MapLook } from './mapColors';
+import { ageColor, categoryColor, treemapColor } from './metals';
 
 const TAU = Math.PI * 2;
 
@@ -35,8 +36,10 @@ const arc = (
   end,
   is_dir: isDir,
   category: isDir ? null : 'video',
+  modified: 0,
   ...extra,
 });
+const look = (theme: MapLook['theme'], mode: MapLook['mode']): MapLook => ({ theme, mode, palette: 'metals', taken: 1 });
 
 // Focus 1. Ring 1: dir 10 (0..π), file 11 (π..1.5π), other (1.5π..2π).
 // Ring 2: files 20 and 21 inside dir 10.
@@ -155,25 +158,23 @@ describe('sunburst hit test', () => {
   });
 });
 
-describe('arcColor', () => {
+describe('arcColors', () => {
   const dir = arcs[0];
   const file = arcs[3];
-  it('uses the treemap palette by first-ring slot and depth in folder mode', () => {
-    expect(arcColor('dark', 'depth', file, 3)).toBe(treemapColor('dark', 3, 2, 'file'));
-    expect(arcColor('light', 'depth', dir, 1)).toBe(treemapColor('light', 1, 1, 'header'));
-    expect(arcColor('dark', 'depth', file, 3)).not.toBe(arcColor('dark', 'depth', dir, 3));
-  });
 
-  it('colours files by category and keeps folders neutral in file type mode', () => {
-    expect(arcColor('light', 'category', file, 3)).toBe(categoryColor('light', 'video', 'file'));
-    expect(arcColor('light', 'category', dir, 3)).toBe(categoryColor('light', null, 'header'));
-    expect(arcColor('light', 'category', dir, 0)).toBe(arcColor('light', 'category', dir, 5));
+  it('gives folders the shade of a name strip and files that of a tile', () => {
+    expect(arcColors(look('dark', 'depth'))(file, 3)).toBe(treemapColor('dark', 3, 2, 'file'));
+    expect(arcColors(look('light', 'depth'))(dir, 1)).toBe(treemapColor('light', 1, 1, 'header'));
+    expect(arcColors(look('light', 'category'))(file, 3)).toBe(categoryColor('light', 'video', 'file'));
+    expect(arcColors(look('light', 'category'))(dir, 3)).toBe(categoryColor('light', null, 'header'));
+    expect(arcColors(look('light', 'age'))(dir, 3)).toBe(ageColor('light', null, 'header'));
   });
 
   it('draws the merged arc neutral in every mode', () => {
     const other = arcs[2];
-    expect(arcColor('dark', 'depth', other, 2)).toBe(categoryColor('dark', null, 'file'));
-    expect(arcColor('dark', 'category', other, 2)).toBe(categoryColor('dark', null, 'file'));
+    expect(arcColors(look('dark', 'depth'))(other, 2)).toBe(categoryColor('dark', null, 'file'));
+    expect(arcColors(look('dark', 'category'))(other, 2)).toBe(categoryColor('dark', null, 'file'));
+    expect(arcColors(look('dark', 'age'))(other, 2)).toBe(ageColor('dark', null, 'file'));
   });
 });
 
@@ -234,13 +235,14 @@ describe('paintSunburst', () => {
       }
       const l = buildSunburstLayout(many, root, 1, 800, 800);
       const { ctx, calls } = stubContext();
-      paintSunburst(ctx, l, 'dark', 'category', colors, null);
+      const dark = look('dark', 'category');
+      paintSunburst(ctx, l, dark, colors, null);
       // All files are "video": a single colour group.
       expect(calls.filter((c) => c.startsWith('fill(1)')).length).toBe(1);
       expect(calls.filter((c) => c.startsWith('stroke(1)')).length).toBe(1);
-      // A second paint with the same theme and mode reuses the cached paths.
+      // A second paint with the same look reuses the cached paths.
       const again = stubContext();
-      paintSunburst(again.ctx, l, 'dark', 'category', colors, null);
+      paintSunburst(again.ctx, l, dark, colors, null);
       expect(again.calls.length).toBeLessThanOrEqual(calls.length);
     } finally {
       vi.unstubAllGlobals();
@@ -256,7 +258,7 @@ describe('paintSunburst', () => {
       }));
       const l = buildSunburstLayout(changed, root, 2, 800, 800);
       const { ctx } = stubContext();
-      paintSunburst(ctx, l, 'light', 'depth', colors, { grow: '#9a3412', shrink: '#17663a', halo: '#ffffff' });
+      paintSunburst(ctx, l, look('light', 'depth'), colors, { grow: '#9a3412', shrink: '#17663a', halo: '#ffffff' });
       paintSunburstHighlights(ctx, l, 3, true, 4, [0, 3], {
         accent: '#ffffff',
         hoverFill: '#ffffff',

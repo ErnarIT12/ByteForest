@@ -14,9 +14,9 @@ import { useDiscardPile } from '../discardPile';
 import { useFileActions } from '../fileActions';
 import { formatBytes } from '../format';
 import { useCanvasFontsReady } from '../hooks/useCanvasFontsReady';
-import { useUiScale, useEffectiveTheme, useAccent, useBackground, useMapPalette } from '../hooks/useSettings';
 import { useDebouncedSize } from '../hooks/useDebouncedSize';
-import { useTreemapColorMode } from '../hooks/useTreemapColorMode';
+import { useMapLook } from '../hooks/useMapLook';
+import { useUiScale, useAccent, useBackground } from '../hooks/useSettings';
 import { useAppStore } from '../store';
 import { strings } from '../strings';
 import { largestChildArc, parentArc, siblingArc } from '../sunburstNav';
@@ -48,12 +48,10 @@ export function SunburstCanvas() {
   const comparing = useAppStore((s) => s.baseline !== null);
   const canGoUp = useAppStore((s) => s.focusPath.length > 1);
   const queuedIds = useDiscardPile((s) => s.idSet);
-  const theme = useEffectiveTheme();
+  const look = useMapLook();
   const scale = useUiScale() / 100;
   const accent = useAccent();
   const surfaceBg = useBackground();
-  const mapPalette = useMapPalette();
-  const colorMode = useTreemapColorMode();
   const fontsReady = useCanvasFontsReady();
 
   const wrapRef = useRef<HTMLDivElement>(null);
@@ -98,7 +96,7 @@ export function SunburstCanvas() {
     };
   }, [focusId, scanId, size, generation, baselineSeq]);
 
-  // Base layer: every arc, repainted only for a new layout, theme or colour mode.
+  // Base layer: every arc, repainted only for a new layout or look.
   useEffect(() => {
     const canvas = baseRef.current;
     const ctx = canvas?.getContext('2d');
@@ -114,8 +112,7 @@ export function SunburstCanvas() {
     paintSunburst(
       ctx,
       layout,
-      theme,
-      colorMode,
+      look,
       {
         background: token('--tm-bg'),
         centerFill: token('--surface-raised'),
@@ -129,10 +126,9 @@ export function SunburstCanvas() {
             halo: token('--tm-sel-inner'),
           }
         : null,
-      mapPalette,
       scale,
     );
-  }, [layout, theme, surfaceBg, mapPalette, colorMode, comparing, fontsReady, scale]);
+  }, [layout, look, surfaceBg, comparing, fontsReady, scale]);
 
   // Overlay: hover, selection and Discard Pile markers.
   const hoverIndex = hover?.hit.zone === 'arc' ? hover.hit.index : -1;
@@ -166,7 +162,7 @@ export function SunburstCanvas() {
       selectedInner: token('--tm-sel-inner'),
       queued: token('--tm-discard'),
     });
-  }, [layout, hoverIndex, hoverCenter, selectedIndex, queuedIndexes, theme, accent, surfaceBg]);
+  }, [layout, hoverIndex, hoverCenter, selectedIndex, queuedIndexes, look.theme, accent, surfaceBg]);
 
   const hitAt = (e: MouseEvent<HTMLElement>): SunburstHit => {
     if (!layout) return { zone: 'none' };

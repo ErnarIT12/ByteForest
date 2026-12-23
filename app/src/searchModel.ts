@@ -1,4 +1,5 @@
 /** What the Largest files screen looks for: pure helpers without UI or IPC. */
+import { AGE_LIMITS } from './age';
 import type { FileCategory, FileFilter, SearchKind, SearchResults, SearchSort } from './api';
 import { formatBytes, formatInt } from './format';
 import { strings } from './strings';
@@ -60,10 +61,7 @@ export const MIN_SIZES: readonly { value: number; label: string }[] = [
 /** In days. */
 export const AGES: readonly { value: number; label: string }[] = [
   { value: 0, label: strings.searchAnyAge },
-  { value: 182, label: strings.searchUnchanged('6 months') },
-  { value: 365, label: strings.searchUnchanged('1 year') },
-  { value: 730, label: strings.searchUnchanged('2 years') },
-  { value: 1826, label: strings.searchUnchanged('5 years') },
+  ...AGE_LIMITS.map((value, i) => ({ value, label: strings.searchUnchanged(strings.ageLimits[i]) })),
 ];
 
 /** The folder that a search in the scan `scanId` is limited to, or null. */

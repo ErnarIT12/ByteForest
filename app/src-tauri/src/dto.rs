@@ -83,6 +83,8 @@ pub struct TreemapRect {
     pub is_dir: bool,
     /// File category; `None` for directories.
     pub category: Option<bf_core::FileCategory>,
+    /// Last change of a file as a Windows FILETIME; 0 when it is not known and for directories.
+    pub modified: i64,
     /// How the node changed since the snapshot being compared against; `None` when not
     /// comparing or nothing changed.
     pub diff: Option<DiffDto>,
@@ -106,6 +108,9 @@ pub struct SunburstArcDto {
     pub is_dir: bool,
     /// File category; `None` for directories and the "other" arc.
     pub category: Option<bf_core::FileCategory>,
+    /// Last change of a file as a Windows FILETIME; 0 when it is not known, for directories and
+    /// for the "other" arc.
+    pub modified: i64,
     pub diff: Option<DiffDto>,
 }
 

@@ -1,5 +1,4 @@
 import { useEffect, useRef, useState } from 'react';
-import { setTreemapColorMode, useTreemapColorMode } from '../hooks/useTreemapColorMode';
 import { locateNode, type ChangeEntry, type LocationStep, type NodeView } from '../api';
 import { focusTree } from '../showNode';
 import { useAppStore } from '../store';
@@ -14,6 +13,7 @@ import { FilesView } from './FilesView';
 import { NodeDetailsPanel } from './NodeDetailsPanel';
 import { ScanTotals } from './ScanTotals';
 import { strings } from '../strings';
+import { MapColorToggle } from './MapColorToggle';
 import { MapViewToggle } from './MapViewToggle';
 import { Splitter } from './Splitter';
 import { TreemapCanvas } from './TreemapCanvas';
@@ -60,7 +60,6 @@ export function Explorer({ root, scanId, split, onSplitChange }: {
   const [treeShare, setTreeShare] = useState(0.43);
   const view = useAppStore((s) => s.resultView);
   const comparing = useAppStore((s) => s.baseline !== null);
-  const colorMode = useTreemapColorMode();
   const revealSeq = useAppStore((s) => (s.reveal?.showTree ? s.reveal.seq : 0));
 
   // Keyed local state resets cleanly when the view or the reveal request changes without
@@ -158,18 +157,13 @@ export function Explorer({ root, scanId, split, onSplitChange }: {
         <div className="map-toolbar">
           <MapViewToggle />
           <Breadcrumbs />
-          <div className="segmented" role="group" aria-label={strings.colorModeLabel}>
-            <button type="button" aria-pressed={colorMode === 'depth'}
-              onClick={() => setTreemapColorMode('depth')}>{strings.colorModeFolders}</button>
-            <button type="button" aria-pressed={colorMode === 'category'}
-              onClick={() => setTreemapColorMode('category')}>{strings.colorModeTypes}</button>
-          </div>
+          <MapColorToggle />
           <button type="button" className="map-mode" aria-controls="result-browser"
             aria-expanded={!mapOnly} onClick={() => setMapOnly(!mapOnly)}>
             {mapOnly ? 'Show file list' : 'Expand map'}
           </button>
         </div>
-        {colorMode === 'category' && <TreemapLegend />}
+        <TreemapLegend />
         {comparing && <DiffLegend />}
         <DiskMapCanvas />
       </section>

@@ -1,12 +1,14 @@
 /// <reference types="node" />
 import { describe, expect, it } from 'vitest';
 import { readFileSync } from 'node:fs';
+import { AGE_LIMITS } from './age';
 import type { AccentPreference, BackgroundPreference } from './api';
 import { contrastRatio, mixSrgb } from './contrast';
 import {
   CATEGORIES,
   FOLDER_METALS,
   MAP_PALETTES,
+  ageColor,
   categoryColor,
   labelColors,
   treemapColor,
@@ -237,6 +239,38 @@ describe('treemap and map palette label contrast across all palettes', () => {
   }
 });
 
+describe('steps of age across all palettes and backgrounds', () => {
+  const ages = Array.from({ length: AGE_LIMITS.length + 1 }, (_, step) => step);
+  for (const palette of MAP_PALETTES) {
+    for (const theme of THEMES) {
+      const steps = ages.map((step) => ageColor(theme, step, 'file', palette));
+
+      it(`${palette} ${theme} labels meet AA on every step, and on what has no age`, () => {
+        const neutral = (['file', 'header', 'dirFill'] as const).map((role) => ageColor(theme, null, role, palette));
+        for (const fill of [...steps, ...neutral]) {
+          const label = labelColors(fill);
+          expect(contrastRatio(fill, label.main), `${fill} main`).toBeGreaterThanOrEqual(4.5);
+          expect(contrastRatio(fill, label.sub), `${fill} sub`).toBeGreaterThanOrEqual(4.5);
+        }
+      });
+
+      it(`${palette} ${theme} steps stand out more with age, and all of them more than folders`, () => {
+        for (const bg of BACKGROUNDS) {
+          const map = tok(theme, 'tm-bg', undefined, bg);
+          // From the background: a folder, a file without a date, then the steps of age.
+          const ladder = [ageColor(theme, null, 'dirFill', palette), ageColor(theme, null, 'file', palette), ...steps]
+            .map((fill) => contrastRatio(fill, map));
+          ladder.slice(1).forEach((contrast, i) => {
+            // A step of 1.2 is about what the eye needs to tell two tiles apart that do not touch.
+            const least = i === 0 ? 1.1 : 1.2;
+            expect(contrast / ladder[i], `${bg} ${i}`).toBeGreaterThanOrEqual(least);
+          });
+        }
+      });
+    }
+  }
+});
+
 describe('snapshot change, danger, sidebar, and platter ring contrast across backgrounds', () => {
   for (const theme of THEMES) {
     for (const bg of BACKGROUNDS) {
@@ -321,6 +355,10 @@ describe('Discard Pile marker contrast across all palettes and backgrounds', () 
                 const fill = treemapColor(theme, slot, depth, role, palette);
                 expect(contrastRatio(marker, fill), `${theme}/${bg}/${palette} ${role} ${fill}`).toBeGreaterThanOrEqual(3);
               }
+            }
+            for (const step of [0, 1, 2, 3, 4, null]) {
+              const fill = ageColor(theme, step, role, palette);
+              expect(contrastRatio(marker, fill), `${theme}/${bg}/${palette} ${role} age ${step} ${fill}`).toBeGreaterThanOrEqual(3);
             }
             for (const category of [...CATEGORIES, null]) {
               const fill = categoryColor(theme, category, role, palette);

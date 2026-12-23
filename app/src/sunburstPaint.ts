@@ -2,11 +2,11 @@
  * Sunburst geometry, hit testing and Canvas 2D painting. Everything works in device pixels;
  * angles are radians clockwise from 12 o'clock, as delivered by the backend.
  *
- * Painting is batched: arcs sharing a colour go into one `Path2D`, cached per layout, theme
- * and colour mode, so a repaint is one fill and one stroke per colour (about a hundred calls
+ * Painting is batched: arcs sharing a colour go into one `Path2D`, cached per layout and look,
+ * so a repaint is one fill and one stroke per colour (about a hundred calls
  * for 20 000 arcs) and hover/selection never touch the base layer.
  */
-import { OTHER_ARC_ID, type FileCategory, type MapPalette, type SunburstArc } from './api';
+import { OTHER_ARC_ID, type SunburstArc } from './api';
 import {
   MAX_MARKED,
   applyMarkStyle,
@@ -18,10 +18,10 @@ import {
   type DiffColors,
   type DiffTone,
 } from './diffMarks';
-import type { ColorMode } from './hooks/useTreemapColorMode';
 import { formatBytes } from './format';
 import type { Crumb } from './store';
-import { FOLDER_METALS, categoryColor, labelColors, treemapColor, type Role, type Theme } from './metals';
+import { tileColors, type MapLook, type Tile } from './mapColors';
+import { FOLDER_METALS, categoryColor, labelColors } from './metals';
 import { hatchLines } from './treemapPaint';
 import { MONO_FONT, UI_FONT } from './canvasFonts';
 
@@ -203,18 +203,13 @@ export function arcRadii(layout: SunburstLayout, i: number): { r0: number; r1: n
 
 // ---- Colours ----------------------------------------------------------------------------
 
-/** Fill of an arc. Folders use the header shade and files the file shade of the treemap. */
-export function arcColor(
-  theme: Theme,
-  mode: ColorMode,
-  arc: Pick<SunburstArc, 'id' | 'is_dir' | 'category' | 'depth'>,
-  slot: number,
-  palette: MapPalette = 'metals',
-): string {
-  const role: Role = arc.is_dir ? 'header' : 'file';
-  if (arc.id === OTHER_ARC_ID) return categoryColor(theme, null, 'file', palette);
-  if (mode === 'category') return categoryColor(theme, arc.category as FileCategory | null, role, palette);
-  return treemapColor(theme, slot, arc.depth, role, palette);
+/** Fills of the arcs. Folders use the header shade and files the file shade of the treemap. */
+export function arcColors(look: MapLook): (arc: Tile & Pick<SunburstArc, 'id' | 'is_dir'>, slot: number) => string {
+  const colorOf = tileColors(look);
+  // The merged arc has neither a type nor an age, but a place it would take the colour from.
+  const merged = look.mode === 'depth' ? categoryColor(look.theme, null, 'file', look.palette) : null;
+  return (arc, slot) =>
+    (merged !== null && arc.id === OTHER_ARC_ID ? merged : colorOf(arc, slot, arc.is_dir ? 'header' : 'file'));
 }
 
 // ---- Path building ----------------------------------------------------------------------
@@ -240,18 +235,18 @@ interface ColorGroup {
   stroke: Path2D;
 }
 
-const prepared = new WeakMap<SunburstLayout, { key: string; groups: ColorGroup[] }>();
+const prepared = new WeakMap<SunburstLayout, { look: MapLook; groups: ColorGroup[] }>();
 
-function groupsFor(layout: SunburstLayout, theme: Theme, mode: ColorMode, palette: MapPalette): ColorGroup[] {
-  const key = `${theme}|${palette}|${mode}`;
+function groupsFor(layout: SunburstLayout, look: MapLook): ColorGroup[] {
   const hit = prepared.get(layout);
-  if (hit && hit.key === key) return hit.groups;
+  if (hit && hit.look === look) return hit.groups;
+  const colorOf = arcColors(look);
   const byColor = new Map<string, ColorGroup>();
   const { arcs, slot, cx, cy, dpr } = layout;
   for (let i = 0; i < arcs.length; i += 1) {
     const a = arcs[i];
     if (!(a.end > a.start)) continue;
-    const color = arcColor(theme, mode, a, slot[i], palette);
+    const color = colorOf(a, slot[i]);
     let g = byColor.get(color);
     if (!g) {
       g = { color, fill: new Path2D(), stroke: new Path2D() };
@@ -264,7 +259,7 @@ function groupsFor(layout: SunburstLayout, theme: Theme, mode: ColorMode, palett
     if ((a.end - a.start) * r0 >= 3 * dpr) traceArc(g.stroke, cx, cy, r0, r1, a0, a1);
   }
   const groups = [...byColor.values()];
-  prepared.set(layout, { key, groups });
+  prepared.set(layout, { look, groups });
   return groups;
 }
 
@@ -322,11 +317,9 @@ export interface SunburstColors {
 export function paintSunburst(
   ctx: CanvasRenderingContext2D,
   layout: SunburstLayout,
-  theme: Theme,
-  mode: ColorMode,
+  look: MapLook,
   colors: SunburstColors,
   diffColors: DiffColors | null,
-  palette: MapPalette = 'metals',
   scale = 1,
 ): void {
   const { arcs, slot, cx, cy, hole, ring } = layout;
@@ -336,7 +329,7 @@ export function paintSunburst(
   ctx.fillStyle = colors.background;
   ctx.fillRect(0, 0, layout.width, layout.height);
 
-  const groups = groupsFor(layout, theme, mode, palette);
+  const groups = groupsFor(layout, look);
   ctx.strokeStyle = colors.background;
   ctx.lineWidth = Math.max(1, Math.round(dpr));
   ctx.lineJoin = 'round';
@@ -353,6 +346,7 @@ export function paintSunburst(
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
   const marks = diffColors ? markLevels(layout) : null;
+  const colorOf = arcColors(look);
   for (let i = 0; i < arcs.length; i += 1) {
     const a = arcs[i];
     const span = a.end - a.start;
@@ -360,7 +354,7 @@ export function paintSunburst(
     const mid = (r0 + r1) / 2;
     const room = labelRoom(span * mid, ring, mid, lineH, minRoom);
     if (!room) continue;
-    const fill = arcColor(theme, mode, a, slot[i], palette);
+    const fill = colorOf(a, slot[i]);
     let text = a.name;
     if (a.id === OTHER_ARC_ID) text = '…';
     else if (marks?.levels[i] === 2) {

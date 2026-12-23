@@ -67,6 +67,7 @@ Theme tokens live in `app/src/styles.css`, data-visualization colors in `app/src
   - `pewter` → `codebuild`
   - `slate` → `system`
   - `gunmetal` → `other`
+- **Age of files**: the map colored by age uses five steps of copper (`AGE_COPPER`, for every map palette and theme), the older the further from the background. Folders and files without a date stay neutral.
 - **Typography**: locally bundled Geist (`--font`: `'Geist Variable'`) and Geist Mono (`--mono`: `'Geist Mono Variable'`) with `font-variant-numeric: tabular-nums`. Use `--mono` for figures, sizes, percentages, timestamps, and paths.
 - **Scale & geometry**: font weights `400` and `500` only; sentence case for labels and headings; 4px spacing grid; radii `--radius` (`8px`), `--radius-lg` (`12px`), and `--radius-panel` (`14px`) (plus `--radius-sm` `4px` for small badges/bars).
 - **Icons**: Lucide icons inherit the text-role color (`--text`, `--text-2`, `--text-3`).
