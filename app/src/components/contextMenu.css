@@ -28,7 +28,6 @@
   text-align: left;
   overflow-wrap: anywhere;
   cursor: default;
-  transition: background-color var(--ease-ui), color var(--ease-ui);
 }
 
 .context-menu-item:hover:not([aria-disabled='true']) {

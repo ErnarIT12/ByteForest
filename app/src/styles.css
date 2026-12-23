@@ -636,18 +636,6 @@ main:focus-visible {
 .empty-card .crash-message { font: 400 0.8125rem/1.25rem var(--mono); user-select: text; }
 .empty-card .progress-text { margin: 12px 0 0; }
 .scan-share { height: 4px; margin-top: 16px; }
-:root:not([data-reduced-motion="true"]) .empty-card,
-:root:not([data-reduced-motion="true"]) .app > .explorer {
-  animation: workspace-enter 300ms var(--ease-curve);
-}
-:root:not([data-reduced-motion="true"]) .treemap[data-ready] .treemap-layer {
-  animation: chart-enter 300ms var(--ease-curve);
-}
-@keyframes chart-enter { from { opacity: 0.45; } }
-@keyframes workspace-enter {
-  from { opacity: 0.72; transform: translateY(4px); }
-  to { opacity: 1; transform: translateY(0); }
-}
 .volume-summary {
   display: flex;
   align-items: center;

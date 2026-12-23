@@ -141,7 +141,6 @@
   color: var(--text);
   font-size: 0.75rem;
   text-align: left;
-  transition: background-color var(--ease-ui);
 }
 button.type-row:hover { background: var(--hover); }
 .type-name { display: flex; align-items: center; gap: 8px; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
