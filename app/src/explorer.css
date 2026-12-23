@@ -909,22 +909,29 @@ button.type-row:hover { background: var(--hover); }
 
 /* Scan history view */
 
-.history-content {
-  align-self: start;
-  max-height: 100%;
-  padding: 16px 20px;
-  background: var(--surface);
-  border: 1px solid var(--border);
-  border-radius: var(--radius-lg);
+.comparison > header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
 }
+.comparison h2 { font-variant-numeric: tabular-nums; }
+.comparison h2:focus, .scan-heading h1:focus { outline: none; }
+.changes-more { justify-self: start; margin-top: 12px; }
 .history-content .sidebar-name { font: 400 0.8125rem var(--mono); color: var(--text-2); }
 .history-content .sidebar-list { max-width: 60rem; }
 .history-content .snapshot-row { padding: 4px; border-bottom: 1px solid var(--border); }
-.history-content .file-search { margin-top: 8px; }
-.changes-table { min-width: 340px; }
-.changes-table th:first-child { width: 42%; }
-.changes-table :is(td, th):not(:first-child) { text-align: right; font-variant-numeric: tabular-nums; }
-.changes-table th:last-child { width: 100px; }
+.changes { container-type: inline-size; }
+.explorer-view > .changes > .file-result-summary { padding: 8px 16px; }
+.change-name { display: flex; align-items: center; gap: 8px; }
+.change-name > .delta { flex: none; }
+.changes-table :is(td, th):not(:first-child) { width: 96px; padding-left: 8px; text-align: right; }
+.changes-table :is(td, th):last-child { width: 108px; }
+.changes-table td:not(:first-child) { font-family: var(--mono); }
+/* What was before is what is now less the change. */
+@container (max-width: 480px) {
+  .change-before { display: none; }
+}
 
 /* Duplicate finder view — flat uniform 12px card stack (zero box-inside-box) */
 
