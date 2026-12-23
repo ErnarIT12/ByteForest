@@ -247,9 +247,8 @@ span.kind-icon { display: grid; }
 @container tree (max-width: 27.5rem) {
   .cell.col-files, .comparing .percent { display: none; }
 }
-@container tree (max-width: 17.5rem) {
-  .cell.percent, .comparing .col-size { display: none; }
-}
+@container tree (max-width: 21rem) { .cell.percent { display: none; } }
+@container tree (max-width: 17.5rem) { .comparing .col-size { display: none; } }
 
 /* Splitter */
 
@@ -292,37 +291,41 @@ span.kind-icon { display: grid; }
 .explorer-view[hidden] { display: none; }
 .explorer-view,
 .explorer-view > * { flex: 1; }
-.explorer-modes {
-  display: flex;
-  align-items: center;
-  gap: 4px;
-  padding: 8px 12px;
-  background: var(--surface-raised);
-  border-bottom: 1px solid var(--border);
-}
-.explorer-modes button,
+
+/* The button where the tree has more to load */
 .tree-gap {
-  height: 32px;
+  padding: 1px 4px;
   border: 1px solid transparent;
   border-radius: 6px;
-  padding: 0 12px;
   background: transparent;
   color: var(--text-2);
   font-size: 0.8125rem;
   font-weight: 500;
-  transition: background-color var(--ease-ui), border-color var(--ease-ui), color var(--ease-ui);
+  transition: background-color var(--ease-ui);
 }
-.explorer-modes button:hover,
 .tree-gap:hover { background: var(--hover); }
-.explorer-modes button[aria-pressed="true"] {
-  border-color: var(--border-strong);
-  background: var(--surface);
-  color: var(--text);
-  font-weight: 500;
-}
-.tree-gap { height: auto; padding: 1px 4px; }
 
-/* Snapshot comparison: change text and badge, banner */
+/* What a comparison or a snapshot has to say above the tree or a list */
+.result-banner {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 12px;
+  background: var(--surface-raised);
+  border-bottom: 1px solid var(--border);
+  font-size: 0.75rem;
+  font-variant-numeric: tabular-nums;
+}
+.result-banner > span {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.snapshot-badge { margin-left: 8px; }
+
+/* What changed since a snapshot, as text or as a badge */
 
 .delta {
   font-style: normal;
@@ -340,39 +343,10 @@ span.kind-icon { display: grid; }
   font-size: 0.75rem;
   font-weight: 500;
 }
-.compare-banner {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-  padding: 8px 12px;
-  background: var(--surface-raised);
-  border-bottom: 1px solid var(--border);
-  font-size: 0.75rem;
-}
-.compare-text {
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.compare-banner .btn {
-  height: 32px;
-  min-width: 56px;
-  padding: 0 12px;
-}
 
 /* Every size, percentage, count and change lines up in columns. */
 .tree-row,
-.changes,
-.compare-banner {
-  font-variant-numeric: tabular-nums;
-}
-
-/* Banner of a result opened from a saved snapshot */
-.snapshot-banner { background: var(--surface-raised); }
-.snapshot-banner .compare-text { white-space: normal; }
-.snapshot-badge { margin-left: 8px; }
+.changes { font-variant-numeric: tabular-nums; }
 
 /* Scan history view */
 
@@ -399,7 +373,7 @@ span.kind-icon { display: grid; }
 }
 
 .scan-totals dd, .cell.num, .cell.date, .percent-text,
-.category-strip small, .changes-summary, .delta, .selection-bar > span {
+.category-strip small, .delta, .selection-bar > span {
   font-family: var(--mono);
 }
 .cell.date, .cell.num { font-size: 0.75rem; }

@@ -163,13 +163,7 @@ export function Explorer({ root, scanId, split, onSplitChange }: {
       {!mapOnly && <Splitter value={split} min={0.45} max={0.82} onChange={onSplitChange} />}
       <section hidden={mapOnly} className="explorer-sidebar" aria-label={strings.resultLabel}>
         <SnapshotBanner />
-        <CompareBanner />
-        {comparing && (
-          <div className="explorer-modes" role="group" aria-label={strings.resultModes}>
-            <button type="button" aria-pressed={!changes} onClick={() => showPane('tree')}>{strings.treeMode}</button>
-            <button type="button" aria-pressed={changes} onClick={() => showPane('changes')}>{strings.changesMode}</button>
-          </div>
-        )}
+        <CompareBanner changes={changes} onShow={showPane} />
         <div className="explorer-view" hidden={changes}>
           <TreePanel root={root} scanId={scanId} />
         </div>

@@ -98,11 +98,13 @@ export function rescanSnapshotTarget(): void {
  * Leaves the comparison view. The back end drops the baseline first, so the views that
  * refetch their rows afterwards no longer receive change data.
  */
-export function stopComparing(): void {
-  clearBaseline().then(
-    () => useAppStore.getState().setBaseline(null),
-    (error: unknown) => fail(strings.snapshotCompareFailed, error),
-  );
+export async function stopComparing(): Promise<void> {
+  try {
+    await clearBaseline();
+    useAppStore.getState().setBaseline(null);
+  } catch (error) {
+    fail(strings.snapshotCompareFailed, error);
+  }
 }
 
 /** Runs a Snapshots menu entry. Actions of other menus are ignored. */
@@ -113,8 +115,7 @@ export function runSnapshotAction(action: MenuAction): Promise<void> {
     case 'snapshotCompare':
       return compareWithFile();
     case 'snapshotStop':
-      stopComparing();
-      return Promise.resolve();
+      return stopComparing();
     default:
       return Promise.resolve();
   }
