@@ -85,7 +85,6 @@
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  transition: background-color var(--ease-ui);
 }
 .matches tr:hover td { background: var(--hover); }
 .matches tr.is-queued td { background: var(--surface-raised); border-block-color: var(--border-strong); }

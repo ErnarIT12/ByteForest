@@ -106,7 +106,6 @@
   font: inherit;
   font-size: 0.875rem;
   text-align: left;
-  transition: background-color var(--ease-ui), border-color var(--ease-ui), color var(--ease-ui);
 }
 .sidebar-item:hover:not(:disabled) { background: var(--hover); }
 .sidebar-item:active:not(:disabled) { background: var(--pressed); }
@@ -124,7 +123,6 @@
 .sidebar-icon {
   flex: none;
   color: var(--text-2);
-  transition: color var(--ease-ui);
 }
 .sidebar-text { display: grid; flex: 1; gap: 2px; min-width: 0; }
 .sidebar-name,

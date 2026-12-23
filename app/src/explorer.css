@@ -134,7 +134,6 @@
   height: var(--tree-row-h, var(--row-h));
   border-radius: 6px;
   font-size: 0.8125rem;
-  transition: background-color var(--ease-ui);
 }
 .tree-row:hover {
   background: var(--hover);
@@ -301,7 +300,6 @@ span.kind-icon { display: grid; }
   color: var(--text-2);
   font-size: 0.8125rem;
   font-weight: 500;
-  transition: background-color var(--ease-ui);
 }
 .tree-gap:hover { background: var(--hover); }
 

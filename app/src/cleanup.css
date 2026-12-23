@@ -132,7 +132,6 @@ p.move-note.danger {
   background: transparent;
   color: var(--text);
   text-align: left;
-  transition: background-color var(--ease-ui);
 }
 .suggestion-path:hover { background: var(--hover); }
 .suggestion-path:active { background: var(--pressed); }
@@ -191,7 +190,6 @@ p.move-note.danger {
   background: transparent;
   color: var(--text);
   text-align: left;
-  transition: background-color var(--ease-ui);
 }
 .queue-item:hover { background: var(--hover); }
 .queue-item:active { background: var(--pressed); }

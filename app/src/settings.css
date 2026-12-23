@@ -43,7 +43,6 @@
   overflow: hidden;
   text-overflow: ellipsis;
   cursor: default;
-  transition: background-color var(--ease-ui), border-color var(--ease-ui), color var(--ease-ui);
 }
 .settings-nav-item:hover {
   background: var(--hover);
