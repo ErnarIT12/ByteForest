@@ -810,7 +810,7 @@ export const strings = {
   mapViewTreemap: 'Treemap',
   mapViewSunburst: 'Sunburst',
   scannedAt: (time: string) => `Scanned ${time}`,
-  topbarTargetLabel: (target: string) => `Scan target: ${target}`,
+  topbarTargetLabel: 'Location:',
   justNow: 'just now',
   minutesAgo: (count: number) => `${count} min ago`,
   hoursAgo: (count: number) => `${count} h ago`,

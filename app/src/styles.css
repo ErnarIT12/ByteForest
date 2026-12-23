@@ -444,27 +444,24 @@ main:focus-visible {
   line-height: 1.25rem;
 }
 .topbar-target {
+  display: flex;
   min-width: 0;
   max-width: 260px;
-  overflow: hidden;
   padding: 4px 12px;
   border: 1px solid var(--border);
   border-radius: var(--radius);
   background: var(--hover);
   color: var(--text);
-  font-size: 0.8125rem;
   font-weight: 500;
   font-variant-numeric: tabular-nums;
-  text-overflow: ellipsis;
-  white-space: nowrap;
 }
+.topbar-target > .path-text { font-size: 0.8125rem; }
 .topbar .btn:not(.primary) { background: var(--surface-raised); }
 .palette-button { flex: none; }
 /* No window controls follow it on a Mac. */
 .palette-button:last-child { margin-inline-end: 12px; }
 .palette-button kbd { color: var(--text-2); font: 400 0.75rem var(--mono); }
 @media (max-width: 1100px) {
-  .topbar-target { max-width: 160px; }
   .topbar .last-scan { display: none; }
 }
 @media (max-width: 1200px) {

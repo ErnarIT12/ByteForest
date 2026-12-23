@@ -4,6 +4,7 @@ import { formatTime, formatUnixMsFull } from '../snapshotsModel';
 import { useAppStore } from '../store';
 import { strings } from '../strings';
 import { FastScanButton } from './FastScanButton';
+import { PathText } from './FileName';
 import { HistoryButtons } from './HistoryButtons';
 import { PaletteButton } from './PaletteButton';
 import { ScanButton } from './ScanButton';
@@ -57,7 +58,10 @@ function ShownTarget() {
   return (
     <>
       {shown && (
-        <span className="topbar-target" title={shown} aria-label={strings.topbarTargetLabel(shown)}>{shown}</span>
+        <span className="topbar-target" title={shown}>
+          <span className="sr-only">{strings.topbarTargetLabel}</span>
+          <PathText path={shown} />
+        </span>
       )}
       {isSnapshot && <span className="badge snapshot-badge">{strings.snapshotBadge}</span>}
       {source.kind === 'live' && source.finished_unix_ms && !scanning && shown === resultTarget && (
