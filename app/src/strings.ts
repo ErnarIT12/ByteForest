@@ -91,9 +91,10 @@ export const strings = {
   settingsShowMoreExclusions: 'Show more exclusions',
   settingsExclusionsEmpty: 'No exclusion patterns',
   settingsAutoSnapshotsLabel: 'Automatic snapshots',
-  settingsAutoSnapshotsDesc: 'Save a local snapshot after every scan for instant reopen and comparison',
+  settingsAutoSnapshotsDesc:
+    'Save a local snapshot after every scan for instant reopen and comparison, and keep the newest of every location',
   settingsAutoSnapshotsKeep: 'Keep',
-  settingsAutoSnapshotsCountLabel: 'Automatic snapshots to keep',
+  settingsAutoSnapshotsCountLabel: 'Automatic snapshots to keep for every location',
   settingsSnapshotsFolderLabel: 'Snapshots folder',
   settingsSnapshotsFolderDesc: 'Open the local folder where automatic snapshots are stored',
   settingsOpenFolder: 'Open folder',
