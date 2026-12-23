@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { DropOverlay } from './components/DropOverlay';
 import { ElevationBar } from './components/ElevationBar';
 import { EmptyState } from './components/EmptyState';
 import { ErrorToast } from './components/ErrorToast';
@@ -70,6 +71,7 @@ export default function App() {
       <ErrorToast />
       <FileActionsHost />
       <ScanAnnouncer />
+      <DropOverlay />
     </div>
   );
 }

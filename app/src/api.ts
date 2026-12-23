@@ -11,6 +11,7 @@
  */
 import { invoke } from '@tauri-apps/api/core';
 import { listen, type UnlistenFn } from '@tauri-apps/api/event';
+import { getCurrentWebview, type DragDropEvent } from '@tauri-apps/api/webview';
 
 /** Order of a directory's children (serde names of the Rust enum). */
 export type SortKey = 'SizeDesc' | 'NameAsc' | 'ModifiedDesc';
@@ -172,6 +173,11 @@ export const MAX_CHILDREN = 1000;
 
 export const listDrives = () => invoke<VolumeSummary[]>('list_drives');
 export const pickFolder = () => invoke<string | null>('pick_folder');
+/** False for files, for network and device paths and for what is not there. */
+export const isLocalFolder = (path: string) => invoke<boolean>('is_local_folder', { path });
+/** Files and folders that are dragged over the window or dropped on it. */
+export const onFileDrag = async (cb: (e: DragDropEvent) => void): Promise<UnlistenFn> =>
+  getCurrentWebview().onDragDropEvent((e) => cb(e.payload));
 export const listUserFolders = () => invoke<UserFolder[]>('user_folders');
 /** Resolves to the scan id. `target` is a drive ("C:", "c:\\", "C") or an existing folder path. */
 export const startScan = (target: string) => invoke<number>('start_scan', { target });
