@@ -2,7 +2,7 @@ import { formatSeconds } from '../format';
 import { useAppStore } from '../store';
 import { strings } from '../strings';
 
-/** Visually hidden live region: announces when a scan starts and how it ended. */
+/** Visually hidden live region: announces when a scan starts and how it ended. A failure tells itself. */
 export function ScanAnnouncer() {
   const scanning = useAppStore((s) => s.scanning);
   const scanTarget = useAppStore((s) => s.scanTarget);
@@ -18,7 +18,6 @@ export function ScanAnnouncer() {
   } else if (outcome === 'done' && stats) {
     text = strings.announceDone(stats.files, formatSeconds(stats.elapsed_ms));
   } else if (outcome === 'cancelled') text = strings.announceCancelled;
-  else if (outcome === 'failed') text = strings.announceFailed;
 
   return (
     <div className="sr-only" role="status" aria-live="polite">

@@ -12,7 +12,6 @@ vi.mock('./api', () => ({
   onScanProgress: vi.fn(),
   onScanDone: vi.fn(),
   onScanError: vi.fn(),
-  SCAN_CANCELLED: 'cancelled',
 }));
 
 import * as api from './api';
@@ -74,7 +73,7 @@ describe('chooseFolderAndScan', () => {
     await chooseFolderAndScan();
     await chooseFolderAndScan();
     expect(api.pickFolder).toHaveBeenCalledTimes(2);
-    expect(useAppStore.getState().error).toBe('no dialog');
+    expect(useAppStore.getState().problem?.text).toBe('no dialog');
   });
 
   it('scans a chosen drive as the drive it is', async () => {
@@ -140,16 +139,15 @@ describe('requestElevation', () => {
     await pending;
     expect(api.restartElevated).toHaveBeenCalledWith('C:');
     expect(useAppStore.getState().elevating).toBe(false);
-    expect(useAppStore.getState().error).toBeNull();
+    expect(useAppStore.getState().problem).toBeNull();
   });
 
-  it('shows a toast for other failures', async () => {
+  it('tells about any other failure', async () => {
     vi.mocked(api.restartElevated).mockRejectedValue('spawn failed');
     await requestElevation('C');
     const s = useAppStore.getState();
     expect(s.elevating).toBe(false);
-    expect(s.error).toBe('spawn failed');
-    expect(s.errorTitle).toBe('Could not restart as administrator');
+    expect(s.problem).toEqual({ title: 'Could not restart as administrator', text: 'spawn failed' });
   });
 
   it('accepts a full drive root and passes it on unchanged', async () => {

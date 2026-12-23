@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import {
-  MAX_DISCARD_IDS, SCAN_CANCELLED, type BatchTrashResult, type DiscardSummary, type NodeView, type ScanDone,
+  MAX_DISCARD_IDS, type BatchTrashResult, type DiscardSummary, type NodeView, type ScanDone,
 } from './api';
 
 const api = vi.hoisted(() => ({
@@ -148,7 +148,7 @@ describe('Discard Pile queue', () => {
     expect(api.moveNodesToTrash).not.toHaveBeenCalled();
     // Cancelled: the shown result is what it was, and so is the queue.
     useAppStore.getState().scanResolved(2);
-    useAppStore.getState().handleError({ scan_id: 2, message: SCAN_CANCELLED });
+    useAppStore.getState().handleError({ scan_id: 2, cause: 'cancelled', message: 'cancelled' });
     await useDiscardPile.getState().requestMoveAll();
     expect(useDiscardPile.getState().confirming?.count).toBe(2);
   });

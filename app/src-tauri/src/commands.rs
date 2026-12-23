@@ -22,7 +22,7 @@ use tauri::{AppHandle, Emitter, Manager, State};
 use crate::autosnap::{self, FinishedScan};
 use crate::dialogs::file_dialog;
 use crate::dto::{
-    BaselineInfo, ChangesDto, ExcludedInfo, NodeViewDto, ScanDone, ScanErrorEvent,
+    BaselineInfo, ChangesDto, ExcludedInfo, NodeViewDto, ScanDone, ScanErrorEvent, ScanProblem,
     ScanProgressEvent, SunburstArcDto, TreemapRect, Unseen, diff_dto,
 };
 use crate::duplicates::{drop_dupes, stop_search};
@@ -39,25 +39,21 @@ const MAX_CHILDREN: u32 = 1000;
 const MAX_HEADER: f32 = 128.0;
 
 /// Parses `C`, `c:`, `C:\` or an existing folder path.
-pub fn parse_target(arg: &str) -> Result<ScanRoot, String> {
+pub fn parse_target(arg: &str) -> Result<ScanRoot, ScanProblem> {
     #[cfg(windows)]
     let arg = arg.trim();
     if arg.trim().is_empty() {
-        return Err("no scan target given".to_string());
+        return Err("no scan target given".into());
     }
     #[cfg(windows)]
     if let Some(letter) = drive_letter(arg) {
         return Ok(ScanRoot::Volume(letter));
     }
     let path = Path::new(arg);
-    if !path.exists() {
-        return Err(format!("path does not exist: {arg}"));
+    if !std::fs::metadata(path)?.is_dir() {
+        return Err(format!("not a folder: {arg}").into());
     }
-    if !path.is_dir() {
-        return Err(format!("not a folder: {arg}"));
-    }
-    let absolute = std::path::absolute(path).map_err(|e| format!("{arg}: {e}"))?;
-    Ok(ScanRoot::Folder(absolute))
+    Ok(ScanRoot::Folder(std::path::absolute(path)?))
 }
 
 /// The upper-case drive letter if `arg` is exactly a drive designator.
@@ -384,7 +380,7 @@ pub fn start_scan(
     app: AppHandle,
     state: State<'_, AppState>,
     target: String,
-) -> Result<u64, String> {
+) -> Result<u64, ScanProblem> {
     let root = parse_target(&target)?;
     // Without them the scan would show what the user wants left out.
     let settings = store::load_default_path()
@@ -441,9 +437,11 @@ fn run_scan(app: AppHandle, scan_id: u64, root: ScanRoot, token: CancelToken, se
     }));
     if outcome.is_err() {
         tracing::error!("scan {scan_id} panicked");
-        report(&app, scan_id, |_| {
-            Err("internal error: scan crashed".to_string())
-        });
+        report(
+            &app,
+            scan_id,
+            |_| Err("internal error: scan crashed".into()),
+        );
     }
 }
 
@@ -525,25 +523,26 @@ fn finish_scan(
             }
         }
         Ok(_) | Err(ScanError::Cancelled) => {
-            report(app, scan_id, |_| Err(SCAN_CANCELLED.to_string()));
+            report(app, scan_id, |_| Err(ScanProblem::cancelled()));
         }
         Err(e) => {
             tracing::warn!("scan {scan_id} failed: {e}");
-            report(app, scan_id, |_| Err(e.to_string()));
+            report(app, scan_id, |_| Err(e.into()));
         }
     }
 }
 
-/// The end of a scan that someone stopped.
-const SCAN_CANCELLED: &str = "cancelled";
-
 /// Puts a finished scan on screen, unless it was cancelled in the meantime. That happens under
 /// the scan lock, which the caller holds.
-fn show_scan(state: &AppState, token: &CancelToken, scan: CompletedScan) -> Result<(), String> {
+fn show_scan(
+    state: &AppState,
+    token: &CancelToken,
+    scan: CompletedScan,
+) -> Result<(), ScanProblem> {
     if token.is_cancelled() {
-        return Err(SCAN_CANCELLED.to_string());
+        return Err(ScanProblem::cancelled());
     }
-    replace_result(state, scan)
+    Ok(replace_result(state, scan)?)
 }
 
 /// Puts `result` on screen. The comparison and the duplicates of the previous one leave with
@@ -560,7 +559,11 @@ pub(crate) fn replace_result(state: &AppState, result: CompletedScan) -> Result<
 
 /// Runs `end` and emits what it returns while holding the scan lock, so a newer `start_scan`
 /// cannot interleave. Does nothing if `scan_id` is no longer the current scan.
-fn report(app: &AppHandle, scan_id: u64, end: impl FnOnce(&AppState) -> Result<ScanDone, String>) {
+fn report(
+    app: &AppHandle,
+    scan_id: u64,
+    end: impl FnOnce(&AppState) -> Result<ScanDone, ScanProblem>,
+) {
     let state = app.state::<AppState>();
     // A poisoned lock only means an earlier panic; the data is still usable.
     let mut slot = state
@@ -574,7 +577,7 @@ fn report(app: &AppHandle, scan_id: u64, end: impl FnOnce(&AppState) -> Result<S
     slot.running = false;
     let _ = match end(&state) {
         Ok(done) => app.emit("scan://done", done),
-        Err(message) => app.emit("scan://error", ScanErrorEvent { scan_id, message }),
+        Err(problem) => app.emit("scan://error", ScanErrorEvent { scan_id, problem }),
     };
 }
 
@@ -1313,6 +1316,7 @@ pub(crate) fn live_tree(state: &AppState, scan_id: u64) -> Result<Arc<Tree>, Str
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::dto::ScanCause;
     use crate::state::{DupesCache, SCAN_RUNNING};
     use bf_core::{DuplicateFilter, EntryRecord, NodeFlags, TreeBuilder};
 
@@ -1374,9 +1378,10 @@ mod tests {
 
     #[test]
     fn empty_or_missing_target_is_an_error() {
-        assert!(parse_target("").is_err());
-        assert!(parse_target("   ").is_err());
-        assert!(parse_target(r"E:\no\such\folder\here").is_err());
+        let cause = |arg| parse_target(arg).unwrap_err().cause;
+        assert_eq!(cause(""), ScanCause::Other);
+        assert_eq!(cause("   "), ScanCause::Other);
+        assert_eq!(cause(r"E:\no\such\folder\here"), ScanCause::Missing);
     }
 
     #[test]
@@ -1385,7 +1390,7 @@ mod tests {
         std::fs::write(&file, b"x").unwrap();
         let err = parse_target(file.to_str().unwrap());
         std::fs::remove_file(&file).unwrap();
-        assert!(err.unwrap_err().starts_with("not a folder"));
+        assert!(err.unwrap_err().message.starts_with("not a folder"));
     }
 
     #[test]
@@ -1846,7 +1851,7 @@ mod tests {
         token.cancel();
         assert_eq!(
             show_scan(&state, &token, finished()).unwrap_err(),
-            SCAN_CANCELLED
+            ScanProblem::cancelled()
         );
         assert_eq!(shown(), 1);
         assert!(baseline_diff(&state, 1).is_some());

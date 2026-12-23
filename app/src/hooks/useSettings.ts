@@ -161,10 +161,7 @@ async function hydrate(): Promise<void> {
     applyAppearanceToDocument(migration.settings, systemDark, systemReducedMotion);
     useSettingsStore.setState({ settings: migration.settings, loaded: true, loadError: null, saveError });
     if (damaged) {
-      useAppStore.setState({
-        errorTitle: strings.settingsDamagedTitle,
-        error: strings.settingsDamaged(saveError === null),
-      });
+      useAppStore.getState().reportProblem(strings.settingsDamagedTitle, strings.settingsDamaged(saveError === null));
     }
   } catch (error) {
     useSettingsStore.setState({ loaded: false, loadError: strings.settingsLoadFailed(String(error)) });

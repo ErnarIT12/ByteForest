@@ -168,13 +168,19 @@ export interface ScanDone {
   excluded?: ExcludedInfo | null;
 }
 
-export interface ScanErrorEvent {
-  scan_id: number;
+/** Why a scan has no result. `startScan` rejects with this, too. */
+export interface ScanProblem {
+  /** `cancelled` by `cancelScan` or by a newer scan; `denied` and `missing` are about the location. */
+  cause: 'cancelled' | 'denied' | 'missing' | 'other';
   message: string;
 }
 
-/** `scan://error` message of a scan stopped by `cancelScan` or superseded by a newer scan. */
-export const SCAN_CANCELLED = 'cancelled';
+export interface ScanErrorEvent extends ScanProblem {
+  scan_id: number;
+}
+
+/** Message of a search for duplicates that was stopped. */
+export const DUPES_CANCELLED = 'cancelled';
 
 /** Maximum page size of `getChildren`. */
 export const MAX_CHILDREN = 1000;

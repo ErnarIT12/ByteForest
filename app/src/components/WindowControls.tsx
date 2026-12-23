@@ -2,11 +2,11 @@ import { useEffect, useState } from 'react';
 import { isTauri } from '@tauri-apps/api/core';
 import { getCurrentWindow } from '@tauri-apps/api/window';
 import { useAppStore } from '../store';
+import { strings } from '../strings';
 import { Copy, Icon, Minus, Square, X } from './Icon';
 
-function reportError(error: unknown) {
-  useAppStore.setState({ errorTitle: 'Window control unavailable', error: String(error) });
-}
+const reportError = (error: unknown) =>
+  useAppStore.getState().reportProblem(strings.windowControlFailed, error);
 
 export function WindowControls() {
   const [maximized, setMaximized] = useState(false);

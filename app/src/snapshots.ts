@@ -15,11 +15,7 @@ import { canOpenSnapshot } from './snapshotsModel';
 import { useAppStore } from './store';
 import { strings } from './strings';
 
-const message = (error: unknown) => (error instanceof Error ? error.message : String(error));
-
-function fail(title: string, error: unknown): void {
-  useAppStore.setState({ error: message(error), errorTitle: title });
-}
+const fail = (title: string, error: unknown): void => useAppStore.getState().reportProblem(title, error);
 
 /** Saves the shown result as a snapshot file; the user picks the location in a dialog. */
 export async function saveCurrentSnapshot(): Promise<void> {

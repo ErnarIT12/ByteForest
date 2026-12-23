@@ -356,7 +356,7 @@ main:focus-visible {
 
 .app {
   display: grid;
-  /* top bar, optional elevation bar, content, status bar: sidebar spans rows 1..3 cleanly. */
+  /* top bar, message if there is one, content, status bar: sidebar spans rows 1..3 cleanly. */
   grid-template-rows: auto auto minmax(0, 1fr) auto;
   /* full-height sidebar | right workspace pane */
   grid-template-columns: auto minmax(0, 1fr);
@@ -369,7 +369,7 @@ main:focus-visible {
 .app > .topbar {
   grid-area: 1 / 2 / 2 / 3;
 }
-.app > .elevation-bar {
+.app > .message-bar {
   grid-area: 2 / 2 / 3 / 3;
 }
 .app > .explorer,

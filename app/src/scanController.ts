@@ -27,7 +27,7 @@ export async function chooseFolderAndScan(): Promise<void> {
     const folder = await pickFolder();
     if (folder) void scanFolder(folder);
   } catch (error) {
-    useAppStore.setState({ error: String(error), errorTitle: strings.chooseFolderFailed });
+    useAppStore.getState().reportProblem(strings.chooseFolderFailed, error);
   } finally {
     choosing = false;
   }
@@ -52,8 +52,8 @@ export async function runScan(target: string): Promise<void> {
     const id = await startScan(target);
     if (request === requestSeq) useAppStore.getState().scanResolved(id);
     else useAppStore.getState().noteScanId(id);
-  } catch (e) {
-    if (request === requestSeq) useAppStore.getState().scanFailedToStart(String(e));
+  } catch (error) {
+    if (request === requestSeq) useAppStore.getState().scanFailedToStart(error);
   }
 }
 
@@ -81,7 +81,7 @@ export function refresh(): void {
 
 /** Asks the back end to stop the running scan; the outcome arrives as a "cancelled" error. */
 export function stopScan(): void {
-  cancelScan().catch((e) => useAppStore.setState({ error: String(e), errorTitle: null }));
+  cancelScan().catch((error: unknown) => useAppStore.getState().reportProblem(strings.stopScanFailed, error));
 }
 
 /**
@@ -95,9 +95,9 @@ export async function requestElevation(target: string): Promise<void> {
   const letter = driveLetterOf(target);
   try {
     await restartElevated(letter !== null ? `${letter}:` : target);
-  } catch (e) {
-    if (isDeclined(e)) useAppStore.getState().setElevating(false);
-    else useAppStore.getState().elevationFailed(String(e));
+  } catch (error) {
+    useAppStore.getState().setElevating(false);
+    if (!isDeclined(error)) useAppStore.getState().reportProblem(strings.elevateFailed, error);
   }
 }
 
