@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { folderOf, spellControls, splitPath } from './names';
+import { folderOf, sharedFolders, spellControls, splitPath } from './names';
 
 describe('spellControls', () => {
   it('leaves ordinary names of any script alone', () => {
@@ -42,5 +42,22 @@ describe('splitPath', () => {
     expect(splitPath('C:\\hiberfil.sys')).toEqual({ head: '', parent: 'C:\\', name: 'hiberfil.sys' });
     expect(splitPath('name')).toEqual({ head: '', parent: '', name: 'name' });
     expect(splitPath('')).toEqual({ head: '', parent: '', name: '' });
+  });
+});
+
+describe('sharedFolders', () => {
+  const shared = (...paths: string[]) => paths[0]?.slice(0, sharedFolders(paths));
+
+  it('is the beginning that all paths have in common, in whole folders', () => {
+    expect(shared('/home/me/lib1/target', '/home/me/lib2/target')).toBe('/home/me/');
+    expect(shared('C:\\Data\\old\\a.zip', 'C:\\Data\\old copy\\a.zip', 'C:\\Data\\a.zip')).toBe('C:\\Data\\');
+    expect(shared('/a/x', '/b/x')).toBe('/');
+    expect(shared('C:\\', 'C:\\a')).toBe('C:\\');
+  });
+
+  it('leaves the last name out, so that something is left to tell', () => {
+    expect(shared('/home/me/a', '/home/me/a')).toBe('/home/me/');
+    expect(shared('/home/me/a', '/home/me/a/b')).toBe('/home/me/');
+    expect(sharedFolders([])).toBe(0);
   });
 });

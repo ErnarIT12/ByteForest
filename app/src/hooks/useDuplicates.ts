@@ -8,38 +8,38 @@ import {
   type DuplicateResult,
 } from '../api';
 import { useDiscardPile } from '../discardPile';
-import { DUPES_PAGE_SIZE, planAutoSelect, type KeepRule } from '../dupesModel';
+import { oldestFirst, planAutoSelect, type Keep } from '../dupesModel';
 import { useDupesSearch } from '../dupesSearch';
 import { useAppStore } from '../store';
 import { useIncludeHiddenDefault } from './useSettings';
 
 /** What the back end knows for the filters `key` stands for. */
 interface Answer {
+  scanId: number;
   key: string;
   info?: DuplicateCandidatesInfo;
-  /** Null until a search with these filters has finished. */
+  /** Null until a search has looked at everything these filters ask for. */
   result?: DuplicateResult | null;
   error?: string;
 }
 
 /**
  * What `DuplicatesView` shows for the scan `scanId`: the estimate for the current filters and
- * the groups the last search with them found, page by page. The filters and the running search
- * live in `dupesSearch.ts`.
+ * the groups that the last search found within them. The filters and the running search live in
+ * `dupesSearch.ts`.
  */
 export function useDuplicates(scanId: number) {
   const isLive = useAppStore((s) => s.resultSource.kind === 'live');
   const scanning = useAppStore((s) => s.scanning);
   const generation = useAppStore((s) => s.generation);
   const search = useDupesSearch();
-  const { name, minSize, category, job, found } = search;
+  const { name, minSize, category, job, found, keep: chosen } = search;
   const includeHiddenDefault = useIncludeHiddenDefault();
   const includeHidden = search.includeHidden ?? includeHiddenDefault;
   const scope = search.scope?.scanId === scanId ? search.scope : null;
   const under = scope?.id;
 
   const [answer, setAnswer] = useState<Answer | null>(null);
-  const [page, setPage] = useState({ key: '', count: DUPES_PAGE_SIZE });
 
   const filter = useMemo<DuplicateFilter>(
     () => ({
@@ -52,9 +52,10 @@ export function useDuplicates(scanId: number) {
     [minSize, under, category, name, includeHidden],
   );
   const key = JSON.stringify([scanId, filter]);
-  // Stays while the same question is asked again, after a search or a removal.
-  const shown = answer?.key === key ? answer : null;
-  const result = shown?.result ?? null;
+  // The last answer stays until the next one is there, so that the list does not come and go
+  // with every letter of a name.
+  const shown = answer?.scanId === scanId ? answer : null;
+  const upToDate = shown?.key === key;
 
   useEffect(() => {
     if (!isLive) return;
@@ -62,11 +63,12 @@ export function useDuplicates(scanId: number) {
     const delay = name.length > 0 ? 180 : 0;
     const timer = window.setTimeout(() => {
       Promise.all([duplicateCandidates(scanId, filter), getCachedDuplicates(scanId, filter)]).then(
-        ([info, cached]) => {
-          if (alive) setAnswer({ key, info, result: cached });
+        ([info, known]) => {
+          const result = known && { ...known, groups: oldestFirst(known.groups) };
+          if (alive) setAnswer({ scanId, key, info, result });
         },
         (error: unknown) => {
-          if (alive) setAnswer({ key, error: String(error) });
+          if (alive) setAnswer({ scanId, key, error: String(error) });
         },
       );
     }, delay);
@@ -75,25 +77,6 @@ export function useDuplicates(scanId: number) {
       window.clearTimeout(timer);
     };
   }, [isLive, scanId, filter, key, generation, found, name]);
-
-  const start = () => {
-    if (!isLive || scanning) return;
-    setPage({ key, count: DUPES_PAGE_SIZE });
-    void search.start(scanId, filter);
-  };
-
-  const applyKeepRule = (rule: KeepRule, groups: readonly DuplicateGroup[]) => {
-    if (!isLive || useDiscardPile.getState().busy) return;
-    const { keepIds, queueIds } = planAutoSelect(groups, rule);
-    useDiscardPile.getState().updateBatch(queueIds, keepIds);
-  };
-
-  const visibleCount = page.key === key ? page.count : DUPES_PAGE_SIZE;
-  const visibleGroups = useMemo(
-    () => (result ? result.groups.slice(0, visibleCount) : []),
-    [result, visibleCount],
-  );
-  const remainingGroups = result ? Math.max(0, result.groups.length - visibleCount) : 0;
 
   return {
     isLive,
@@ -104,18 +87,30 @@ export function useDuplicates(scanId: number) {
     includeHidden,
     scope,
     change: search.change,
+    /** Tells one question from the next. */
+    key: shown?.key ?? '',
+    loading: !upToDate,
     estimate: shown?.info,
-    estimated: shown !== null,
-    result,
-    visibleGroups,
-    remainingGroups,
-    nextBatchSize: Math.min(DUPES_PAGE_SIZE, remainingGroups),
-    showMore: () => setPage({ key, count: visibleCount + DUPES_PAGE_SIZE }),
+    result: shown?.result ?? null,
     job,
-    canStart: !job && !scanning && shown?.info?.files !== 0,
+    canStart: !job && !scanning && !(upToDate && shown.info?.files === 0),
     error: search.error ?? shown?.error ?? null,
-    start,
+    start: () => {
+      if (isLive && !scanning) void search.start(scanId, filter);
+    },
     cancel: search.cancel,
-    applyKeepRule,
+    /** What was chosen to stay last. */
+    chosen,
+    /** Leaves these copies of every one of `groups` and selects the others. */
+    keep: (what: Keep, groups: readonly DuplicateGroup[]) => {
+      if (!isLive || useDiscardPile.getState().busy) return;
+      if (what === 'all') {
+        useDiscardPile.getState().updateBatch([], groups.flatMap(({ copies }) => copies.map(({ id }) => id)));
+        return;
+      }
+      useDupesSearch.setState({ keep: what });
+      const { keepIds, queueIds } = planAutoSelect(groups, what);
+      useDiscardPile.getState().updateBatch(queueIds, keepIds);
+    },
   };
 }

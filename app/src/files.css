@@ -44,7 +44,6 @@
   gap: 8px;
 }
 .category-strip > .chip { flex: none; }
-.dupes-header-card > .category-strip { padding: 0 16px 12px; }
 .category-dot {
   width: 8px;
   height: 8px;

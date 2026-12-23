@@ -16,9 +16,14 @@ function Folders({ text, className }: { text: string; className: string }) {
   );
 }
 
-/** A path in one line. Where room is short its beginning is cut first and its name last. */
-export function PathText({ path }: { path: string }) {
-  const { head, parent, name } = splitPath(path);
+/**
+ * A path in one line. Where room is short its beginning is cut first and its name last. With
+ * `shared`, that is the length of what it has in common with the paths around it, and all the
+ * rest stays.
+ */
+export function PathText({ path, shared }: { path: string; shared?: number }) {
+  const { head, parent, name } = shared === undefined ? splitPath(path)
+    : { head: path.slice(0, shared), parent: '', name: path.slice(shared) };
   return (
     <span className="path-text">
       <Folders className="path-head" text={head} />

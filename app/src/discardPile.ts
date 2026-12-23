@@ -18,6 +18,7 @@ import { recallQueue, rememberQueue, type QueueLoss } from './discardMemory';
 import { addIds, affectsMore, leftOut, pruneIds, removeIds, type DiscardOutcome } from './discardModel';
 import { refreshDrives } from './drives';
 import { useSettingsStore } from './hooks/useSettings';
+import { folderAbove } from './selectionModel';
 import { showNode } from './showNode';
 import { canChangeDisk, moveBlockedReason } from './snapshotsModel';
 import { useAppStore } from './store';
@@ -78,6 +79,10 @@ interface DiscardState {
   stopMoveAll(): void;
   dismissOutcome(): void;
 }
+
+/** Tells whether something goes with the queue: itself, or with a folder that it lies in. */
+export const goesWith = ({ idSet, folders }: Pick<DiscardState, 'idSet' | 'folders'>) =>
+  ({ id, path }: { id: number; path: string }): boolean => idSet.has(id) || folderAbove(path, folders) !== null;
 
 const emptyQueue = {
   ids: [] as readonly number[],

@@ -127,7 +127,7 @@ function SuggestionItems({ id, group, scanId, title, canPick }: {
           rows.continueAt(limit);
           setLimit(limit + PAGE_SIZE);
         }}>
-          {strings.showMoreRows(formatInt(Math.min(PAGE_SIZE, remaining)), formatInt(remaining))}
+          {strings.showMoreRows(Math.min(PAGE_SIZE, remaining), remaining)}
         </button>
       ) : unlisted > 0 && <p>{strings.suggestionsSmaller(formatInt(unlisted))}</p>}
     </div>

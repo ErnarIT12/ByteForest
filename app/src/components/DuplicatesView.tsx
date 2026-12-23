@@ -1,11 +1,16 @@
-import type { HashProgress, NodeView } from '../api';
-import { useDiscardPile } from '../discardPile';
-import { MIN_SIZES, progressPercent } from '../dupesModel';
+import { useCallback, useMemo, useState } from 'react';
+import type { DuplicateGroup, DuplicateResult, HashProgress, NodeView } from '../api';
+import type { MenuEntry } from '../contextMenu';
+import { goesWith, useDiscardPile } from '../discardPile';
+import { KEEP_RULES, MIN_SIZES, keepChoices, progressPercent, ruleInForce, type Keep, type KeepRule } from '../dupesModel';
 import { formatBytes, formatInt } from '../format';
 import { useDuplicates } from '../hooks/useDuplicates';
+import { menuBeside } from '../menuButton';
 import { strings } from '../strings';
-import { DuplicateGroupCard, KEEP_RULES } from './DuplicateGroupCard';
+import { ContextMenu } from './ContextMenu';
+import { DuplicateList } from './DuplicateList';
 import { TypeChips } from './FilterChips';
+import { ChevronDown, Icon } from './Icon';
 import { ProgressBar } from './ProgressBar';
 import { ScanTotals } from './ScanTotals';
 import { SearchField } from './SearchField';
@@ -13,8 +18,8 @@ import { SelectionFooter } from './SelectionFooter';
 
 function SearchProgress({ progress }: { progress: HashProgress | null }) {
   return (
-    <div className="dupes-progress" role="status" aria-live="polite">
-      <div className="dupes-progress-text">
+    <div className="dupes-progress">
+      <p>
         {progress
           ? strings.dupesProgressDetail(
               strings.dupesPhase[progress.phase],
@@ -24,11 +29,54 @@ function SearchProgress({ progress }: { progress: HashProgress | null }) {
               formatBytes(progress.bytes_total),
             )
           : strings.dupesPhase.Partial}
-      </div>
+      </p>
       <ProgressBar label={strings.dupesProgressLabel} value={progressPercent(progress) / 100} />
     </div>
   );
 }
+
+/** What a search has found, in a line, and in smaller ones what it left out. */
+function Found({ result }: { result: DuplicateResult }) {
+  const { groups, total_groups, total_files, reclaimable_bytes, skipped } = result;
+  return (
+    <>
+      <p>
+        <strong>
+          {total_groups === 0 ? strings.dupesNoneFound
+            : strings.dupesResultSummary(total_groups, total_files, formatBytes(reclaimable_bytes))}
+        </strong>
+      </p>
+      {total_groups > groups.length && <p>{strings.dupesResultCapped(groups.length, total_groups)}</p>}
+      {skipped > 0 && <p>{strings.dupesSkippedNotice(skipped)}</p>}
+    </>
+  );
+}
+
+const keepEntry = (keep: Keep): MenuEntry<Keep> =>
+  ({ type: 'item', action: keep, label: strings.dupesKeep[keep], disabled: false, danger: false });
+const KEEP_ENTRIES: MenuEntry<Keep>[] = [...KEEP_RULES.map(keepEntry), { type: 'separator' }, keepEntry('all')];
+
+/** Chooses for all `groups` at once which copy stays, and says which one it is. */
+function KeepEverywhere({ groups, chosen, open, onMenu }: {
+  groups: readonly DuplicateGroup[];
+  chosen: KeepRule | null;
+  open: boolean;
+  onMenu: (button: Element) => void;
+}) {
+  const choices = useMemo(() => keepChoices(groups), [groups]);
+  const rule = useDiscardPile((s) => ruleInForce(choices, goesWith(s), chosen));
+  const busy = useDiscardPile((s) => s.busy);
+  return (
+    <button type="button" className="btn keep-button" disabled={busy} aria-haspopup="menu" aria-expanded={open}
+      onClick={({ currentTarget }) => onMenu(currentTarget)}>
+      {strings.dupesInEveryGroup(rule ? strings.dupesKeep[rule] : undefined)}
+      <Icon icon={ChevronDown} />
+    </button>
+  );
+}
+
+/** The key of the menu for all groups; those of single groups have their hash in theirs. */
+const EVERYWHERE = '';
 
 export function DuplicatesView({ scanId, root, onOpen, opening, navigationError }: {
   scanId: number;
@@ -37,8 +85,16 @@ export function DuplicatesView({ scanId, root, onOpen, opening, navigationError 
   opening: boolean;
   navigationError: string | null;
 }) {
-  const busy = useDiscardPile((s) => s.busy);
   const d = useDuplicates(scanId);
+  const [menu, setMenu] = useState<{
+    at: NonNullable<ReturnType<typeof menuBeside>>;
+    key: string;
+    groups: readonly DuplicateGroup[];
+  } | null>(null);
+  const openMenu = useCallback((button: Element, key: string, groups: readonly DuplicateGroup[]) => {
+    const at = menuBeside(button);
+    if (at) setMenu({ at, key, groups });
+  }, []);
 
   if (!d.isLive) {
     return (
@@ -51,20 +107,14 @@ export function DuplicatesView({ scanId, root, onOpen, opening, navigationError 
     );
   }
 
-  const activeError = navigationError || d.error;
-  const estimateText = opening
-    ? strings.searchLocating
-    : !d.estimated
-      ? strings.dupesEstimating
-      : d.estimate && (
-          d.estimate.files === 0
-            ? strings.dupesCandidatesNone
-            : strings.dupesCandidatesEstimate(
-                d.estimate.files,
-                d.estimate.groups,
-                formatBytes(d.estimate.bytes),
-              )
-        );
+  const { estimate, result } = d;
+  const error = navigationError || d.error;
+  const groups = result?.groups ?? [];
+  const estimated = () => {
+    if (!estimate) return d.loading && strings.dupesEstimating;
+    if (estimate.files === 0) return strings.dupesCandidatesNone;
+    return strings.dupesCandidatesEstimate(estimate.files, estimate.groups, formatBytes(estimate.bytes));
+  };
 
   return (
     <main className="explorer dupes-view">
@@ -110,94 +160,44 @@ export function DuplicatesView({ scanId, root, onOpen, opening, navigationError 
           <TypeChips chosen={d.category} onChoose={(category) => d.change({ category })} />
 
           <div className="dupes-action-bar">
-            <div className="dupes-estimate" role="status">{estimateText}</div>
+            {d.job && <SearchProgress progress={d.job.progress} />}
+            <div className="dupes-estimate" role="status">
+              {!d.job && (opening ? strings.searchLocating : result ? <Found result={result} /> : estimated())}
+            </div>
             <div className="dupes-action-buttons">
+              {groups.length > 0 && !d.job && (
+                <KeepEverywhere groups={groups} chosen={d.chosen} open={menu?.key === EVERYWHERE}
+                  onMenu={(button) => openMenu(button, EVERYWHERE, groups)} />
+              )}
               {d.job ? (
                 <button type="button" className="btn" disabled={d.job.cancelling} onClick={d.cancel}>
                   {d.job.cancelling ? strings.dupesCancelling : strings.dupesCancel}
                 </button>
               ) : (
-                <button type="button" className="btn primary" disabled={!d.canStart}
+                <button type="button" className={`btn${result ? '' : ' primary'}`} disabled={!d.canStart}
                   title={d.scanning ? strings.scanRunning : undefined} onClick={d.start}>
-                  {d.result ? strings.dupesRecheck : strings.dupesFind}
+                  {result ? strings.dupesRecheck : strings.dupesFind}
                 </button>
               )}
             </div>
           </div>
 
-          {d.job && <SearchProgress progress={d.job.progress} />}
-
-          {activeError && <p className="dupes-error" role="alert">{activeError}</p>}
-
-          {d.result && (
-            <div className="dupes-results-header">
-              <div className="dupes-results-summary">
-                <strong>
-                  {d.result.total_groups === 0
-                    ? strings.dupesNoneFound
-                    : strings.dupesResultSummary(
-                        d.result.total_groups,
-                        d.result.total_files,
-                        formatBytes(d.result.reclaimable_bytes),
-                      )}
-                </strong>
-                {d.result.total_groups > d.result.groups.length && (
-                  <span className="dupes-meta-note">
-                    {strings.dupesResultCapped(formatInt(d.result.groups.length), formatInt(d.result.total_groups))}
-                  </span>
-                )}
-                {d.result.skipped > 0 && (
-                  <span className="dupes-meta-note">
-                    {strings.dupesSkippedNotice(d.result.skipped)}
-                  </span>
-                )}
-              </div>
-              {d.result.groups.length > 0 && (
-                <div className="dupes-autoselect" role="group" aria-label={strings.dupesAutoSelectLabel}>
-                  {KEEP_RULES.map(({ rule, label }) => (
-                    <button
-                      key={rule}
-                      type="button"
-                      className="btn"
-                      disabled={busy}
-                      onClick={() => d.applyKeepRule(rule, d.result!.groups)}
-                    >
-                      {label}
-                    </button>
-                  ))}
-                </div>
-              )}
-            </div>
-          )}
+          {error && <p className="dupes-error" role="alert">{error}</p>}
         </div>
 
-        <div className="dupes-groups-scroll">
-          {d.visibleGroups.length > 0 && (
-            <>
-              <ul className="dupes-groups">
-                {d.visibleGroups.map((group) => (
-                  <DuplicateGroupCard
-                    key={`${group.size}:${group.hash}`}
-                    group={group}
-                    busy={busy}
-                    onKeep={d.applyKeepRule}
-                    onOpen={onOpen}
-                  />
-                ))}
-              </ul>
-              {d.remainingGroups > 0 && (
-                <div className="dupes-show-more">
-                  <button type="button" className="btn" onClick={d.showMore}>
-                    {strings.showMoreRows(formatInt(d.nextBatchSize), formatInt(d.remainingGroups))}
-                  </button>
-                </div>
-              )}
-            </>
-          )}
-        </div>
+        <DuplicateList key={d.key} scanId={scanId} groups={groups} loading={d.loading} chosen={d.chosen}
+          menuOf={menu?.key ?? null} onMenu={openMenu} onOpen={onOpen} />
 
         <SelectionFooter />
       </section>
+      {menu && (
+        <ContextMenu {...menu.at} label={strings.dupesKeepMenu} entries={KEEP_ENTRIES}
+          onSelect={(keep) => {
+            setMenu(null);
+            d.keep(keep, menu.groups);
+          }}
+          onClose={() => setMenu(null)} />
+      )}
     </main>
   );
 }

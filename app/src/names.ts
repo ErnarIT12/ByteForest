@@ -28,6 +28,19 @@ export function splitPath(path: string): { head: string; parent: string; name: s
   return { head: path.slice(0, cut), parent: path.slice(cut, name), name: path.slice(name) };
 }
 
+/** How long the beginning is that all `paths` have in common, in whole folders. */
+export function sharedFolders(paths: readonly string[]): number {
+  if (paths.length === 0) return 0;
+  const separator = separatorIn(paths[0]);
+  let end = paths[0].lastIndexOf(separator) + 1;
+  for (const path of paths) {
+    while (end > 0 && !path.startsWith(paths[0].slice(0, end))) end = paths[0].lastIndexOf(separator, end - 2) + 1;
+    // What is shared may be all of a path but its name.
+    end = Math.min(end, path.lastIndexOf(separator) + 1);
+  }
+  return end;
+}
+
 /** The folder that `path` is in: `"/home/me/a.txt" → "/home/me"` and `"C:\\a.txt" → "C:\\"`. */
 export function folderOf(path: string): string {
   const { head, parent } = splitPath(path);

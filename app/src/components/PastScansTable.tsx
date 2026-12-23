@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { useShallow } from 'zustand/react/shallow';
 import type { BaselineInfo, PastScan } from '../api';
 import { buildSnapshotRowEntries } from '../contextMenu';
-import { formatBytes, formatInt } from '../format';
+import { formatBytes } from '../format';
 import { lastChange } from '../historyModel';
 import { useRowKeys } from '../hooks/useRowKeys';
 import { menuBeside } from '../menuButton';
@@ -133,7 +133,7 @@ export function PastScansTable({ name, scans, mixed }: {
             rows.continueAt(limit);
             setLimit(limit + PAGE_SIZE);
           }}>
-            {strings.showMoreRows(formatInt(Math.min(PAGE_SIZE, remaining)), formatInt(remaining))}
+            {strings.showMoreRows(Math.min(PAGE_SIZE, remaining), remaining)}
           </button>
         )}
         <button type="button" className="btn" aria-label={strings.historyDeleteAria(name)}
