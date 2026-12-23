@@ -17,6 +17,7 @@ import { TopBar } from './components/TopBar';
 import { refreshDrivesOnReturn } from './drives';
 import { listenToDupesEvents } from './dupesSearch';
 import { useViewFocus } from './hooks/useViewFocus';
+import { watchLastInput } from './motion';
 import { trackPlaces } from './navHistory';
 import { watchPastScans } from './pastScans';
 import { listenToScanEvents, loadEnvironment } from './scanController';
@@ -47,6 +48,7 @@ export default function App() {
     return () => window.removeEventListener('focus', refreshDrivesOnReturn);
   }, []);
 
+  useEffect(watchLastInput, []);
   useEffect(trackPlaces, []);
   useEffect(watchPastScans, []);
 

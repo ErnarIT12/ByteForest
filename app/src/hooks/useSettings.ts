@@ -11,7 +11,7 @@ import {
 import { messageOf } from '../problems';
 import { useAppStore } from '../store';
 import { strings } from '../strings';
-import { appearanceDataset, resolveEffectiveTheme, resolveReducedMotion } from '../themeModel';
+import { appearanceDataset, resolveEffectiveTheme } from '../themeModel';
 
 interface SettingsState {
   settings: Settings;
@@ -188,9 +188,6 @@ export function resetSettingsStore(initial: Partial<Settings> = {}): void {
 
 export const useEffectiveTheme = () =>
   useSettingsStore((s) => resolveEffectiveTheme(s.settings.theme, s.systemDark));
-
-export const useReducedMotion = () =>
-  useSettingsStore((s) => resolveReducedMotion(s.settings.reduce_motion, s.systemReducedMotion));
 
 export const useAccent = () => useSettingsStore((s) => s.settings.accent);
 export const useBackground = () => useSettingsStore((s) => s.settings.background);

@@ -33,5 +33,3 @@
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-:root:not([data-reduced-motion="true"]) .drop-overlay { animation: drop-enter var(--ease-ui); }
-@keyframes drop-enter { from { opacity: 0; } }
