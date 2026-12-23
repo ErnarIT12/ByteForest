@@ -2,10 +2,10 @@
 //! candidates, and the last confirmed result.
 
 use std::panic::{AssertUnwindSafe, catch_unwind};
-use std::sync::Arc;
+use std::sync::{Arc, MutexGuard, PoisonError};
 
 use bf_core::{DuplicateFilter, Tree, category_of, sort_duplicate_groups};
-use bf_scan::{CancelToken, DuplicateOutcome, HashOptions, ScanError, native_path_of};
+use bf_scan::{CancelToken, DuplicateOutcome, HashOptions, native_path_of};
 use tauri::{AppHandle, Emitter, Manager, State};
 
 use crate::commands::{current_tree, display_path, live_tree};
@@ -13,7 +13,7 @@ use crate::dto::{
     DupesDoneEvent, DupesErrorEvent, DupesProgressEvent, DuplicateCandidatesDto, DuplicateCopyDto,
     DuplicateGroupDto, DuplicateResultDto,
 };
-use crate::state::{AppState, DupesCache};
+use crate::state::{AppState, DupesCache, DupesSlot};
 
 /// Most duplicate groups returned in one IPC payload.
 pub(crate) const MAX_DUPLICATE_GROUPS: usize = 500;
@@ -28,22 +28,101 @@ fn hex_hash(hash: &[u8; 32]) -> String {
     out
 }
 
-/// Cancels any running duplicate search and clears cached duplicate results.
-/// Callers hold at most the `scan` and `tree` locks (lock order: `dupes_job`, then `dupes_cache`).
-pub(crate) fn drop_dupes(state: &AppState) {
-    let mut slot = state
+/// What a search tells the UI in the end: what it found, or why there is nothing.
+type End = Result<DuplicateResultDto, String>;
+
+/// The end of a search that was stopped or whose result has left the screen.
+const CANCELLED: &str = "cancelled";
+
+/// A search of the live result `scan_id`.
+struct Job {
+    id: u64,
+    scan_id: u64,
+    tree: Arc<Tree>,
+    filter: DuplicateFilter,
+    token: CancelToken,
+}
+
+fn current_job(state: &AppState) -> MutexGuard<'_, DupesSlot> {
+    state
         .dupes_job
         .lock()
-        .unwrap_or_else(std::sync::PoisonError::into_inner);
-    if let Some(token) = slot.token.take() {
-        token.cancel();
+        .unwrap_or_else(PoisonError::into_inner)
+}
+
+/// Registers a new search. One that still runs is cancelled and will not report anything.
+fn begin_search(state: &AppState, scan_id: u64, filter: DuplicateFilter) -> Result<Job, String> {
+    let tree = live_tree(state, scan_id)?;
+    let token = CancelToken::new();
+    let mut slot = current_job(state);
+    if let Some(previous) = slot.token.replace(token.clone()) {
+        previous.cancel();
     }
     slot.job_id += 1;
-    slot.running = false;
+    Ok(Job {
+        id: slot.job_id,
+        scan_id,
+        tree,
+        filter,
+        token,
+    })
+}
+
+/// Ends `job`: keeps what it found and hands the end to `report`, unless a newer search has
+/// taken its place.
+fn settle(
+    state: &AppState,
+    job: &Job,
+    result: Result<DuplicateOutcome, String>,
+    report: impl FnOnce(End),
+) {
+    // Locked before `dupes_job` and released again. Whoever replaces the tree after that
+    // cancels the job under the lock below, so its token tells.
+    let found = result.and_then(|outcome| {
+        let tree = live_tree(state, job.scan_id).map_err(|_| CANCELLED.to_owned())?;
+        Ok((build_duplicate_result(&tree, &outcome), outcome))
+    });
+    let mut slot = current_job(state);
+    if slot.job_id != job.id {
+        return;
+    }
+    slot.token = None;
+    let end = if job.token.is_cancelled() {
+        Err(CANCELLED.to_owned())
+    } else {
+        found.map(|(result, outcome)| {
+            *state
+                .dupes_cache
+                .write()
+                .unwrap_or_else(PoisonError::into_inner) = Some(DupesCache {
+                scan_id: job.scan_id,
+                filter: job.filter.clone(),
+                outcome: Arc::new(outcome),
+            });
+            result
+        })
+    };
+    report(end);
+}
+
+/// Stops the running search, if any; it reports that itself.
+fn stop_search(state: &AppState) {
+    if let Some(token) = current_job(state).token.as_ref() {
+        token.cancel();
+    }
+}
+
+/// Stops the running search and forgets the last result: what they are about leaves the screen.
+/// Callers hold at most the `scan` and `tree` locks.
+pub(crate) fn drop_dupes(state: &AppState) {
+    let slot = current_job(state);
+    if let Some(token) = slot.token.as_ref() {
+        token.cancel();
+    }
     *state
         .dupes_cache
         .write()
-        .unwrap_or_else(std::sync::PoisonError::into_inner) = None;
+        .unwrap_or_else(PoisonError::into_inner) = None;
 }
 
 /// Builds a front-end duplicate result from `outcome`, pruning copies removed from `tree`,
@@ -113,7 +192,7 @@ pub async fn duplicate_candidates(
     let cached = state
         .dupes_cache
         .read()
-        .unwrap_or_else(std::sync::PoisonError::into_inner)
+        .unwrap_or_else(PoisonError::into_inner)
         .as_ref()
         .is_some_and(|c| c.scan_id == scan_id && c.filter == filter);
     Ok(DuplicateCandidatesDto {
@@ -136,7 +215,7 @@ pub async fn get_cached_duplicates(
     let outcome = state
         .dupes_cache
         .read()
-        .unwrap_or_else(std::sync::PoisonError::into_inner)
+        .unwrap_or_else(PoisonError::into_inner)
         .as_ref()
         .filter(|c| c.scan_id == scan_id && c.filter == filter)
         .map(|c| Arc::clone(&c.outcome));
@@ -150,7 +229,8 @@ pub async fn get_cached_duplicates(
 }
 
 /// Starts a background duplicate search for `filter` on live scan `scan_id` and returns its
-/// `job_id`. Cancels any previous duplicate search first.
+/// `job_id`. Exactly one `dupes://done` or `dupes://error` ends it, unless the next search
+/// replaces it.
 #[tauri::command(async)]
 pub fn start_duplicates(
     app: AppHandle,
@@ -158,161 +238,69 @@ pub fn start_duplicates(
     scan_id: u64,
     filter: DuplicateFilter,
 ) -> Result<u64, String> {
-    let tree = live_tree(&state, scan_id)?;
-    let token = CancelToken::new();
-    let job_id = {
-        let mut slot = state
-            .dupes_job
-            .lock()
-            .map_err(|_| "internal error: state poisoned")?;
-        if let Some(previous) = slot.token.replace(token.clone()) {
-            previous.cancel();
-        }
-        slot.job_id += 1;
-        slot.running = true;
-        slot.job_id
-    };
-    tracing::info!("dupes job {job_id} started for scan {scan_id}");
-    std::thread::spawn(move || run_duplicates(app, job_id, scan_id, tree, filter, token));
-    Ok(job_id)
+    let job = begin_search(&state, scan_id, filter)?;
+    let id = job.id;
+    tracing::info!("dupes job {id} started for scan {scan_id}");
+    std::thread::spawn(move || run_search(&app, &job));
+    Ok(id)
 }
 
 /// Body of the duplicate-hashing background thread.
-fn run_duplicates(
-    app: AppHandle,
-    job_id: u64,
-    scan_id: u64,
-    tree: Arc<Tree>,
-    filter: DuplicateFilter,
-    token: CancelToken,
-) {
-    let progress_app = app.clone();
-    let progress_token = token.clone();
-    let progress = move |progress| {
-        if !progress_token.is_cancelled() {
-            let _ = progress_app.emit(
-                "dupes://progress",
-                DupesProgressEvent {
-                    job_id,
-                    scan_id,
-                    progress,
-                },
-            );
+fn run_search(app: &AppHandle, job: &Job) {
+    let (job_id, scan_id) = (job.id, job.scan_id);
+    let progress = |progress| {
+        if !job.token.is_cancelled() {
+            let event = DupesProgressEvent {
+                job_id,
+                scan_id,
+                progress,
+            };
+            let _ = app.emit("dupes://progress", event);
         }
     };
-    let outcome = catch_unwind(AssertUnwindSafe(|| {
-        let candidates = tree.duplicate_candidates(&filter);
-        let result = bf_scan::find_duplicates(
-            &candidates,
-            &|id| native_path_of(&tree, id),
-            &HashOptions::default(),
-            &progress,
-            &token,
-        );
-        finish_duplicates(&app, job_id, scan_id, filter, &token, result);
-    }));
-    if outcome.is_err() {
-        tracing::error!("dupes job {job_id} panicked");
-        report_dupes_error(
-            &app,
-            job_id,
-            scan_id,
-            "internal error: duplicate search crashed".to_string(),
-        );
-    }
-}
-
-/// Stores the duplicate cache and emits `dupes://done` or `dupes://error` if `job_id` is still
-/// current. Acquires locks in strict order: `tree` (released) before `dupes_job` -> `dupes_cache`.
-fn finish_duplicates(
-    app: &AppHandle,
-    job_id: u64,
-    scan_id: u64,
-    filter: DuplicateFilter,
-    token: &CancelToken,
-    result: Result<DuplicateOutcome, ScanError>,
-) {
-    match result {
-        Ok(outcome) if !token.is_cancelled() => {
-            let state = app.state::<AppState>();
-            let Ok(latest_tree) = live_tree(&state, scan_id) else {
-                let mut slot = state
-                    .dupes_job
-                    .lock()
-                    .unwrap_or_else(std::sync::PoisonError::into_inner);
-                if slot.job_id == job_id {
-                    slot.running = false;
-                }
-                return;
-            };
-            let dto = build_duplicate_result(&latest_tree, &outcome);
-            let mut slot = state
-                .dupes_job
-                .lock()
-                .unwrap_or_else(std::sync::PoisonError::into_inner);
-            if slot.job_id != job_id {
-                return;
-            }
-            slot.running = false;
-            *state
-                .dupes_cache
-                .write()
-                .unwrap_or_else(std::sync::PoisonError::into_inner) = Some(DupesCache {
-                scan_id,
-                filter,
-                outcome: Arc::new(outcome),
-            });
-            let _ = app.emit(
+    let report = |end: End| {
+        let _ = match end {
+            Ok(result) => app.emit(
                 "dupes://done",
                 DupesDoneEvent {
                     job_id,
                     scan_id,
-                    result: dto,
+                    result,
                 },
-            );
-        }
-        Ok(_) | Err(ScanError::Cancelled) => {
-            report_dupes_error(app, job_id, scan_id, "cancelled".to_string());
-        }
-        Err(err) => {
-            tracing::warn!("dupes job {job_id} failed: {err}");
-            report_dupes_error(app, job_id, scan_id, err.to_string());
-        }
-    }
-}
-
-/// Emits `dupes://error` if `job_id` is still the current duplicate search.
-fn report_dupes_error(app: &AppHandle, job_id: u64, scan_id: u64, message: String) {
+            ),
+            Err(message) => app.emit(
+                "dupes://error",
+                DupesErrorEvent {
+                    job_id,
+                    scan_id,
+                    message,
+                },
+            ),
+        };
+    };
     let state = app.state::<AppState>();
-    let mut slot = state
-        .dupes_job
-        .lock()
-        .unwrap_or_else(std::sync::PoisonError::into_inner);
-    if slot.job_id != job_id {
-        return;
+    let ended = catch_unwind(AssertUnwindSafe(|| {
+        let candidates = job.tree.duplicate_candidates(&job.filter);
+        let result = bf_scan::find_duplicates(
+            &candidates,
+            &|id| native_path_of(&job.tree, id),
+            &HashOptions::default(),
+            &progress,
+            &job.token,
+        );
+        settle(&state, job, result.map_err(|err| err.to_string()), report);
+    }));
+    if ended.is_err() {
+        tracing::error!("dupes job {job_id} panicked");
+        let crash = "internal error: duplicate search crashed".to_owned();
+        settle(&state, job, Err(crash), report);
     }
-    slot.running = false;
-    let _ = app.emit(
-        "dupes://error",
-        DupesErrorEvent {
-            job_id,
-            scan_id,
-            message,
-        },
-    );
 }
 
 /// Cancels the running duplicate search, if any.
 #[tauri::command]
-pub fn cancel_duplicates(state: State<'_, AppState>) -> Result<(), String> {
-    let slot = state
-        .dupes_job
-        .lock()
-        .map_err(|_| "internal error: state poisoned")?;
-    if let Some(token) = slot.token.as_ref() {
-        token.cancel();
-    }
-    Ok(())
+pub fn cancel_duplicates(state: State<'_, AppState>) {
+    stop_search(&state);
 }
 
 #[cfg(test)]
@@ -320,6 +308,7 @@ mod tests {
     use bf_core::{EntryRecord, NodeFlags, TreeBuilder};
 
     use super::*;
+    use crate::state::{CompletedScan, Source};
 
     #[test]
     fn build_duplicate_result_prunes_removed_nodes_and_recalculates_totals() {
@@ -404,28 +393,87 @@ mod tests {
         assert_eq!(copy_ids, [a1.0, a3.0]);
     }
 
-    #[test]
-    fn drop_dupes_cancels_running_job_and_clears_cache() {
+    /// The app showing the live result `1`, with search `job` running on it.
+    fn searching() -> (AppState, Job) {
         let state = AppState::default();
-        let token = CancelToken::new();
-        {
-            let mut slot = state.dupes_job.lock().unwrap();
-            slot.job_id = 2;
-            slot.running = true;
-            slot.token = Some(token.clone());
-        }
-        *state.dupes_cache.write().unwrap() = Some(DupesCache {
-            scan_id: 1,
-            filter: DuplicateFilter::default(),
-            outcome: Arc::default(),
+        *state.tree.write().unwrap() = Some(CompletedScan {
+            id: 1,
+            tree: Arc::new(TreeBuilder::new(1, "C:").finish()),
+            target: "C:".into(),
+            source: Source::Live,
+            real_root: None,
         });
+        let job = begin_search(&state, 1, DuplicateFilter::default()).unwrap();
+        (state, job)
+    }
 
+    /// What `settle` reports about the end of `job`.
+    fn end_of(state: &AppState, job: &Job, result: Result<DuplicateOutcome, String>) -> Vec<End> {
+        let mut ends = Vec::new();
+        settle(state, job, result, |end| ends.push(end));
+        ends
+    }
+
+    #[test]
+    fn a_finished_search_is_kept_and_reported() {
+        let (state, job) = searching();
+        let ends = end_of(&state, &job, Ok(DuplicateOutcome::default()));
+        assert!(matches!(ends[..], [Ok(_)]));
+        assert!(state.dupes_cache.read().unwrap().is_some());
+        assert!(state.dupes_job.lock().unwrap().token.is_none());
+    }
+
+    #[test]
+    fn every_search_reports_how_it_ended() {
+        let cancelled = || vec![Err(CANCELLED.to_owned())];
+        // Stopped by the user.
+        let (state, job) = searching();
+        job.token.cancel();
+        assert_eq!(
+            end_of(&state, &job, Ok(DuplicateOutcome::default())),
+            cancelled()
+        );
+        assert!(state.dupes_cache.read().unwrap().is_none());
+
+        // Its result left the screen, right before or while the search ended.
+        let (state, job) = searching();
         drop_dupes(&state);
-        assert!(token.is_cancelled());
-        let slot = state.dupes_job.lock().unwrap();
-        assert!(!slot.running);
-        assert!(slot.token.is_none());
-        assert_eq!(slot.job_id, 3);
+        assert_eq!(
+            end_of(&state, &job, Ok(DuplicateOutcome::default())),
+            cancelled()
+        );
+        let (state, job) = searching();
+        *state.tree.write().unwrap() = None;
+        assert_eq!(
+            end_of(&state, &job, Ok(DuplicateOutcome::default())),
+            cancelled()
+        );
+        assert!(state.dupes_cache.read().unwrap().is_none());
+
+        let (state, job) = searching();
+        assert_eq!(
+            end_of(&state, &job, Err("disk gone".into())),
+            [Err("disk gone".into())]
+        );
+    }
+
+    #[test]
+    fn a_search_that_was_replaced_stays_quiet() {
+        let (state, first) = searching();
+        let second = begin_search(&state, 1, DuplicateFilter::default()).unwrap();
+        assert!(first.token.is_cancelled());
+        assert_eq!(end_of(&state, &first, Err(CANCELLED.into())), []);
+        assert_eq!(
+            end_of(&state, &second, Ok(DuplicateOutcome::default())).len(),
+            1
+        );
+    }
+
+    #[test]
+    fn a_result_that_leaves_the_screen_takes_its_duplicates_along() {
+        let (state, job) = searching();
+        end_of(&state, &job, Ok(DuplicateOutcome::default()));
+        drop_dupes(&state);
         assert!(state.dupes_cache.read().unwrap().is_none());
     }
 }
