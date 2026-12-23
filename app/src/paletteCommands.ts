@@ -12,6 +12,7 @@ import {
   File,
   FileText,
   FolderOpen,
+  FolderPlus,
   Keyboard,
   LayoutGrid,
   ListMinus,
@@ -131,7 +132,7 @@ export function commandGroups(app: PaletteState): PaletteGroup[] {
       title: strings.paletteActions,
       entries: [
         ...(root === null ? [] : [known('find', Search, isMac)]),
-        known('folder', FolderOpen, isMac),
+        known('folder', FolderPlus, isMac),
         ...(scanning ? [{ id: 'cancel', label: strings.cancelScan, icon: Square, run: stopScan }] : scanActions(app)),
         { id: 'bin', label: strings.openTrash(isMac), icon: Trash2, run: showTrash },
         known('help', Keyboard, isMac),

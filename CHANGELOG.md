@@ -36,6 +36,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 - Updated Tauri to 2.13 (Rust crates and npm packages together).
 - Overview, Scan history and Settings can be opened while the first scan runs. Its progress and **Cancel** are at the top of every view, the status bar says what is being scanned and what was found so far instead of "Ready", and a message tells when it is done.
+- In the narrow sidebar every drive has its letter beside the icon and **Choose folder…** an icon of its own, and a thin scroll bar tells when there is more below. The location that is shown no longer looks like a second open view.
 - The inspector keeps what can be done with the selected item in sight, however low the window is: **Add to cleanup**, **Move to Recycle Bin…** and a menu with everything else at the bottom, name, size, path and share at the top. It also says how many files and folders a folder contains, lists its file types by size and does not go blank while the next item loads.
 - Below the expanded map a bar shows the selected item with the same actions.
 - The folder tree has more room: the switch above it is there only while two scans are compared. Messages about what was done appear at the lower edge of the window, where they cover no buttons.
@@ -51,10 +52,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - The sidebar shows every view from the start. Those that need a scan are dimmed until the first one is there, so nothing moves when it finishes.
 - Scan history opens before anything has been scanned, so an earlier scan can be looked at right after the start. It took the place of the list in the sidebar, which cut off its dates.
 - Automatic snapshots are kept for every location on its own: the newest 10 of each, or as many as Settings say. The number used to hold for all locations together, so scanning one folder often deleted the history of the others.
-- Clicking a location whose scan is on screen opens its map instead of scanning it again; the button next to the location rescans it. A click on the location that is being scanned no longer starts the scan over.
+- Clicking a location whose scan is on screen opens its map instead of scanning it again; the button next to the location rescans it. A click on the location that is being scanned leads to that scan and no longer starts it over.
 
 ### Fixed
 
+- Bars that show how full a drive is, or how large a share, can be told from the background in the light theme as well.
 - Figures are no longer cut or torn apart: sizes and shares in the folder tree, the totals above the map and the memory on the Overview, also with larger text.
 - Counts agree with what they count: "1 file", not "1 files". Duplicates speaks of groups of the same size instead of "candidate files", and the status bar no longer names the way a scan was read.
 - The selected item stays in sight in a folder with many entries. What was loaded above it used to push it away. A folder that could not be read can be tried again.

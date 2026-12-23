@@ -318,8 +318,6 @@ describe('snapshot change, danger, sidebar, and platter ring contrast across bac
         const surface = t('surface');
         const raised = t('surface-raised');
         const hover = t('hover');
-        const barTrack = t('bar-track');
-        const barFill = t('bar-fill', barTrack);
         const warning = t('warning');
 
         const sidebarHover = mixSrgb(text, sidebar, 5);
@@ -328,7 +326,16 @@ describe('snapshot change, danger, sidebar, and platter ring contrast across bac
             expect(contrastRatio(ink, row), `${label} ${ink} on ${row}`).toBeGreaterThanOrEqual(4.5);
           }
         }
-        expect(contrastRatio(barFill, barTrack), `${label} bar fill`).toBeGreaterThanOrEqual(3);
+        const current = t('current');
+        expect(contrastRatio(current, sidebar), `${label} chosen place`).toBeGreaterThanOrEqual(1.1);
+        for (const ink of [text, text2]) {
+          expect(contrastRatio(ink, current), `${label} ${ink} on the chosen place`).toBeGreaterThanOrEqual(4.5);
+        }
+        for (const row of [sidebar, current, t('bg'), surface, raised]) {
+          const barTrack = t('bar-track', row);
+          expect(contrastRatio(barTrack, row), `${label} track on ${row}`).toBeGreaterThanOrEqual(1.2);
+          expect(contrastRatio(t('bar-fill', barTrack), barTrack), `${label} bar on ${row}`).toBeGreaterThanOrEqual(3);
+        }
         expect(contrastRatio(warning, surface), `${label} warning on surface`).toBeGreaterThanOrEqual(3);
         expect(contrastRatio(warning, raised), `${label} warning on raised`).toBeGreaterThanOrEqual(3);
 

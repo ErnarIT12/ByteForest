@@ -34,7 +34,9 @@
   --tm-hover-line: var(--text);
   --tm-discard: var(--text);
   --tm-sel-inner: var(--surface);
-  --bar-track: var(--surface-raised);
+  --bar-track: var(--border-strong);
+  /* The place that is shown, in the sidebar. */
+  --current: color-mix(in srgb, var(--text) 7%, var(--sidebar));
   accent-color: var(--text);
   color-scheme: light;
   --sidebar: #eceef1;

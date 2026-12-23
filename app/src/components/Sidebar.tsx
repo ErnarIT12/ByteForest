@@ -11,7 +11,7 @@ import { DRIVE_WARN_PCT } from '../overviewModel';
 import { useAppStore } from '../store';
 import { strings } from '../strings';
 import { VIEWS, openView, type View } from '../views';
-import { ChevronsLeft, FolderOpen, Icon, Settings as SettingsGlyph } from './Icon';
+import { FolderPlus, Icon, PanelLeftClose, PanelLeftOpen, Settings as SettingsGlyph } from './Icon';
 import { TreeGlyph } from './TreeGlyph';
 
 /** Prefer the icon rail on compact windows unless the user expands it. */
@@ -68,9 +68,11 @@ function LocationList({ locations, target, onChoose }: {
         const active = location.value === target;
         return (
           <li key={location.value}>
-            <button type="button" className="sidebar-item" title={location.title}
+            <button type="button" className="sidebar-item"
+              title={[location.title, location.detail].filter(Boolean).join(' · ')}
               aria-current={active ? 'true' : undefined} onClick={() => onChoose(location.value)}>
               <Icon icon={location.icon} className="sidebar-icon" />
+              {location.mark && <span className="sidebar-mark" aria-hidden="true">{location.mark}</span>}
               <span className="sidebar-text">
                 <span className="sidebar-name">{location.name}</span>
                 {location.detail && <span className="sidebar-detail">{location.detail}</span>}
@@ -152,7 +154,7 @@ export function Sidebar() {
           title={rail ? strings.sidebarExpand : strings.sidebarCollapse}
           onClick={toggleRail}
         >
-          {rail ? <TreeGlyph size={16} frameless /> : <Icon icon={ChevronsLeft} />}
+          <Icon icon={rail ? PanelLeftOpen : PanelLeftClose} />
         </button>
       </header>
       <div id="sidebar-body" className="sidebar-body">
@@ -168,7 +170,7 @@ export function Sidebar() {
           )}
           <button type="button" className="sidebar-item sidebar-action"
             onClick={chooseFolderAndScan} {...folderHint}>
-            <Icon icon={FolderOpen} className="sidebar-icon" />
+            <Icon icon={FolderPlus} className="sidebar-icon" />
             <span className="sidebar-text">
               <span className="sidebar-name">{strings.chooseFolder}</span>
             </span>
