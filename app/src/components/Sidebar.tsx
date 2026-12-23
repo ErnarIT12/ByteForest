@@ -1,78 +1,23 @@
 import { useEffect, useMemo, useState } from 'react';
-import { type UserFolder, type VolumeSummary } from '../api';
 import { useDiscardPile } from '../discardPile';
-import { formatBytes, formatCount, formatInt } from '../format';
+import { formatCount, formatInt } from '../format';
 import { useDiscardSync } from '../hooks/useDiscardSync';
 import { setSidebarCollapsed, useSidebarCollapsed } from '../hooks/useSidebarCollapsed';
 import { useMediaQuery } from '../hooks/useMediaQuery';
 import { useShortcutHint } from '../hooks/useShortcutHint';
 import { watchAutoSnapshots } from '../autoSnapshots';
+import { locationsOf, type Location } from '../locations';
 import { chooseFolderAndScan, openLocation } from '../scanController';
-import { driveName, folderLabel } from '../scanTargets';
 import { DRIVE_WARN_PCT } from '../overviewModel';
 import { useAppStore } from '../store';
 import { strings } from '../strings';
 import { VIEWS, openView, type View } from '../views';
-import {
-  ChevronsLeft,
-  Download,
-  FileText,
-  Folder,
-  FolderOpen,
-  HardDrive,
-  House,
-  Icon,
-  Monitor,
-  Settings as SettingsGlyph,
-  type LucideIcon,
-} from './Icon';
+import { ChevronsLeft, FolderOpen, Icon, Settings as SettingsGlyph } from './Icon';
 import { RecentScans } from './RecentScans';
 import { TreeGlyph } from './TreeGlyph';
 
 /** Prefer the icon rail on compact windows unless the user expands it. */
 export const SIDEBAR_NARROW_QUERY = '(max-width: 1099px)';
-
-interface Location {
-  /** Value stored as the target: a drive letter or a folder path. */
-  value: string;
-  name: string;
-  /** Second line (free space); empty for folders. */
-  detail: string;
-  title: string;
-  icon: LucideIcon;
-  /** Share of the volume in use (0..1), or null when unknown. */
-  used: number | null;
-}
-
-const FOLDER_ICONS: Record<string, LucideIcon> = {
-  desktop: Monitor,
-  downloads: Download,
-  documents: FileText,
-};
-
-function driveLocation(drive: VolumeSummary): Location {
-  const isHome = drive.path !== undefined && drive.fs === '' && drive.total <= 0;
-  const name = driveName(drive);
-  return {
-    value: drive.path ?? drive.letter ?? '',
-    name,
-    detail: drive.total > 0 ? strings.driveFree(formatBytes(drive.free)) : '',
-    title: drive.path ?? name,
-    icon: isHome ? House : HardDrive,
-    used: drive.total > 0 ? Math.max(0, Math.min(1, 1 - drive.free / drive.total)) : null,
-  };
-}
-
-function folderLocation(folder: UserFolder): Location {
-  return {
-    value: folder.path,
-    name: strings.userFolderNames[folder.kind as keyof typeof strings.userFolderNames] ?? folder.name,
-    detail: '',
-    title: folder.path,
-    icon: FOLDER_ICONS[folder.kind] ?? Folder,
-    used: null,
-  };
-}
 
 function DiscardSync() {
   useDiscardSync();
@@ -185,23 +130,7 @@ export function Sidebar() {
 
   useEffect(() => watchAutoSnapshots(), []);
 
-  const locations = useMemo<Location[]>(() => {
-    const items: Location[] = [
-      ...(drives ?? []).map(driveLocation),
-      ...userFolders.map(folderLocation),
-    ];
-    if (target && !items.some((location) => location.value === target)) {
-      items.push({
-        value: target,
-        name: folderLabel(target),
-        detail: '',
-        title: target,
-        icon: FolderOpen,
-        used: null,
-      });
-    }
-    return items;
-  }, [drives, userFolders, target]);
+  const locations = useMemo(() => locationsOf(drives ?? [], userFolders, target), [drives, userFolders, target]);
 
   return (
     <nav
