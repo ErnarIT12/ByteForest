@@ -34,12 +34,14 @@ export function useRowKeys<T extends HTMLElement>(count: number) {
     (usable.includes(wanted) ? wanted : usable[0])?.focus();
   };
 
+  // After every change: a page of rows can have others in it and still as many as before.
   useEffect(() => {
     const last = focused.current;
-    if (last && count > 0 && document.activeElement === document.body) {
-      focusRow(Math.min(last.index, count - 1), last.place);
-    }
-  }, [count]);
+    if (!last || count === 0) return;
+    const at = document.activeElement;
+    if (at === document.body) focusRow(Math.min(last.index, count - 1), last.place);
+    else if (!list.current?.contains(at)) focused.current = null;
+  });
 
   return {
     active,
