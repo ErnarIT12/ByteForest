@@ -20,10 +20,10 @@ export type Tile = Pick<Rect, 'category' | 'depth' | 'modified'>;
 /** The entry of the legend for files without a date. Those with one have that of their `ageStep`. */
 export const AGE_UNKNOWN = 'unknown';
 
-/** Whether a file fades because the legend singles out others. */
+/** Whether a tile fades because the legend singles out something else. */
 export function isDimmed({ mode, taken, only }: MapLook, { category, modified }: Tile): boolean {
   if (only.size === 0) return false;
-  // The merged rest of a folder has no type. Nobody can tell whether it is meant.
+  // Folders and the merged rest of one have no type. Nobody can tell whether the rest is meant.
   if (category === null) return true;
   return !only.has(mode === 'age' ? String(ageStep(modified, taken) ?? AGE_UNKNOWN) : category);
 }
@@ -33,7 +33,7 @@ export function isDimmed({ mode, taken, only }: MapLook, { category, modified }:
  * tile. Its thousands of tiles share a few dozen colors, each of which is mixed only once.
  */
 export function tileColors(look: MapLook, background: string) {
-  const { theme, palette, mode, taken, only } = look;
+  const { theme, palette, mode, taken } = look;
   const mixed = new Map<string, string>();
   const once = (key: string, mix: () => string): string => {
     let color = mixed.get(key);
@@ -44,7 +44,7 @@ export function tileColors(look: MapLook, background: string) {
     return color;
   };
   return (tile: Tile, slot: number, role: Role): string => {
-    if (only.size > 0 && (role !== 'file' || isDimmed(look, tile))) {
+    if (isDimmed(look, tile)) {
       return once(role, () => fadedColor(theme, role, palette, background));
     }
     switch (mode) {

@@ -39,6 +39,8 @@ describe('clampMenuPosition', () => {
   });
   it('covers the button only when there is no room above it either', () => {
     expect(clampMenuPosition(100, 190, 200, 180, 800, 200, 158)).toEqual({ left: 100, top: 12 });
+    // Above it the menu would touch the edge of the window.
+    expect(clampMenuPosition(100, 190, 200, 150, 800, 200, 154)).toEqual({ left: 100, top: 42 });
   });
 });
 

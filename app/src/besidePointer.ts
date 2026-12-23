@@ -9,7 +9,7 @@ function goesBefore(at: number, length: number, view: number, keepClear: number 
   if (keepClear === undefined) return at > view / 2;
   const roomBefore = at - GAP - length >= 0;
   const roomBehind = at + GAP + length <= view;
-  return at < keepClear ? roomBefore || !roomBehind : roomBefore && !roomBehind;
+  return roomBefore && (at < keepClear || !roomBehind);
 }
 
 /**
