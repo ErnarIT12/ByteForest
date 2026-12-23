@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { addIds, pruneIds, removeId, removeIds } from './discardModel';
+import { addIds, outcomeText, pruneIds, removeId, removeIds } from './discardModel';
 
 describe('addIds', () => {
   it('appends new ids once and keeps the order', () => {
@@ -47,5 +47,29 @@ describe('pruneIds', () => {
 
   it('empties the queue for an empty summary', () => {
     expect(pruneIds([1, 2], { items: [] })).toEqual([]);
+  });
+});
+
+describe('outcomeText', () => {
+  const outcome = { moved: 0, bytes: 0, failed: [], stopped: false, error: null };
+  const failed = [{ id: 6, name: 'n6', error: 'in use' }];
+
+  it('says what was moved and what was not', () => {
+    expect(outcomeText({ ...outcome, moved: 1, bytes: 1024 })).toBe('Moved 1 item (1.0 KB).');
+    expect(outcomeText({ ...outcome, moved: 2, bytes: 1024, failed }))
+      .toBe("Moved 2 items (1.0 KB). 1 couldn't be moved.");
+    expect(outcomeText({ ...outcome, failed })).toBe("Nothing was moved. 1 couldn't be moved.");
+  });
+
+  it('says that a stopped batch left the rest selected', () => {
+    expect(outcomeText({ ...outcome, moved: 1, bytes: 1024, stopped: true }))
+      .toBe('Stopped. Moved 1 item (1.0 KB). The rest is still selected.');
+    expect(outcomeText({ ...outcome, stopped: true }))
+      .toBe('Stopped. Nothing was moved. The rest is still selected.');
+  });
+
+  it('gives the reason when nothing could start', () => {
+    expect(outcomeText({ ...outcome, error: 'no scan yet' }))
+      .toBe('Could not move the items: no scan yet');
   });
 });

@@ -55,6 +55,7 @@ fn main() {
             commands::copy_node_path,
             trashing::move_node_to_trash,
             trashing::move_nodes_to_trash,
+            trashing::cancel_trash,
             trashing::discard_summary,
             commands::reveal_node_in_file_manager,
             commands::get_treemap,

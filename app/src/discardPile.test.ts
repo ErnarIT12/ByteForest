@@ -6,6 +6,8 @@ const api = vi.hoisted(() => ({
   nodeDetails: vi.fn(),
   moveNodeToTrash: vi.fn(),
   moveNodesToTrash: vi.fn(),
+  cancelTrash: vi.fn(),
+  onTrashProgress: vi.fn(),
   locateNode: vi.fn(),
 }));
 vi.mock('./api', async (importOriginal) => ({ ...(await importOriginal<object>()), ...api }));
@@ -67,6 +69,8 @@ beforeEach(() => {
     Promise.resolve(summaryOf(...nodes)),
   );
   api.locateNode.mockResolvedValue([]);
+  api.onTrashProgress.mockResolvedValue(() => {});
+  api.cancelTrash.mockResolvedValue(undefined);
 });
 
 describe('snapshot view', () => {
@@ -152,6 +156,7 @@ describe('Discard Pile batch move', () => {
       { id: 5, bytes: 200, files: 2, dirs: 0, parent: 0 },
     ],
     failed: [{ id: 6, name: 'n6', error: 'in use' }],
+    stopped: false,
     bytes: 300,
     files: 3,
     dirs: 0,
@@ -166,8 +171,8 @@ describe('Discard Pile batch move', () => {
       return Promise.resolve(result);
     });
     const before = useAppStore.getState().generation;
-    useDiscardPile.getState().requestMoveAll();
-    expect(useDiscardPile.getState().confirming).toBe(true);
+    await useDiscardPile.getState().requestMoveAll();
+    expect(useDiscardPile.getState().confirming?.count).toBe(3);
     await useDiscardPile.getState().confirmMoveAll();
     await settle();
 
@@ -175,8 +180,8 @@ describe('Discard Pile batch move', () => {
     const pile = useDiscardPile.getState();
     expect(pile.ids).toEqual([6]);
     expect(pile.busy).toBe(false);
-    expect(pile.confirming).toBe(false);
-    expect(pile.outcome).toMatchObject({ moved: 2, bytes: 300, error: null });
+    expect(pile.confirming).toBeNull();
+    expect(pile.outcome).toMatchObject({ moved: 2, bytes: 300, stopped: false, error: null });
     expect(pile.outcome?.failed.map((f) => f.id)).toEqual([6]);
     const app = useAppStore.getState();
     expect(app.root).toMatchObject({ size: 700, files: 7 });
@@ -187,7 +192,7 @@ describe('Discard Pile batch move', () => {
     useDiscardPile.getState().add([4]);
     await settle();
     api.moveNodesToTrash.mockRejectedValue('A scan is in progress or the results have changed.');
-    useDiscardPile.getState().requestMoveAll();
+    await useDiscardPile.getState().requestMoveAll();
     await useDiscardPile.getState().confirmMoveAll();
     const pile = useDiscardPile.getState();
     expect(pile.ids).toEqual([4]);
@@ -195,21 +200,121 @@ describe('Discard Pile batch move', () => {
     expect(pile.busy).toBe(false);
   });
 
-  it('does not ask to move an empty pile', () => {
-    useDiscardPile.getState().requestMoveAll();
-    expect(useDiscardPile.getState().confirming).toBe(false);
+  it('does not ask to move an empty pile', async () => {
+    await useDiscardPile.getState().requestMoveAll();
+    expect(useDiscardPile.getState().confirming).toBeNull();
+  });
+
+  for (const confirm of [true, false]) {
+    it(`never moves an item taken out right before (confirm_before_trash=${confirm})`, async () => {
+      resetSettingsStore({ confirm_before_trash: confirm });
+      api.moveNodesToTrash.mockResolvedValue({ ...result, moved: [], failed: [] });
+      useDiscardPile.getState().add([4, 5]);
+      await settle();
+      // The backend has not answered for the shorter queue yet.
+      useDiscardPile.getState().remove(5);
+      expect(useDiscardPile.getState().summary?.count).toBe(2);
+      await useDiscardPile.getState().requestMoveAll();
+      await useDiscardPile.getState().confirmMoveAll();
+      expect(api.moveNodesToTrash.mock.calls).toEqual([[1, [4]]]);
+    });
+  }
+
+  it('closes the confirmation when the queue changes behind it', async () => {
+    useDiscardPile.getState().add([4, 5]);
+    await useDiscardPile.getState().requestMoveAll();
+    expect(useDiscardPile.getState().confirming?.count).toBe(2);
+    useDiscardPile.getState().remove(5);
+    expect(useDiscardPile.getState().confirming).toBeNull();
+    await useDiscardPile.getState().confirmMoveAll();
+    expect(api.moveNodesToTrash).not.toHaveBeenCalled();
+  });
+
+  it('answers an outdated description with the newest one', async () => {
+    const answers: ((summary: DiscardSummary) => void)[] = [];
+    api.discardSummary.mockImplementation(() => new Promise((resolve) => answers.push(resolve)));
+    useDiscardPile.getState().add([4]);
+    const first = useDiscardPile.getState().refresh();
+    useDiscardPile.getState().add([5]);
+    answers[2](summaryOf(4, 5));
+    answers[1](summaryOf(4));
+    expect((await first)?.count).toBe(2);
+    expect(useDiscardPile.getState().summary?.count).toBe(2);
+  });
+
+  it('shows how far a batch is and stops it, keeping the rest queued', async () => {
+    let report: (e: { scan_id: number; done: number; total: number }) => void = () => {};
+    const unlisten = vi.fn();
+    api.onTrashProgress.mockImplementation((cb: typeof report) => {
+      report = cb;
+      return Promise.resolve(unlisten);
+    });
+    let finish: (value: BatchTrashResult) => void = () => {};
+    api.moveNodesToTrash.mockImplementation(() => new Promise((resolve) => { finish = resolve; }));
+    useDiscardPile.getState().add([4, 5, 6]);
+    await useDiscardPile.getState().requestMoveAll();
+    const running = useDiscardPile.getState().confirmMoveAll();
+    await settle();
+    expect(useDiscardPile.getState()).toMatchObject({ busy: true, confirming: null });
+    expect(useDiscardPile.getState().progress).toEqual({ done: 0, total: 3 });
+    report({ scan_id: 1, done: 1, total: 3 });
+    report({ scan_id: 9, done: 7, total: 8 });
+    expect(useDiscardPile.getState().progress).toEqual({ done: 1, total: 3 });
+
+    useDiscardPile.getState().stopMoveAll();
+    useDiscardPile.getState().stopMoveAll();
+    expect(api.cancelTrash).toHaveBeenCalledTimes(1);
+    expect(useDiscardPile.getState().stopping).toBe(true);
+    finish({ ...result, moved: result.moved.slice(0, 1), failed: [], stopped: true, bytes: 100 });
+    await running;
+    const pile = useDiscardPile.getState();
+    expect(pile).toMatchObject({ busy: false, stopping: false, progress: null, ids: [5, 6] });
+    expect(pile.outcome).toMatchObject({ moved: 1, stopped: true, error: null });
+    expect(unlisten).toHaveBeenCalledTimes(1);
+  });
+
+  it('moves nothing when it is stopped before the batch has started', async () => {
+    let locate: (steps: unknown[]) => void = () => {};
+    api.locateNode.mockImplementation(() => new Promise((resolve) => { locate = resolve; }));
+    useAppStore.setState({ selectedId: 7 });
+    useDiscardPile.getState().add([4]);
+    await useDiscardPile.getState().requestMoveAll();
+    const running = useDiscardPile.getState().confirmMoveAll();
+    useDiscardPile.getState().stopMoveAll();
+    locate([]);
+    await running;
+    expect(api.moveNodesToTrash).not.toHaveBeenCalled();
+    expect(useDiscardPile.getState().outcome).toMatchObject({ moved: 0, stopped: true });
+    expect(useDiscardPile.getState().ids).toEqual([4]);
+  });
+
+  it('still reports a batch that a new scan has interrupted', async () => {
+    let finish: (value: BatchTrashResult) => void = () => {};
+    api.moveNodesToTrash.mockImplementation(() => new Promise((resolve) => { finish = resolve; }));
+    useDiscardPile.getState().add([4, 5]);
+    await useDiscardPile.getState().requestMoveAll();
+    const running = useDiscardPile.getState().confirmMoveAll();
+    await settle();
+    useDiscardPile.getState().bindScan(null);
+    expect(useDiscardPile.getState().busy).toBe(true);
+    finish({ ...result, stopped: true });
+    await running;
+    useDiscardPile.getState().bindScan(2);
+    expect(useDiscardPile.getState()).toMatchObject({ busy: false, ids: [] });
+    expect(useDiscardPile.getState().outcome).toMatchObject({ moved: 2, stopped: true });
   });
 });
 
 describe('trash confirmations', () => {
   it('moves a batch immediately when confirmations are disabled', async () => {
     resetSettingsStore({ confirm_before_trash: false });
-    api.moveNodesToTrash.mockResolvedValue({ moved: [], failed: [], bytes: 0, files: 0, dirs: 0 });
+    api.moveNodesToTrash.mockResolvedValue({
+      moved: [], failed: [], stopped: false, bytes: 0, files: 0, dirs: 0,
+    });
     useDiscardPile.getState().add([4, 5]);
     await settle();
-    useDiscardPile.getState().requestMoveAll();
-    await settle();
-    expect(useDiscardPile.getState().confirming).toBe(false);
+    await useDiscardPile.getState().requestMoveAll();
+    expect(useDiscardPile.getState().confirming).toBeNull();
     expect(api.moveNodesToTrash).toHaveBeenCalledWith(1, [4, 5]);
   });
 

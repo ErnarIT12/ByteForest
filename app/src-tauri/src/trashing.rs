@@ -3,19 +3,23 @@
 //! The front end names nodes of the shown scan; every path is derived here from the tree,
 //! checked against the disk right before the move, and never taken from the front end.
 
-use std::sync::Arc;
+use std::sync::{Arc, PoisonError};
+use std::time::{Duration, Instant};
 
-use bf_core::{NodeFlags, NodeId, Protection, SortKey, Tree, diff};
+use bf_core::{NodeFlags, NodeId, Protection, Removed, SortKey, Tree, diff};
+use bf_scan::CancelToken;
 use serde::Serialize;
-use tauri::State;
+use tauri::{AppHandle, Emitter, State};
 
 use crate::commands::{
-    SNAPSHOT_READ_ONLY, case_insensitive_names, current_tree, display_path, native_path,
-    node_id_checked,
+    case_insensitive_names, current_tree, display_path, native_path, node_id_checked,
+    with_live_scan,
 };
 use crate::places;
 use crate::state::{AppState, Source};
-use crate::trash_target::{plan_batch_live, trash_path, trash_target_live};
+use crate::trash_target::{
+    PlannedItem, TrashTarget, plan_batch_live, trash_path, trash_target_live,
+};
 
 /// What `move_node_to_trash` removed from the tree.
 #[derive(Serialize, Debug, PartialEq, Eq)]
@@ -41,6 +45,18 @@ pub struct MovedItem {
     parent: u32,
 }
 
+impl MovedItem {
+    fn new(id: u32, parent: u32, removed: Removed) -> Self {
+        Self {
+            id,
+            bytes: removed.bytes,
+            files: removed.files,
+            dirs: removed.dirs,
+            parent,
+        }
+    }
+}
+
 /// One node a batch could not move.
 #[derive(Serialize, Debug, Clone, PartialEq, Eq)]
 pub struct FailedItem {
@@ -54,13 +70,15 @@ pub struct FailedItem {
 pub struct BatchTrashResult {
     moved: Vec<MovedItem>,
     failed: Vec<FailedItem>,
+    /// The batch ended early; what is in neither list was left alone.
+    stopped: bool,
     bytes: u64,
     files: u64,
     dirs: u64,
 }
 
 impl BatchTrashResult {
-    fn new(moved: Vec<MovedItem>, failed: Vec<FailedItem>) -> Self {
+    fn new(moved: Vec<MovedItem>, failed: Vec<FailedItem>, stopped: bool) -> Self {
         let sum = |field: fn(&MovedItem) -> u64| {
             moved
                 .iter()
@@ -72,9 +90,22 @@ impl BatchTrashResult {
             dirs: sum(|m| m.dirs),
             moved,
             failed,
+            stopped,
         }
     }
 }
+
+/// Payload of `trash://progress`.
+#[derive(Serialize, Clone, Debug)]
+pub struct TrashProgressEvent {
+    scan_id: u64,
+    /// Items that had their turn, moved or not.
+    done: usize,
+    total: usize,
+}
+
+/// Shortest time between two progress events of a batch.
+const PROGRESS_INTERVAL: Duration = Duration::from_millis(100);
 
 /// Most node ids a Discard Pile command accepts at once.
 const MAX_DISCARD_IDS: usize = 10_000;
@@ -179,24 +210,19 @@ pub async fn discard_summary(
 /// Removes every node of `ids` that still exists from `tree`; ids that are already gone or
 /// refuse removal are skipped.
 fn remove_all(tree: &mut Tree, ids: &[u32]) -> Vec<MovedItem> {
-    let mut moved = Vec::with_capacity(ids.len());
-    for &node in ids {
-        let Ok(id) = node_id_checked(tree, node) else {
-            continue;
-        };
-        let parent = tree.parent(id).map_or(0, |p| p.0);
-        match tree.remove_subtree(id) {
-            Ok(removed) => moved.push(MovedItem {
-                id: node,
-                bytes: removed.bytes,
-                files: removed.files,
-                dirs: removed.dirs,
-                parent,
-            }),
-            Err(err) => tracing::warn!("could not remove node {node} from the tree: {err}"),
-        }
+    let nodes: Vec<NodeId> = ids.iter().copied().map(NodeId).collect();
+    let removed = tree.remove_subtrees(&nodes);
+    if removed.len() < ids.len() {
+        let missing = ids.len() - removed.len();
+        tracing::warn!("{missing} moved items could not be removed from the tree");
     }
-    moved
+    removed
+        .into_iter()
+        .map(|(id, removed)| {
+            let parent = tree.parent(id).map_or(0, |parent| parent.0);
+            MovedItem::new(id.0, parent, removed)
+        })
+        .collect()
 }
 
 /// The child of `parent` that took the place of a removed one: what followed it by size, or
@@ -222,27 +248,14 @@ struct Applied {
     recompute: BaselineRecompute,
 }
 
-/// Removes `ids` (already moved to the trash) from the shared tree under the scan, tree and
-/// baseline locks, taken once for the whole batch.
-fn apply_removals(state: &AppState, scan_id: u64, ids: &[u32]) -> Result<Applied, String> {
-    let slot = state
-        .scan
-        .lock()
-        .map_err(|_| "internal error: state poisoned")?;
-    if slot.id != scan_id {
-        return Err("The item was moved to the trash, but a new scan has started.".to_owned());
-    }
-    let mut guard = state
-        .tree
-        .write()
-        .map_err(|_| "internal error: state poisoned")?;
-    let scan = guard.as_mut().ok_or("no scan yet")?;
-    if scan.id != scan_id {
-        return Err("The item was moved to the trash, but the scan results changed.".to_owned());
-    }
-    if scan.source != Source::Live {
-        return Err(SNAPSHOT_READ_ONLY.to_owned());
-    }
+/// Removes `ids` (already moved to the trash) from the shown tree, under one lock for the whole
+/// batch. `None` when `scan_id` is no longer the shown live result, whether or not something is
+/// being scanned: until that scan is done, its tree stays on screen.
+fn apply_removals(state: &AppState, scan_id: u64, ids: &[u32]) -> Option<Applied> {
+    let mut guard = state.tree.write().ok()?;
+    let scan = guard
+        .as_mut()
+        .filter(|scan| scan.id == scan_id && scan.source == Source::Live)?;
     // Copy-on-write: clones the tree only if a reader still holds the previous `Arc`.
     let tree = Arc::make_mut(&mut scan.tree);
     let position = match ids {
@@ -262,13 +275,12 @@ fn apply_removals(state: &AppState, scan_id: u64, ids: &[u32]) -> Result<Applied
         state
             .baseline
             .read()
-            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .unwrap_or_else(PoisonError::into_inner)
             .as_ref()
             .filter(|b| b.scan_id == scan_id)
             .map(|b| (Arc::clone(&b.base), Arc::clone(&scan.tree)))
     };
-    drop(slot);
-    Ok(Applied {
+    Some(Applied {
         moved,
         next,
         recompute,
@@ -285,7 +297,8 @@ pub async fn move_node_to_trash(
     let path = trash_target_live(&state, scan_id, node)?;
     trash_path(path).await?;
 
-    let applied = apply_removals(&state, scan_id, &[node])?;
+    let applied = apply_removals(&state, scan_id, &[node])
+        .ok_or("The item was moved to the trash, but the scan results changed.")?;
     let item = applied.moved.into_iter().next().ok_or("unknown node")?;
     if let Some((base, current)) = applied.recompute {
         refresh_baseline(&state, scan_id, base, current).await;
@@ -299,44 +312,150 @@ pub async fn move_node_to_trash(
     })
 }
 
-/// Moves several nodes to the Recycle Bin / Trash, one at a time so a failure does not stop
-/// the others, then removes the ones that moved from the in-memory tree in a single step.
-#[tauri::command]
-pub async fn move_nodes_to_trash(
-    state: State<'_, AppState>,
-    scan_id: u64,
-    nodes: Vec<u32>,
-) -> Result<BatchTrashResult, String> {
-    checked_batch(&nodes)?;
-    let plan = plan_batch_live(&state, scan_id, &nodes)?;
+/// Marks a batch as running for as long as it lives: `cancel_trash` finds its token, and a
+/// second batch is refused.
+struct RunningBatch<'a> {
+    state: &'a AppState,
+    token: CancelToken,
+}
 
-    let mut moved_ids = Vec::new();
-    let mut failed = Vec::new();
-    for item in plan {
+impl<'a> RunningBatch<'a> {
+    fn begin(state: &'a AppState) -> Result<Self, String> {
+        let mut job = state
+            .trash_job
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner);
+        if job.is_some() {
+            return Err("Items are already being moved.".to_owned());
+        }
+        let token = CancelToken::new();
+        *job = Some(token.clone());
+        Ok(Self { state, token })
+    }
+}
+
+impl Drop for RunningBatch<'_> {
+    fn drop(&mut self) {
+        *self
+            .state
+            .trash_job
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner) = None;
+    }
+}
+
+/// What a batch did on the disk.
+struct BatchRun {
+    moved: Vec<MovedItem>,
+    failed: Vec<FailedItem>,
+    /// It ended before every item had its turn.
+    stopped: bool,
+}
+
+/// Hands the planned items to `move_one`, one at a time, while `go_on` allows the next one. A
+/// failure does not stop the others. `progress` gets the number of items that had their turn.
+async fn run_batch(
+    plan: Vec<PlannedItem>,
+    go_on: impl Fn() -> bool,
+    mut progress: impl FnMut(usize),
+    move_one: impl AsyncFn(TrashTarget) -> Result<(), String>,
+) -> BatchRun {
+    let mut run = BatchRun {
+        moved: Vec::new(),
+        failed: Vec::new(),
+        stopped: false,
+    };
+    for (turn, item) in plan.into_iter().enumerate() {
+        if !go_on() {
+            run.stopped = true;
+            break;
+        }
         let outcome = match item.target {
-            Ok(target) => trash_path(target).await,
+            Ok(target) => move_one(target).await,
             Err(error) => Err(error),
         };
         match outcome {
-            Ok(()) => moved_ids.push(item.id),
-            Err(error) => failed.push(FailedItem {
+            Ok(()) => run
+                .moved
+                .push(MovedItem::new(item.id, item.parent, item.totals)),
+            Err(error) => run.failed.push(FailedItem {
                 id: item.id,
                 name: item.name,
                 error,
             }),
         }
+        progress(turn + 1);
     }
+    run
+}
 
-    let (moved, recompute) = if moved_ids.is_empty() {
-        (Vec::new(), None)
-    } else {
-        let applied = apply_removals(&state, scan_id, &moved_ids)?;
-        (applied.moved, applied.recompute)
+/// Takes what a batch moved out of the shown tree. The report covers it in any case, also when
+/// another result has taken the place of that tree.
+fn settle_batch(
+    state: &AppState,
+    scan_id: u64,
+    run: BatchRun,
+) -> (BatchTrashResult, BaselineRecompute) {
+    let ids: Vec<u32> = run.moved.iter().map(|item| item.id).collect();
+    let applied = (!ids.is_empty())
+        .then(|| apply_removals(state, scan_id, &ids))
+        .flatten();
+    let (moved, recompute) = match applied {
+        Some(applied) => (applied.moved, applied.recompute),
+        None => (run.moved, None),
     };
+    let report = BatchTrashResult::new(moved, run.failed, run.stopped);
+    (report, recompute)
+}
+
+/// Moves several nodes to the Recycle Bin / Trash, one at a time so a failure does not stop
+/// the others, then removes the ones that moved from the in-memory tree in a single step.
+/// `cancel_trash` and a new scan end the batch before its next item. Emits `trash://progress`.
+#[tauri::command]
+pub async fn move_nodes_to_trash(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    scan_id: u64,
+    nodes: Vec<u32>,
+) -> Result<BatchTrashResult, String> {
+    checked_batch(&nodes)?;
+    let batch = RunningBatch::begin(&state)?;
+    let plan = plan_batch_live(&state, scan_id, &nodes)?;
+    let total = plan.len();
+    let mut reported: Option<Instant> = None;
+    let progress = |done| {
+        let due = reported.is_none_or(|at| at.elapsed() >= PROGRESS_INTERVAL);
+        if due || done == total {
+            reported = Some(Instant::now());
+            let event = TrashProgressEvent {
+                scan_id,
+                done,
+                total,
+            };
+            let _ = app.emit("trash://progress", event);
+        }
+    };
+    let go_on =
+        || !batch.token.is_cancelled() && with_live_scan(&state, scan_id, |_| Ok(())).is_ok();
+    let run = run_batch(plan, go_on, progress, trash_path).await;
+    let (report, recompute) = settle_batch(&state, scan_id, run);
+    drop(batch);
     if let Some((base, current)) = recompute {
         refresh_baseline(&state, scan_id, base, current).await;
     }
-    Ok(BatchTrashResult::new(moved, failed))
+    Ok(report)
+}
+
+/// Ends the running batch before its next item, if there is one.
+#[tauri::command]
+pub fn cancel_trash(state: State<'_, AppState>) {
+    let job = state
+        .trash_job
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner);
+    if let Some(token) = job.as_ref() {
+        token.cancel();
+    }
 }
 
 /// Recomputes the comparison for `current` and swaps it in, unless the scan or the baseline
@@ -352,17 +471,14 @@ async fn refresh_baseline(state: &AppState, scan_id: u64, base: Arc<Tree>, curre
         tracing::warn!("recomputing the snapshot comparison failed");
         return;
     };
-    let slot = state
-        .scan
-        .lock()
-        .unwrap_or_else(std::sync::PoisonError::into_inner);
+    let slot = state.scan.lock().unwrap_or_else(PoisonError::into_inner);
     if slot.id != scan_id {
         return;
     }
     let mut guard = state
         .baseline
         .write()
-        .unwrap_or_else(std::sync::PoisonError::into_inner);
+        .unwrap_or_else(PoisonError::into_inner);
     if let Some(b) = guard
         .as_mut()
         .filter(|b| b.scan_id == scan_id && Arc::ptr_eq(&b.base, &base))
@@ -373,8 +489,31 @@ async fn refresh_baseline(state: &AppState, scan_id: u64, base: Arc<Tree>, curre
 
 #[cfg(test)]
 mod tests {
+    use std::cell::{Cell, RefCell};
+
+    use tauri::async_runtime::block_on;
+
     use super::*;
-    use crate::trash_target::fixtures::{nested_tree, system_tree};
+    use crate::state::CompletedScan;
+    use crate::trash_target::fixtures::{nested_tree, planned, system_tree};
+
+    /// The app with `tree` as the live result `scan_id`.
+    fn showing(scan_id: u64, tree: Tree) -> AppState {
+        let state = AppState::default();
+        state.scan.lock().unwrap().id = scan_id;
+        *state.tree.write().unwrap() = Some(CompletedScan {
+            id: scan_id,
+            tree: Arc::new(tree),
+            target: "C:".into(),
+            source: Source::Live,
+            real_root: None,
+        });
+        state
+    }
+
+    fn ids(moved: &[MovedItem]) -> Vec<u32> {
+        moved.iter().map(|item| item.id).collect()
+    }
 
     #[test]
     fn discard_summary_names_protected_places_instead_of_queuing_them() {
@@ -414,7 +553,8 @@ mod tests {
             name: "x".into(),
             error: "locked".into(),
         }];
-        let result = BatchTrashResult::new(vec![item(1, 30, 2, 2), item(5, 100, 1, 0)], failed);
+        let result =
+            BatchTrashResult::new(vec![item(1, 30, 2, 2), item(5, 100, 1, 0)], failed, false);
         assert_eq!((result.bytes, result.files, result.dirs), (130, 3, 2));
         assert_eq!(result.failed.len(), 1);
     }
@@ -450,6 +590,91 @@ mod tests {
         let position = tree.child_position(NodeId(4), SortKey::SizeDesc);
         remove_all(&mut tree, &[4]);
         assert_eq!(neighbour(&tree, 3, position), None);
+    }
+
+    #[test]
+    fn a_failure_does_not_stop_a_batch_and_every_turn_is_reported() {
+        let plan = planned(&nested_tree(), &[2, 3, 5]);
+        let turns = RefCell::new(Vec::new());
+        let calls = Cell::new(0);
+        let run = block_on(run_batch(
+            plan,
+            || true,
+            |done| turns.borrow_mut().push(done),
+            async |_| {
+                calls.set(calls.get() + 1);
+                if calls.get() == 2 {
+                    Err("locked".to_owned())
+                } else {
+                    Ok(())
+                }
+            },
+        ));
+        assert!(!run.stopped);
+        assert_eq!(ids(&run.moved), [2, 5]);
+        assert_eq!(run.failed.len(), 1);
+        assert_eq!((run.failed[0].id, run.failed[0].name.as_str()), (3, "sub"));
+        assert_eq!(*turns.borrow(), [1, 2, 3]);
+    }
+
+    #[test]
+    fn a_stopped_batch_leaves_the_rest_alone_and_says_what_it_moved() {
+        let state = showing(1, nested_tree());
+        let batch = RunningBatch::begin(&state).unwrap();
+        let plan = planned(&nested_tree(), &[2, 3, 5]);
+        let run = block_on(run_batch(
+            plan,
+            || !batch.token.is_cancelled(),
+            |_| (),
+            async |_| {
+                // Asked to stop while the first item is on its way.
+                batch.token.cancel();
+                Ok(())
+            },
+        ));
+        assert!(run.stopped);
+        let (report, _) = settle_batch(&state, 1, run);
+        assert!(report.stopped);
+        assert_eq!(ids(&report.moved), [2]);
+        assert_eq!(report.failed, []);
+        assert_eq!((report.bytes, report.files), (10, 1));
+        let shown = state.tree.read().unwrap();
+        let tree = &shown.as_ref().unwrap().tree;
+        assert!(tree.is_removed(NodeId(2)));
+        assert!(!tree.is_removed(NodeId(3)));
+    }
+
+    #[test]
+    fn a_batch_is_reported_even_when_its_result_was_replaced() {
+        let moved = || {
+            let plan = planned(&nested_tree(), &[1, 5]);
+            block_on(run_batch(plan, || true, |_| (), async |_| Ok(())))
+        };
+        // Another result is on screen by now: it stays as it is.
+        let state = showing(2, nested_tree());
+        let (report, _) = settle_batch(&state, 1, moved());
+        assert_eq!(ids(&report.moved), [1, 5]);
+        assert_eq!((report.bytes, report.files, report.dirs), (130, 3, 2));
+        let shown = state.tree.read().unwrap();
+        assert!(!shown.as_ref().unwrap().tree.is_removed(NodeId(1)));
+        drop(shown);
+
+        // A scan that is merely running has not replaced anything yet.
+        let state = showing(1, nested_tree());
+        state.scan.lock().unwrap().id = 2;
+        let (report, _) = settle_batch(&state, 1, moved());
+        assert_eq!((report.bytes, report.files, report.dirs), (130, 3, 2));
+        let shown = state.tree.read().unwrap();
+        assert!(shown.as_ref().unwrap().tree.is_removed(NodeId(1)));
+    }
+
+    #[test]
+    fn only_one_batch_runs_at_a_time() {
+        let state = AppState::default();
+        let first = RunningBatch::begin(&state).unwrap();
+        assert!(RunningBatch::begin(&state).is_err());
+        drop(first);
+        assert!(RunningBatch::begin(&state).is_ok());
     }
 
     #[test]

@@ -1,5 +1,32 @@
-/** Pure helpers behind the Discard Pile: the queue of node ids and the selection after a batch. */
-import { MAX_DISCARD_IDS } from './api';
+/** Pure helpers behind the Discard Pile: the queue of node ids and what a batch did with it. */
+import { MAX_DISCARD_IDS, type FailedItem } from './api';
+import { formatBytes, formatInt } from './format';
+import { strings } from './strings';
+
+/** How the last batch move ended. */
+export interface DiscardOutcome {
+  moved: number;
+  bytes: number;
+  failed: readonly FailedItem[];
+  /** The batch ended early; items that had no turn are still queued. */
+  stopped: boolean;
+  /** Set when the whole batch could not run. */
+  error: string | null;
+}
+
+/** What a batch did, in a sentence or two. */
+export function outcomeText({ moved, bytes, failed, stopped, error }: DiscardOutcome): string {
+  if (error !== null) return strings.discardBatchFailed(error);
+  const parts = [
+    stopped && strings.discardStopped,
+    moved > 0
+      ? strings.discardMoved(formatInt(moved), formatBytes(bytes), moved === 1)
+      : strings.discardNothingMoved,
+    failed.length > 0 && strings.discardNotMoved(formatInt(failed.length)),
+    stopped && strings.discardRestQueued,
+  ];
+  return parts.filter(Boolean).join(' ');
+}
 
 /**
  * `ids` plus the new `add` ids, without duplicates and without `rootId` (the scanned root

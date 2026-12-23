@@ -5,26 +5,19 @@
  */
 import { create } from 'zustand';
 import {
+  cancelTrash,
   discardSummary,
   locateNode,
   moveNodesToTrash,
+  onTrashProgress,
   type DiscardSummary,
-  type FailedItem,
   type Protection,
+  type TrashProgress,
 } from './api';
-import { addIds, pruneIds, removeId, removeIds } from './discardModel';
+import { addIds, pruneIds, removeId, removeIds, type DiscardOutcome } from './discardModel';
 import { useSettingsStore } from './hooks/useSettings';
 import { canChangeDisk } from './snapshotsModel';
 import { useAppStore } from './store';
-
-/** How the last batch move ended. */
-export interface DiscardOutcome {
-  moved: number;
-  bytes: number;
-  failed: FailedItem[];
-  /** Set when the whole batch could not run. */
-  error: string | null;
-}
 
 interface DiscardState {
   /** Scan result the queue belongs to; null while there is none (or a scan runs). */
@@ -33,8 +26,13 @@ interface DiscardState {
   idSet: ReadonlySet<number>;
   /** Backend description of the queue; null until the first answer. */
   summary: DiscardSummary | null;
-  confirming: boolean;
+  /** What the open confirmation is about: exactly these items move when it is accepted. */
+  confirming: DiscardSummary | null;
+  /** A batch is being moved. */
   busy: boolean;
+  /** Set between a request to stop the batch and its end. */
+  stopping: boolean;
+  progress: TrashProgress | null;
   outcome: DiscardOutcome | null;
   /** The last protected place someone tried to queue; a new object per attempt. */
   refusal: { name: string; protection: Protection } | null;
@@ -47,39 +45,133 @@ interface DiscardState {
   clear(): void;
   /** Ties the queue to a scan result; a different one starts an empty queue. */
   bindScan(scanId: number | null): void;
-  /** Asks the backend which queued items still exist and prunes the others. */
-  refresh(): Promise<void>;
-  requestMoveAll(): void;
+  /**
+   * Asks the backend which queued items still exist and prunes the others. Resolves with the
+   * description of the queue as it is now, or null when there is nothing to describe.
+   */
+  refresh(): Promise<DiscardSummary | null>;
+  /** Describes the queue afresh, then asks for confirmation or moves it at once. */
+  requestMoveAll(): Promise<void>;
   cancelMoveAll(): void;
   confirmMoveAll(): Promise<void>;
+  /** Ends the running batch before its next item. */
+  stopMoveAll(): void;
   dismissOutcome(): void;
 }
 
-const initial = {
-  scanId: null,
+const emptyQueue = {
   ids: [] as readonly number[],
   idSet: new Set<number>() as ReadonlySet<number>,
   summary: null,
-  confirming: false,
-  busy: false,
-  outcome: null,
+  confirming: null,
   refusal: null,
 };
+const idle = { busy: false, stopping: false, progress: null };
 
 const message = (error: unknown) => (error instanceof Error ? error.message : String(error));
 
-/** Newest `refresh` wins; older answers are dropped. */
-let refreshSeq = 0;
+/** The path root..selection, to tell whether the selection goes with something above it. */
+async function selectionChain(scanId: number): Promise<number[] | null> {
+  const selected = useAppStore.getState().selectedId;
+  if (selected === null) return null;
+  try {
+    return (await locateNode(scanId, selected)).map((step) => step.id);
+  } catch {
+    return null;
+  }
+}
+
+const nothing = Promise.resolve<DiscardSummary | null>(null);
+
+/** The newest `refresh`. An older one answers with it: only it knows the queue as it is now. */
+let newest = { turn: 0, answer: nothing };
+/** Makes the refreshes that are still under way answer with nothing. */
+const dropRefreshes = () => {
+  newest = { turn: newest.turn + 1, answer: nothing };
+};
 
 export const useDiscardPile = create<DiscardState>()((set, get) => {
   const setIds = (ids: readonly number[]) => {
     if (ids === get().ids) return;
-    set({ ids, idSet: new Set(ids) });
+    // An open confirmation is about the queue as it was.
+    set({ ids, idSet: new Set(ids), confirming: null });
     void get().refresh();
   };
 
+  /** Asks the backend about the queue and drops what it does not list. */
+  const describeQueue = async (turn: number): Promise<DiscardSummary | null> => {
+    const { scanId, ids } = get();
+    if (scanId === null || ids.length === 0) {
+      set({ summary: null });
+      return null;
+    }
+    // An error means that the scan changed under us; `bindScan` resets the queue.
+    const summary = await discardSummary(scanId, [...ids]).catch(() => null);
+    if (newest.turn !== turn) return newest.answer;
+    if (!summary) return null;
+    const pruned = pruneIds(ids, summary);
+    const [refused] = summary.refused;
+    set({
+      summary,
+      ids: pruned,
+      idSet: pruned === ids ? get().idSet : new Set(pruned),
+      ...(refused && { refusal: { name: refused.name, protection: refused.protection } }),
+    });
+    return summary;
+  };
+
+  /** Moves exactly the items of `described`, which is what the user has seen and accepted. */
+  const move = async (described: DiscardSummary) => {
+    const { scanId, busy } = get();
+    if (scanId === null || busy || described.count === 0) return;
+    const nodes = described.items.map((item) => item.id);
+    set({
+      confirming: null,
+      outcome: null,
+      busy: true,
+      stopping: false,
+      progress: { done: 0, total: nodes.length },
+    });
+    const chain = await selectionChain(scanId);
+    const unlisten = await onTrashProgress(({ scan_id, done, total }) => {
+      if (scan_id === scanId) set({ progress: { done, total } });
+    }).catch(() => () => {});
+    let outcome: DiscardOutcome = { moved: 0, bytes: 0, failed: [], stopped: true, error: null };
+    try {
+      // Stopped before the backend heard of the batch: nothing to do.
+      if (!get().stopping) {
+        const result = await moveNodesToTrash(scanId, nodes);
+        // One pass over the UI state, even for hundreds of items.
+        if (useAppStore.getState().resultScanId === scanId) {
+          useAppStore.getState().applyBatchRemoval(result, chain);
+        }
+        if (get().scanId === scanId) {
+          const rest = removeIds(get().ids, new Set(result.moved.map((item) => item.id)));
+          set({ ids: rest, idSet: new Set(rest) });
+        }
+        outcome = {
+          moved: result.moved.length,
+          bytes: result.bytes,
+          failed: result.failed,
+          stopped: result.stopped,
+          error: null,
+        };
+      }
+    } catch (error) {
+      outcome = { ...outcome, stopped: false, error: message(error) };
+    } finally {
+      unlisten();
+    }
+    // First the shorter list, then the result: both change in one step for the user.
+    await get().refresh();
+    set({ ...idle, outcome });
+  };
+
   return {
-    ...initial,
+    ...emptyQueue,
+    ...idle,
+    scanId: null,
+    outcome: null,
 
     has: (id) => get().idSet.has(id),
 
@@ -106,92 +198,46 @@ export const useDiscardPile = create<DiscardState>()((set, get) => {
 
     clear: () => {
       if (get().busy) return;
-      refreshSeq += 1;
-      set({ ids: [], idSet: new Set(), summary: null, confirming: false, outcome: null });
+      dropRefreshes();
+      set({ ...emptyQueue, idSet: new Set(), outcome: null });
     },
 
     bindScan: (scanId) => {
       if (get().scanId === scanId) return;
-      refreshSeq += 1;
-      set({ ...initial, idSet: new Set(), scanId });
+      dropRefreshes();
+      // A batch that is still running ends on its own and reports then.
+      set({ ...emptyQueue, idSet: new Set(), scanId });
     },
 
-    refresh: async () => {
-      const { scanId, ids } = get();
-      const seq = ++refreshSeq;
-      if (scanId === null || ids.length === 0) {
-        set({ summary: null });
-        return;
-      }
-      try {
-        const summary = await discardSummary(scanId, [...ids]);
-        if (seq !== refreshSeq || get().scanId !== scanId) return;
-        const pruned = pruneIds(get().ids, summary);
-        const [refused] = summary.refused;
-        set({
-          summary,
-          ids: pruned,
-          idSet: pruned === get().ids ? get().idSet : new Set(pruned),
-          ...(refused && { refusal: { name: refused.name, protection: refused.protection } }),
-        });
-      } catch {
-        // The scan changed under us; `bindScan` resets the queue.
-      }
+    refresh: () => {
+      const turn = newest.turn + 1;
+      const answer = describeQueue(turn);
+      newest = { turn, answer };
+      return answer;
     },
 
-    requestMoveAll: () => {
-      const { summary, busy } = get();
-      if (busy || !summary || summary.count === 0) return;
+    requestMoveAll: async () => {
+      if (get().busy) return;
+      const described = await get().refresh();
+      if (!described || described.count === 0 || get().busy) return;
       if (useSettingsStore.getState().settings.confirm_before_trash) {
-        set({ confirming: true, outcome: null });
+        set({ confirming: described, outcome: null });
       } else {
-        set({ outcome: null });
-        void get().confirmMoveAll();
+        await move(described);
       }
     },
 
-    cancelMoveAll: () => {
-      if (!get().busy) set({ confirming: false });
-    },
+    cancelMoveAll: () => set({ confirming: null }),
 
     confirmMoveAll: async () => {
-      const { scanId, summary, busy } = get();
-      if (scanId === null || !summary || summary.count === 0 || busy) return;
-      set({ busy: true });
-      const nodes = summary.items.map((item) => item.id);
-      // The path root..selection, to tell whether the selection goes with something above it.
-      const selected = useAppStore.getState().selectedId;
-      let chain: number[] | null = null;
-      if (selected !== null) {
-        try {
-          chain = (await locateNode(scanId, selected)).map((step) => step.id);
-        } catch {
-          chain = null;
-        }
-      }
-      let outcome: DiscardOutcome;
-      try {
-        const result = await moveNodesToTrash(scanId, nodes);
-        // One pass over the UI state, even for hundreds of items.
-        if (useAppStore.getState().resultScanId === scanId) {
-          useAppStore.getState().applyBatchRemoval(result, chain);
-        }
-        if (get().scanId === scanId) {
-          const gone = new Set(result.moved.map((m) => m.id));
-          const rest = removeIds(get().ids, gone);
-          set({ ids: rest, idSet: new Set(rest) });
-        }
-        outcome = {
-          moved: result.moved.length,
-          bytes: result.bytes,
-          failed: result.failed,
-          error: null,
-        };
-      } catch (error) {
-        outcome = { moved: 0, bytes: 0, failed: [], error: message(error) };
-      }
-      set({ busy: false, confirming: false, outcome });
-      void get().refresh();
+      const { confirming } = get();
+      if (confirming) await move(confirming);
+    },
+
+    stopMoveAll: () => {
+      if (!get().busy || get().stopping) return;
+      set({ stopping: true });
+      cancelTrash().catch(() => set({ stopping: false }));
     },
 
     dismissOutcome: () => set({ outcome: null }),

@@ -8,6 +8,7 @@ import { strings } from '../strings';
 import { CATEGORIES, categoryColor } from '../metals';
 import { DuplicateGroupCard, KEEP_RULES } from './DuplicateGroupCard';
 import { Icon, Search, X } from './Icon';
+import { ProgressBar } from './ProgressBar';
 
 function SelectionFooter() {
   const count = useDiscardPile((s) => s.ids.length);
@@ -168,9 +169,7 @@ export function DuplicatesView({ scanId, root, onOpen, opening, navigationError 
                     )
                   : strings.dupesPhase.Partial}
               </div>
-              <div className="dupes-progress-track" role="progressbar" aria-valuemin={0} aria-valuemax={100} aria-valuenow={d.progressPct}>
-                <span className="dupes-progress-fill" style={{ width: `${d.progressPct}%` }} />
-              </div>
+              <ProgressBar label={strings.dupesProgressLabel} value={d.progressPct / 100} />
             </div>
           )}
 
@@ -237,7 +236,7 @@ export function DuplicatesView({ scanId, root, onOpen, opening, navigationError 
               {d.remainingGroups > 0 && (
                 <div className="dupes-show-more">
                   <button type="button" className="btn" onClick={d.showMore}>
-                    {strings.dupesShowMore(formatInt(d.nextBatchSize), formatInt(d.remainingGroups))}
+                    {strings.showMoreRows(formatInt(d.nextBatchSize), formatInt(d.remainingGroups))}
                   </button>
                 </div>
               )}

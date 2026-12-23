@@ -88,6 +88,9 @@ pub struct AppState {
     /// Lock order: `scan`, then `tree`, then `dupes_job`, then `dupes_cache`; never hold
     /// `dupes_cache` while acquiring any of the others.
     pub dupes_cache: RwLock<Option<DupesCache>>,
+    /// Cancel token of the batch that is being moved to the trash. No other lock is taken
+    /// while this one is held.
+    pub trash_job: Mutex<Option<CancelToken>>,
     /// Folder or drive from the `--scan` startup argument, until the front end takes it.
     pub startup_scan: Mutex<Option<String>>,
     /// Reusable `sysinfo::System` sampler for the on-demand Overview dashboard.

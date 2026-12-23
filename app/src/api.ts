@@ -305,6 +305,8 @@ export interface FailedItem {
 export interface BatchTrashResult {
   moved: MovedItem[];
   failed: FailedItem[];
+  /** The batch ended early; what is in neither list was left alone. */
+  stopped: boolean;
   bytes: number;
   files: number;
   dirs: number;
@@ -338,6 +340,19 @@ export const discardSummary = (scanId: number, nodes: number[]) =>
 /** Moves the outermost of `nodes` to the Recycle Bin / Trash one by one; failures are reported per item. */
 export const moveNodesToTrash = (scanId: number, nodes: number[]) =>
   invoke<BatchTrashResult>('move_nodes_to_trash', { scanId, nodes });
+/** Ends the running batch before its next item; `moveNodesToTrash` then resolves with its report. */
+export const cancelTrash = () => invoke<void>('cancel_trash');
+
+/** How far a batch is: `done` items had their turn, moved or not. */
+export interface TrashProgress {
+  done: number;
+  total: number;
+}
+
+export const onTrashProgress = (
+  cb: (e: TrashProgress & { scan_id: number }) => void,
+): Promise<UnlistenFn> =>
+  listen<TrashProgress & { scan_id: number }>('trash://progress', (e) => cb(e.payload));
 
 /**
  * Rectangles of the subtree under `node`, breadth-first (parents first). `header` (pixels)

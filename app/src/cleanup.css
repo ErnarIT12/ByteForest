@@ -1,0 +1,83 @@
+/* Cleanup view and the cards it shares with Scan history */
+
+.cleanup-view { grid-template-rows: auto minmax(0, 1fr); }
+.cleanup-content {
+  display: grid;
+  /* A long path must not widen the column past the window. */
+  grid-template-columns: minmax(0, 1fr);
+  gap: 12px;
+  align-content: start;
+  overflow: auto;
+}
+.cleanup-card {
+  padding: 16px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  background: var(--surface);
+}
+.cleanup-content h2 { margin: 0 0 8px; font-size: 0.9375rem; font-weight: 500; }
+.cleanup-content p { margin: 0 0 16px; color: var(--text-2); font-size: 0.8125rem; }
+
+/* The queue of items to move */
+
+.queue:focus { outline: none; }
+.queue-heading { display: flex; align-items: center; gap: 8px; }
+.cleanup-content .queue-empty { margin: 0; }
+.cleanup-content .queue-summary {
+  margin-bottom: 8px;
+  font-family: var(--mono);
+  font-variant-numeric: tabular-nums;
+}
+.queue-list {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 2px;
+  margin: 0 0 12px;
+  padding: 0;
+  list-style: none;
+}
+.queue-row { display: flex; align-items: center; gap: 4px; }
+.queue-item {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  min-height: 28px;
+  padding: 4px 8px;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--text);
+  font: 400 0.8125rem var(--mono);
+  text-align: left;
+  transition: background-color var(--ease-ui);
+}
+.queue-item:hover { background: var(--hover); }
+.queue-item:active { background: var(--pressed); }
+.queue-name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  color: var(--text-2);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.queue-size { flex: none; color: var(--text-2); font-variant-numeric: tabular-nums; }
+.queue-remove { flex: none; width: 24px; height: 24px; }
+.queue-more { margin-bottom: 12px; }
+.queue-actions { display: flex; justify-content: space-between; gap: 8px; }
+.queue-progress { display: grid; gap: 8px; justify-items: start; }
+.queue-progress .progress-track { width: 100%; }
+.cleanup-content .queue-progress p { margin: 0; font-variant-numeric: tabular-nums; }
+.cleanup-content .queue-result { margin-bottom: 0; overflow-wrap: anywhere; }
+.queue-result:not(:empty) {
+  margin-top: 16px;
+  padding-top: 16px;
+  border-top: 1px solid var(--border);
+}
+.queue-outcome { margin-top: 12px; color: var(--text-2); font-size: 0.8125rem; }
+.queue-outcome details { margin-bottom: 12px; }
+.queue-outcome summary { cursor: pointer; }
+.queue-outcome ul { margin: 8px 0 0; padding-left: 16px; }
+.queue-outcome li { overflow-wrap: anywhere; }

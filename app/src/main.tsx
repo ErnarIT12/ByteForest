@@ -5,6 +5,7 @@ import App from './App';
 import './styles.css';
 import './controls.css';
 import './explorer.css';
+import './cleanup.css';
 import './treemap.css';
 import './sidebar.css';
 import './overview.css';

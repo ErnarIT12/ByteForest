@@ -903,29 +903,7 @@ button.type-row:hover { background: var(--hover); }
   font-variant-numeric: tabular-nums;
 }
 
-/* Cleanup and Scan history views */
-
-.cleanup-view { grid-template-rows: auto minmax(0, 1fr); }
-.cleanup-content {
-  display: grid;
-  gap: 12px;
-  align-content: start;
-  padding: 0;
-  background: transparent;
-  border: 0;
-  box-shadow: none;
-  overflow: auto;
-}
-.cleanup-card {
-  padding: 16px 20px;
-  border: 1px solid var(--border);
-  border-radius: var(--radius-lg);
-  background: var(--surface);
-}
-.cleanup-content h2 { margin: 0 0 8px; font-size: 0.9375rem; font-weight: 500; }
-.cleanup-content p { margin: 0 0 16px; color: var(--text-2); font-size: 0.8125rem; }
-.cleanup-content .discard-dock { margin-top: 0; }
-.cleanup-content .discard-list { max-height: none; }
+/* Scan history view */
 
 .history-content {
   align-self: start;
@@ -1031,18 +1009,6 @@ button.type-row:hover { background: var(--hover); }
 .dupes-progress-text {
   font-size: 0.75rem;
   color: var(--text-2);
-}
-.dupes-progress-track {
-  height: 5px;
-  border-radius: 4px;
-  background: var(--bar-track);
-  overflow: hidden;
-}
-.dupes-progress-fill {
-  display: block;
-  height: 100%;
-  border-radius: 4px;
-  background: var(--text);
 }
 .dupes-error {
   margin: 0;

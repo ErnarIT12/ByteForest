@@ -351,8 +351,7 @@ export const strings = {
   statusSnapshot: (files: string, dirs: string) =>
     `Snapshot · ${files} files, ${dirs} folders`,
   discardTitle: 'Selected for cleanup',
-  discardEmpty: 'Queue files here to clean up in one go',
-  discardEmptyHint: 'Add files or folders from the tree or the map, then move them all at once.',
+  discardEmpty: 'Add files or folders from the tree or the map, then move them all at once.',
   addToDiscardPile: 'Add to cleanup',
   removeFromDiscardPile: 'Remove from cleanup',
   inDiscardPile: 'Selected for cleanup',
@@ -364,19 +363,20 @@ export const strings = {
   discardClear: 'Clear',
   discardMoveAll: (isMac: boolean) =>
     isMac ? 'Move all to Trash…' : 'Move all to Recycle Bin…',
-  discardBadge: (count: string) => `${count} selected for cleanup`,
   discardConfirmTitle: (count: string, bin: string, one: boolean) =>
     `Move ${count} ${one ? 'item' : 'items'} to the ${bin}?`,
   discardConfirmBody: (bin: string) =>
     `They will be moved to the ${bin}. You can restore them from there. Disk space is freed once the ${bin} is emptied.`,
-  discardMoving: 'Moving…',
-  discardMovingStatus: (count: string) => `Moving ${count} items…`,
-  discardResult: (moved: string, size: string, failed: string, movedOne: boolean) => {
-    const head = moved === '0'
-      ? 'Nothing was moved.'
-      : `Moved ${moved} ${movedOne ? 'item' : 'items'} (${size}).`;
-    return failed === '0' ? head : `${head} ${failed} couldn't be moved.`;
-  },
+  discardMovingProgress: (current: string, total: string) => `Moving ${current} of ${total}…`,
+  discardProgressLabel: 'Items moved',
+  discardStop: 'Stop',
+  discardStopping: 'Stopping…',
+  discardStopped: 'Stopped.',
+  discardNothingMoved: 'Nothing was moved.',
+  discardMoved: (count: string, size: string, one: boolean) =>
+    `Moved ${count} ${one ? 'item' : 'items'} (${size}).`,
+  discardNotMoved: (count: string) => `${count} couldn't be moved.`,
+  discardRestQueued: 'The rest is still selected.',
   discardFailedList: (failed: string) => `Show the ${failed} that couldn't be moved`,
   discardFailedLabel: 'Items that could not be moved',
   discardFailedItem: (name: string, reason: string) => `${name}: ${reason}`,
@@ -407,6 +407,7 @@ export const strings = {
     Partial: 'Checking file headers',
     Full: 'Hashing duplicates',
   },
+  dupesProgressLabel: 'Files compared',
   dupesProgressDetail: (
     phase: string,
     done: string,
@@ -433,7 +434,6 @@ export const strings = {
   dupesShowInMap: (name: string) => `Show in disk map: ${name}`,
   dupesSelectedCount: (count: string) => `${count} selected for cleanup`,
   dupesReviewSelection: 'Review selection',
-  dupesShowMore: (next: string, remaining: string) => `Show ${next} more (${remaining} remaining)`,
 
   // View switch
   mapViewLabel: 'Disk map',
@@ -470,4 +470,6 @@ export const strings = {
   scanFailed: 'Scan failed',
   elevateFailed: 'Could not restart as administrator',
   dismiss: 'Dismiss',
+  showMoreRows: (next: string, remaining: string) => `Show ${next} more (${remaining} remaining)`,
+  andMore: (count: string) => `and ${count} more`,
 } as const;

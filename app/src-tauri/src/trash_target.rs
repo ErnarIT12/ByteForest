@@ -6,7 +6,7 @@ use std::io;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, PoisonError};
 
-use bf_core::{NodeFlags, NodeId, Tree};
+use bf_core::{NodeFlags, NodeId, Removed, Tree};
 use bf_scan::{DuplicateOutcome, FileStamp};
 
 use crate::commands::{
@@ -339,7 +339,10 @@ pub(crate) async fn trash_path(target: TrashTarget) -> Result<(), String> {
 /// A node of a batch with the target it resolved to (or why it has none).
 pub(crate) struct PlannedItem {
     pub(crate) id: u32,
+    pub(crate) parent: u32,
     pub(crate) name: String,
+    /// What goes with it, for a report that must not depend on the tree still being there.
+    pub(crate) totals: Removed,
     pub(crate) target: Result<TrashTarget, String>,
 }
 
@@ -353,7 +356,9 @@ fn plan_batch(scanned: Scanned<'_>, nodes: &[u32]) -> Vec<PlannedItem> {
     ids.into_iter()
         .map(|id| PlannedItem {
             id: id.0,
+            parent: scanned.tree.parent(id).map_or(0, |parent| parent.0),
             name: scanned.tree.name(id).to_owned(),
+            totals: scanned.tree.removal_totals(id),
             target: trash_plan(scanned, id.0, copies.remove(&id)),
         })
         .collect()
@@ -391,6 +396,18 @@ pub(crate) fn plan_batch_live(
 pub(crate) mod fixtures {
     use bf_core::{EntryRecord, NodeFlags, Tree, TreeBuilder};
 
+    use super::{PlannedItem, Scanned, plan_batch};
+
+    /// The plan of moving `nodes` of `tree` in one batch.
+    pub(crate) fn planned(tree: &Tree, nodes: &[u32]) -> Vec<PlannedItem> {
+        let scanned = Scanned {
+            tree,
+            real_root: None,
+            duplicates: None,
+        };
+        plan_batch(scanned, nodes)
+    }
+
     /// root -> dir -> { f1, sub -> f2 }, plus a root-level file.
     /// Ids: 1 dir, 2 f1, 3 sub, 4 f2, 5 top.bin.
     pub(crate) fn nested_tree() -> Tree {
@@ -407,7 +424,12 @@ pub(crate) mod fixtures {
             alloc: size,
             mtime: 0,
         };
-        let mut b = TreeBuilder::new(1, "C:");
+        let root = if cfg!(windows) {
+            r"C:\byteforest-demo"
+        } else {
+            "/byteforest-demo"
+        };
+        let mut b = TreeBuilder::new(1, root);
         b.push(rec(2, 1, "dir", 0, true));
         b.push(rec(3, 2, "f1", 10, false));
         b.push(rec(4, 2, "sub", 0, true));
@@ -639,6 +661,7 @@ mod tests {
     #[test]
     fn trash_target_refuses_root_and_removed_nodes() {
         let mut tree = nested_tree();
+        assert!(trash_target(&tree, 1).is_ok());
         assert!(trash_target(&tree, 0).is_err());
         assert!(trash_target(&tree, 99).is_err());
         tree.remove_subtree(NodeId(1)).unwrap();

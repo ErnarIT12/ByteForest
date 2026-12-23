@@ -6,6 +6,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Added
+
+- Moving many items to the Recycle Bin / Trash shows how far it is and can be stopped between two items. The rest stays selected.
+
 ### Changed
 
 - Updated Tauri to 2.13 (Rust crates and npm packages together).
@@ -14,6 +18,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 ### Fixed
 
 - With the trash confirmation turned off, pressing or holding Shift+Delete again no longer moves the parent folder: a held key does nothing, a second request waits for the first move to finish, and a folder is never selected in place of its last item.
+
+- Cleanup moves exactly the items its confirmation lists. An item taken out of the list right before is no longer moved, and a change of the list closes an open confirmation.
+- When a new scan interrupts a cleanup, the result still says what was moved and what was not.
+- Long names no longer push sizes and buttons out of the Cleanup view, and lists with thousands of items open quickly.
 
 ### Security
 
