@@ -169,7 +169,7 @@ describe('the view after a scan', () => {
   };
 
   it('stays where the user works when the same location is scanned again', () => {
-    for (const view of ['map', 'files', 'dupes', 'cleanup', 'settings'] as const) {
+    for (const view of ['map', 'files', 'dupes', 'cleanup'] as const) {
       expect(viewAfter(view, 'C')).toBe(view);
     }
   });
@@ -180,7 +180,17 @@ describe('the view after a scan', () => {
     }
     expect(viewAfter('overview', 'C')).toBe('map');
     expect(viewAfter('history', 'C')).toBe('map');
-    expect(viewAfter('settings', 'D')).toBe('settings');
+  });
+
+  it('leaves Settings for a scan started there, but never when one finishes', () => {
+    scanned();
+    useAppStore.setState({ resultView: 'settings' });
+    useAppStore.getState().beginScan('C');
+    expect(useAppStore.getState().resultView).toBe('map');
+    useAppStore.setState({ resultView: 'settings' });
+    useAppStore.getState().scanResolved(2);
+    useAppStore.getState().handleDone(done(2));
+    expect(useAppStore.getState().resultView).toBe('settings');
   });
 
   it('selects the location of the new result', () => {
