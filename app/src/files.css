@@ -193,7 +193,7 @@
   width: 12px;
   height: 12px;
   opacity: 0;
-  transition: opacity var(--ease-ui), transform var(--ease-ui);
+  transition: opacity var(--ease-fade), transform var(--ease-ui);
 }
 th[aria-sort] > .sort-button { color: var(--text); }
 th[aria-sort] .sort-arrow { opacity: 1; }

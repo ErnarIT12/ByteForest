@@ -1,8 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
+import { motionMs } from '../motion';
 import type { SettingsSectionId } from '../settingsModel';
 import { strings } from '../strings';
 import { openView } from '../views';
-import { useReducedMotion } from './useSettings';
 
 export const NAV_ITEMS: readonly { id: SettingsSectionId; label: string }[] = [
   { id: 'appearance', label: strings.settingsSectionAppearance },
@@ -27,7 +27,6 @@ export function openSettings(id: SettingsSectionId): void {
 }
 
 export function useSettingsNavigation() {
-  const reducedMotion = useReducedMotion();
   const [active, setActive] = useState<SettingsSectionId>('appearance');
   const scrollRef = useRef<HTMLElement>(null);
 
@@ -64,7 +63,7 @@ export function useSettingsNavigation() {
 
   const jumpTo = (id: SettingsSectionId) => {
     setActive(id);
-    showSection(id, reducedMotion ? 'auto' : 'smooth');
+    showSection(id, motionMs('--ease-ui') ? 'smooth' : 'auto');
   };
 
   return { active, scrollRef, jumpTo };

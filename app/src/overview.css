@@ -289,7 +289,7 @@
   width: 16px;
   height: 16px;
   color: var(--text-3);
-  transition: transform 150ms var(--ease-curve);
+  transition: transform var(--ease-ui);
 }
 
 .process-chevron[data-open] {

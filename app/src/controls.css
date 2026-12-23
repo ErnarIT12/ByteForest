@@ -279,7 +279,7 @@ input[type="checkbox"]:disabled {
   border-radius: var(--radius);
   background: transparent;
   color: var(--text-2);
-  transition: background-color var(--ease-ui), color var(--ease-ui), opacity var(--ease-ui);
+  transition: background-color var(--ease-ui), color var(--ease-ui), opacity var(--ease-fade);
 }
 .icon-btn svg {
   width: 16px;
@@ -436,10 +436,11 @@ optgroup {
 }
 
 .swift-search input::placeholder, .swift-ext-field input::placeholder { color: var(--raised-muted); }
-:root:not([data-reduced-motion="true"]) .message-bar,
-:root:not([data-reduced-motion="true"]) .action-notice,
-:root:not([data-reduced-motion="true"]) .context-menu,
-:root:not([data-reduced-motion="true"]) .modal {
-  animation: menu-enter 180ms var(--ease-curve);
+
+/* What comes up above the rest fades in. */
+.message-bar, .action-notice, .context-menu, .modal, .modal::backdrop, .drop-overlay {
+  transition: opacity var(--ease-fade);
 }
-@keyframes menu-enter { from { opacity: 0; } }
+@starting-style {
+  .message-bar, .action-notice, .context-menu, .modal, .modal::backdrop, .drop-overlay { opacity: 0; }
+}

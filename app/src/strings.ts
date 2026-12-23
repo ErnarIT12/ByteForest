@@ -98,7 +98,7 @@ export const strings = {
   settingsUiScaleChoice: (scale: number) => `${scale}%`,
   settingsUiScaleDesc: 'Scale text and spacing across the workspace',
   settingsReduceMotionLabel: 'Reduce motion',
-  settingsReduceMotionDesc: 'Turn off transitions and entrance animations',
+  settingsReduceMotionDesc: 'Nothing moves; what comes up only fades in',
   settingsMotionSystem: 'System',
   settingsMotionOn: 'On',
   settingsMotionOff: 'Off',
