@@ -231,16 +231,20 @@ byteforest suggest <папка|диск> [--min-size 1M] [--top 10] [--exclude <
 
 ### Задача 13. Большие и старые файлы
 
-**Файлы:** `view.rs` (`FileFilter`, `Collector`), `commands.rs` (`search_files`, `FileMatch`), `searchPresets.ts`, `FileSearch.tsx` (разделить), `FileSearchResults.tsx`, создать `selectionModel.ts`.
+**Файлы:** поиск вынесен из `view.rs` в `crates/bf-core/src/search.rs`, возраст — в `age.rs`, команда — в `app/src-tauri/src/search.rs`. Экран: `components/FilesView.tsx`, `FileFilters.tsx`, `FileTable.tsx`, `FilterChips.tsx`; `fileSearch.ts` (хранилище), `searchModel.ts`, `selectionModel.ts`, `hooks/useSearchResults.ts`, `hooks/useRangePick.ts`.
 
 ```rust
-pub enum SearchSort { SizeDesc, ModifiedAsc, ModifiedDesc, NameAsc }  // serde: snake_case, по умолчанию SizeDesc
-FileFilter { /* … */ modified_before: Option<i64>, sort: SearchSort }
-FileMatch  { /* … */ modified: Option<i64>, alloc: u64 }
+pub enum SearchSort { SizeDesc, SizeAsc, ModifiedAsc, ModifiedDesc, NameAsc, NameDesc }  // serde: snake_case, по умолчанию SizeDesc
+FileFilter    { /* … */ changed_before: Option<i64> /* не из запроса */, sort: SearchSort }
+SearchRequest { /* FileFilter */ unchanged_days: Option<u32>, limit: Option<usize> /* 0: только итог */ }
+FileMatch     { /* … */ modified: i64 /* FILETIME, 0: неизвестно */ }
 ```
 
-- [ ] Тесты: сортировка идёт до обрезки списка; неизвестная дата не проходит фильтр возраста; старые запросы без новых полей работают.
-- [ ] Колонка Modified, сортировка по заголовкам, выбор диапазоном Shift и всего списка.
+Папка так же стара, как самое новое изменение внутри неё. Размер на диске (`alloc`) строкам не нужен: задача 14 берёт его из сводки очереди.
+
+- [x] Тесты: сортировка идёт до обрезки списка; неизвестная дата не проходит фильтр возраста; старые запросы без новых полей работают.
+- [x] Колонка Modified, сортировка по заголовкам, выбор диапазоном Shift и всего списка.
+- [x] Одна остановка Tab на список; фильтры, порядок и место в списке сохраняются при уходе с экрана.
 
 ### Задача 14. Сколько станет свободно
 
