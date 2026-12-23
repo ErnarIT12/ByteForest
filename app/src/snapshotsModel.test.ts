@@ -11,6 +11,7 @@ import {
   limitSnapshotRows,
   moveBlockedReason,
   sameScanTarget,
+  snapshotSize,
   type ResultContext,
 } from './snapshotsModel';
 
@@ -21,7 +22,7 @@ const snap = (id: string, label: string, created: number): AutoSnapshot => ({
   label,
   created_unix_ms: created,
   node_count: 10,
-  bytes_on_disk: 1000,
+  bytes: 1000,
 });
 
 const scan = (target: string, label = target): RecentScan => ({ target, label, finishedAt: 0, bytes: 1 });
@@ -38,6 +39,15 @@ describe('formatRelativeTime', () => {
     expect(formatRelativeTime(NOW - 40 * 86_400_000, NOW)).toMatch(/2026/);
     expect(formatRelativeTime(NOW + 60_000, NOW)).toBe('just now');
     expect(formatRelativeTime(Number.NaN, NOW)).toBe('');
+  });
+});
+
+describe('snapshotSize', () => {
+  it('says how large the scan was, or how many items it has until that is known', () => {
+    expect(snapshotSize({ bytes: 2048, node_count: 10 })).toBe('2.0 KB');
+    expect(snapshotSize({ bytes: 0, node_count: 1 })).toBe('0 B');
+    expect(snapshotSize({ bytes: null, node_count: 12_345 })).toBe('12,345 items');
+    expect(snapshotSize({ bytes: null, node_count: 1 })).toBe('1 item');
   });
 });
 

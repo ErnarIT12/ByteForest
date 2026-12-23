@@ -13,6 +13,7 @@ mod elevation;
 mod logging;
 mod places;
 mod relocate;
+mod scan_log;
 mod settings;
 mod state;
 mod system_overview;

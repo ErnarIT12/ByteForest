@@ -6,9 +6,10 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use bf_core::{
-    ExclusionSet, FileFilter, MAX_SUNBURST_DEPTH, NodeFlags, NodeId, OTHER_ARC_ID, Protection,
-    Rect, ReportOptions, SnapshotDiff, SnapshotLimits, SortKey, SunburstArc, SunburstOptions, Tree,
-    TreemapOptions, diff, read_snapshot_with_limits, write_csv, write_snapshot,
+    DirAgg, ExclusionSet, FileFilter, MAX_SUNBURST_DEPTH, NodeFlags, NodeId, OTHER_ARC_ID,
+    Protection, Rect, ReportOptions, Snapshot, SnapshotDiff, SnapshotHeader, SnapshotLimits,
+    SortKey, SunburstArc, SunburstOptions, Tree, TreemapOptions, diff, read_snapshot_total,
+    read_snapshot_with_limits, write_csv, write_snapshot,
 };
 use bf_scan::{CancelToken, ScanError, ScanRoot, ScanStats, VolumeSummary, native_path_of};
 use serde::Serialize;
@@ -1048,7 +1049,18 @@ pub(crate) struct LoadedBaseline {
 /// Reads and fully validates a snapshot file, refusing non-regular files and files over
 /// [`MAX_SNAPSHOT_FILE`]. Opens the file before inspecting metadata and caps the stream so a
 /// growing or swapped file cannot bypass the limit.
-pub(crate) fn read_snapshot_file(path: &Path) -> Result<bf_core::Snapshot, String> {
+pub(crate) fn read_snapshot_file(path: &Path) -> Result<Snapshot, String> {
+    let (file, limits) = open_snapshot_file(path)?;
+    read_snapshot_with_limits(file, limits).map_err(|e| format!("Cannot read the snapshot: {e}"))
+}
+
+/// What the scan in a snapshot file came to. Checks the file like [`read_snapshot_file`].
+pub(crate) fn read_snapshot_file_total(path: &Path) -> Result<(SnapshotHeader, DirAgg), String> {
+    let (file, limits) = open_snapshot_file(path)?;
+    read_snapshot_total(file, limits).map_err(|e| format!("Cannot read the snapshot: {e}"))
+}
+
+fn open_snapshot_file(path: &Path) -> Result<(impl std::io::Read, SnapshotLimits), String> {
     use std::io::Read;
     let file = std::fs::File::open(path).map_err(|e| format!("Cannot open the snapshot: {e}"))?;
     let meta = file
@@ -1061,11 +1073,10 @@ pub(crate) fn read_snapshot_file(path: &Path) -> Result<bf_core::Snapshot, Strin
     if len > MAX_SNAPSHOT_FILE {
         return Err("This snapshot file is too large to open.".to_owned());
     }
-    read_snapshot_with_limits(
-        std::io::BufReader::new(file.take(len.saturating_add(1))),
+    Ok((
+        file.take(len.saturating_add(1)),
         SnapshotLimits::for_compressed_len(len),
-    )
-    .map_err(|e| format!("Cannot read the snapshot: {e}"))
+    ))
 }
 
 /// Reads a snapshot file and compares it with `current`.

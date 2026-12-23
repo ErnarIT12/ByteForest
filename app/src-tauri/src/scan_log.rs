@@ -1,0 +1,209 @@
+//! What earlier scans came to: one short record for each automatic snapshot. The records are a
+//! file of their own, because a snapshot says its size only to someone who reads all of it,
+//! and because they outlive the snapshots.
+
+use std::collections::HashMap;
+use std::io::{self, Read, Write};
+use std::path::Path;
+use std::sync::{Mutex, PoisonError};
+
+use bf_core::DirAgg;
+use serde::{Deserialize, Serialize};
+
+use crate::commands::case_insensitive_names;
+use crate::settings::create_unique_temp;
+
+/// Records kept for one location.
+const MAX_PER_TARGET: usize = 200;
+/// Records kept altogether.
+const MAX_RECORDS: usize = 2_000;
+/// A longer file is not one that ByteForest wrote.
+const MAX_FILE: u64 = 8 * 1024 * 1024;
+
+/// Held while the file is read, changed and written back.
+static CHANGING: Mutex<()> = Mutex::new(());
+
+/// A finished scan.
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
+pub struct ScanRecord {
+    /// File name of the automatic snapshot, which may be deleted by now.
+    pub snapshot: String,
+    /// What was scanned: `C:` or a folder path.
+    pub target: String,
+    pub finished_unix_ms: i64,
+    #[serde(flatten)]
+    pub total: DirAgg,
+}
+
+/// The records in `path`, oldest first. None when there is no such file or it is damaged; an
+/// error when it is there but cannot be read, so that nobody writes over it.
+pub fn load(path: &Path) -> io::Result<Vec<ScanRecord>> {
+    let file = match std::fs::File::open(path) {
+        Ok(file) => file,
+        Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(Vec::new()),
+        Err(e) => return Err(e),
+    };
+    let mut text = Vec::new();
+    file.take(MAX_FILE + 1).read_to_end(&mut text)?;
+    if text.len() as u64 > MAX_FILE {
+        return Ok(Vec::new());
+    }
+    let values: Vec<serde_json::Value> = serde_json::from_slice(&text).unwrap_or_default();
+    Ok(values
+        .into_iter()
+        .filter_map(|value| serde_json::from_value(value).ok())
+        .collect())
+}
+
+/// Adds `new` to the records in `path`, except those whose snapshot `is_there` denies: it is
+/// asked with the file locked, so a snapshot deleted in the meantime does not come back. The
+/// oldest records leave when there are too many.
+pub fn add(
+    path: &Path,
+    mut new: Vec<ScanRecord>,
+    is_there: impl Fn(&str) -> bool,
+) -> io::Result<()> {
+    let _guard = CHANGING.lock().unwrap_or_else(PoisonError::into_inner);
+    let mut records = load(path)?;
+    new.retain(|record| is_there(&record.snapshot));
+    records.retain(|old| new.iter().all(|record| record.snapshot != old.snapshot));
+    records.extend(new);
+    store(path, &newest(records, MAX_PER_TARGET, MAX_RECORDS))
+}
+
+/// Drops the record of a snapshot that the user has deleted.
+pub fn forget(path: &Path, snapshot: &str) -> io::Result<()> {
+    let _guard = CHANGING.lock().unwrap_or_else(PoisonError::into_inner);
+    let mut records = load(path)?;
+    let before = records.len();
+    records.retain(|record| record.snapshot != snapshot);
+    if records.len() == before {
+        return Ok(());
+    }
+    store(path, &records)
+}
+
+/// The newest `per_target` records of every location and at most `max` in all, oldest first.
+fn newest(mut records: Vec<ScanRecord>, per_target: usize, max: usize) -> Vec<ScanRecord> {
+    records.sort_by_key(|record| std::cmp::Reverse(record.finished_unix_ms));
+    let mut kept: HashMap<String, usize> = HashMap::new();
+    records.retain(|record| {
+        let target = if case_insensitive_names() {
+            record.target.to_lowercase()
+        } else {
+            record.target.clone()
+        };
+        let count = kept.entry(target).or_default();
+        *count += 1;
+        *count <= per_target
+    });
+    records.truncate(max);
+    records.reverse();
+    records
+}
+
+fn store(path: &Path, records: &[ScanRecord]) -> io::Result<()> {
+    let text = serde_json::to_vec(records).map_err(io::Error::other)?;
+    let (tmp, mut file) = create_unique_temp(path)?;
+    file.write_all(&text)
+        .and_then(|()| file.sync_all())
+        .and_then(|()| {
+            drop(file);
+            std::fs::rename(&tmp, path)
+        })
+        .inspect_err(|_| {
+            let _ = std::fs::remove_file(&tmp);
+        })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn record(target: &str, time: i64) -> ScanRecord {
+        ScanRecord {
+            snapshot: format!("{}-{time}.bfsnap", &target[..1]),
+            target: target.to_owned(),
+            finished_unix_ms: time,
+            total: DirAgg {
+                size: 1000 + time as u64,
+                alloc: 4096,
+                files: 3,
+                dirs: 1,
+            },
+        }
+    }
+
+    #[test]
+    fn records_are_kept_and_read_back_in_order() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("scans.json");
+        assert_eq!(load(&path).unwrap(), []);
+        add(&path, vec![record("C:", 20)], |_| true).unwrap();
+        add(&path, vec![record("D:", 30), record("C:", 10)], |_| true).unwrap();
+        assert_eq!(
+            load(&path).unwrap(),
+            [record("C:", 10), record("C:", 20), record("D:", 30)]
+        );
+        // The same snapshot again replaces its record.
+        add(&path, vec![record("C:", 10)], |_| true).unwrap();
+        assert_eq!(load(&path).unwrap().len(), 3);
+        // A snapshot that is gone by now gets none.
+        add(&path, vec![record("D:", 40)], |id| id != "D-40.bfsnap").unwrap();
+        assert_eq!(load(&path).unwrap().len(), 3);
+        assert_eq!(std::fs::read_dir(dir.path()).unwrap().count(), 1);
+    }
+
+    #[test]
+    fn a_damaged_file_costs_only_what_is_damaged() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("scans.json");
+        for text in ["", "{", "{}", "[1, null]"] {
+            std::fs::write(&path, text).unwrap();
+            assert_eq!(load(&path).unwrap(), [], "{text:?}");
+        }
+        let sound = serde_json::to_string(&record("C:", 1)).unwrap();
+        std::fs::write(&path, format!("[{sound}, {{\"target\": 5}}]")).unwrap();
+        assert_eq!(load(&path).unwrap(), [record("C:", 1)]);
+    }
+
+    #[test]
+    fn a_file_that_cannot_be_read_is_not_written_over() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("scans.json");
+        std::fs::create_dir(&path).unwrap();
+        assert!(load(&path).is_err());
+        assert!(add(&path, vec![record("C:", 1)], |_| true).is_err());
+        assert!(path.is_dir());
+        assert_eq!(std::fs::read_dir(dir.path()).unwrap().count(), 1);
+    }
+
+    #[test]
+    fn one_busy_location_does_not_push_out_the_others() {
+        let mut records: Vec<_> = (0..10).map(|time| record("C:", 100 + time)).collect();
+        records.push(record("D:", 1));
+        let left = newest(records.clone(), 3, 100);
+        assert_eq!(
+            left,
+            [
+                record("D:", 1),
+                record("C:", 107),
+                record("C:", 108),
+                record("C:", 109)
+            ]
+        );
+        assert_eq!(newest(records, 100, 2), left[2..]);
+    }
+
+    #[test]
+    fn a_deleted_snapshot_is_forgotten_alone() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("scans.json");
+        add(&path, vec![record("C:", 1), record("C:", 2)], |_| true).unwrap();
+        forget(&path, "C-1.bfsnap").unwrap();
+        forget(&path, "missing.bfsnap").unwrap();
+        assert_eq!(load(&path).unwrap(), [record("C:", 2)]);
+        forget(&dir.path().join("none.json"), "C-1.bfsnap").unwrap();
+        assert!(!dir.path().join("none.json").exists());
+    }
+}

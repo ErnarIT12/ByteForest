@@ -313,6 +313,7 @@ export const strings = {
   changesMode: 'Changes',
   changesLoading: 'Loading changes…',
   changesNone: 'No file or folder changed in size since then.',
+  itemCount: (n: string, one: boolean) => `${n} ${one ? 'item' : 'items'}`,
   changesNew: (size: string, items: string, one: boolean) =>
     `${size} new in ${items} ${one ? 'item' : 'items'}`,
   changesGone: (size: string, items: string, one: boolean) =>

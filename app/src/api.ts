@@ -500,7 +500,8 @@ export interface AutoSnapshot {
   label: string;
   created_unix_ms: number;
   node_count: number;
-  bytes_on_disk: number;
+  /** Total size of the scan; null until the snapshot was read for it. */
+  bytes: number | null;
 }
 
 /** Where the shown result came from; a snapshot result is read-only. */

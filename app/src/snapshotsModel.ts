@@ -1,6 +1,6 @@
 /** Pure rules behind the automatic snapshots UI: grouping, relative dates and what is allowed. */
 import type { AutoSnapshot, ResultSource } from './api';
-import { formatUnixMs } from './format';
+import { formatBytes, formatInt, formatUnixMs } from './format';
 import type { RecentScan } from './recentScans';
 import { folderLabel } from './scanTargets';
 import { strings } from './strings';
@@ -33,6 +33,11 @@ export function formatUnixMsFull(ms: number): string {
   if (!Number.isFinite(ms)) return '';
   const d = new Date(ms);
   return Number.isNaN(d.getTime()) ? '' : fullFormat.format(d);
+}
+
+/** How large the saved scan was; the number of its items until its size is known. */
+export function snapshotSize({ bytes, node_count }: Pick<AutoSnapshot, 'bytes' | 'node_count'>): string {
+  return bytes === null ? strings.itemCount(formatInt(node_count), node_count === 1) : formatBytes(bytes);
 }
 
 /** Targets are drive roots and paths; they compare without regard to case. */
