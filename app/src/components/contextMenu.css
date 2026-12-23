@@ -26,6 +26,7 @@
   font: inherit;
   font-size: 0.8125rem;
   text-align: left;
+  overflow-wrap: anywhere;
   cursor: default;
   transition: background-color var(--ease-ui), color var(--ease-ui);
 }
@@ -57,6 +58,7 @@
 .context-menu-sep {
   height: 1px;
   margin: 4px 8px;
+  border: 0;
   background: var(--border);
 }
 

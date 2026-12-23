@@ -5,6 +5,7 @@
 import { create } from 'zustand';
 import {
   copyNodePath,
+  exportReport,
   locateNode,
   moveNodeToTrash,
   nodeDetails,
@@ -27,6 +28,8 @@ interface MenuState {
   details: NodeDetails;
   x: number;
   y: number;
+  /** Top of the button that opened it. */
+  above?: number;
 }
 
 interface ConfirmState {
@@ -44,8 +47,11 @@ interface FileActionsState {
   notice: string;
   /** Distinguishes overlapping `openMenu` lookups; only the latest one opens. */
   request: number;
-  /** Looks the node up and opens the context menu at viewport position (`x`, `y`). */
-  openMenu(scanId: number, id: number, x: number, y: number): Promise<void>;
+  /**
+   * Looks the node up and opens the context menu at viewport position (`x`, `y`), or, where it
+   * does not fit, above `above`.
+   */
+  openMenu(scanId: number, id: number, x: number, y: number, above?: number): Promise<void>;
   closeMenu(): void;
   runMenuAction(action: MenuAction): void;
   /**
@@ -125,13 +131,13 @@ export const useFileActions = create<FileActionsState>()((set, get) => {
     notice: '',
     request: 0,
 
-    openMenu: async (scanId, id, x, y) => {
+    openMenu: async (scanId, id, x, y, above) => {
       const request = get().request + 1;
       set({ request, notice: '' });
       try {
         const details = await nodeDetails(scanId, id);
         if (get().request !== request || useAppStore.getState().resultScanId !== scanId) return;
-        set({ menu: { scanId, details, x, y } });
+        set({ menu: { scanId, details, x, y, above } });
       } catch (error) {
         if (get().request === request) set({ notice: message(error) });
       }
@@ -174,6 +180,12 @@ export const useFileActions = create<FileActionsState>()((set, get) => {
           break;
         case 'copy':
           void perform(scanId, id, copyNodePath, strings.pathCopied);
+          break;
+        case 'exportReport':
+          void exportReport(scanId, id).then(
+            (path) => { if (path) set({ notice: strings.reportExported(path) }); },
+            (error: unknown) => set({ notice: `${strings.reportExportFailed}: ${message(error)}` }),
+          );
           break;
         case 'discardAdd':
           if (useAppStore.getState().resultScanId === scanId) useDiscardPile.getState().add([id]);

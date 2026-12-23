@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const api = vi.hoisted(() => ({
   nodeDetails: vi.fn(), revealNodeInFileManager: vi.fn(), openTrash: vi.fn(), listDrives: vi.fn(),
-  moveNodeToTrash: vi.fn(),
+  moveNodeToTrash: vi.fn(), exportReport: vi.fn(),
 }));
 vi.mock('./api', async (importOriginal) => ({ ...(await importOriginal<object>()), ...api }));
 
@@ -32,7 +32,7 @@ describe('openMenuOn', () => {
     await settle();
     expect(event.preventDefault).toHaveBeenCalled();
     expect(api.nodeDetails).toHaveBeenCalledWith(2, 7);
-    expect(useFileActions.getState().menu).toEqual({ scanId: 2, details, x: 5, y: 6 });
+    expect(useFileActions.getState().menu).toMatchObject({ scanId: 2, details, x: 5, y: 6 });
   });
 
   it('opens none for a row of a result that is no longer shown', async () => {
@@ -51,6 +51,27 @@ describe('reveal', () => {
     await settle();
     expect(api.revealNodeInFileManager).toHaveBeenCalledWith(1, 7);
     expect(useFileActions.getState().notice).toBe('scan results have changed');
+  });
+});
+
+describe('exporting a report', () => {
+  const details = { node: { id: 7, name: 'photos' } } as NodeDetails;
+  const report = async () => {
+    useFileActions.getState().act('exportReport', 2, details);
+    await settle();
+    return useFileActions.getState().notice;
+  };
+
+  it('tells where it went, and why it did not work', async () => {
+    api.exportReport.mockResolvedValueOnce('/files/report.csv').mockRejectedValueOnce('disk full');
+    expect(await report()).toBe('Report saved to /files/report.csv');
+    expect(await report()).toBe('Could not export the report: disk full');
+    expect(api.exportReport).toHaveBeenCalledWith(2, 7);
+  });
+
+  it('says nothing when the dialog was closed', async () => {
+    api.exportReport.mockResolvedValue(null);
+    expect(await report()).toBe('');
   });
 });
 

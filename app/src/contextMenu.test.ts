@@ -32,6 +32,13 @@ describe('clampMenuPosition', () => {
   it('never goes past the top-left margin, even in a tiny window', () => {
     expect(clampMenuPosition(-5, -5, 500, 500, 100, 100)).toEqual({ left: 8, top: 8 });
   });
+  it('opens above a button that has no room for it below', () => {
+    expect(clampMenuPosition(700, 560, 200, 150, 800, 600, 528)).toEqual({ left: 592, top: 378 });
+    expect(clampMenuPosition(100, 120, 200, 150, 800, 600, 88)).toEqual({ left: 100, top: 120 });
+  });
+  it('covers the button only when there is no room above it either', () => {
+    expect(clampMenuPosition(100, 190, 200, 180, 800, 200, 158)).toEqual({ left: 100, top: 12 });
+  });
 });
 
 describe('nextEnabledIndex', () => {
@@ -58,7 +65,7 @@ describe('buildMenuEntries', () => {
 
   it('offers open and findDupes only for folders and trash last as a danger item', () => {
     expect(actions(buildMenuEntries(details(true), { isMac: false, isRoot: false }))).toEqual([
-      'open', 'findDupes', 'reveal', 'copy', '-', 'discardAdd', 'trash',
+      'open', 'findDupes', 'reveal', 'copy', 'exportReport', '-', 'discardAdd', 'trash',
     ]);
     const file = buildMenuEntries(details(false), { isMac: false, isRoot: false });
     expect(actions(file)).toEqual(['reveal', 'copy', '-', 'discardAdd', 'trash']);
@@ -80,13 +87,14 @@ describe('buildMenuEntries', () => {
   });
   it('never offers to trash or queue the root', () => {
     expect(actions(buildMenuEntries(details(true), { isMac: false, isRoot: true }))).toEqual([
-      'open', 'findDupes', 'reveal', 'copy',
+      'open', 'findDupes', 'reveal', 'copy', 'exportReport',
     ]);
   });
   it('disables path based entries without a native path but keeps open', () => {
     const entries = buildMenuEntries(details(true, false), { isMac: false, isRoot: false });
     const disabled = entries.flatMap((e) => (e.type === 'item' && e.disabled ? [e.action] : []));
     expect(disabled).toEqual(['reveal', 'copy', 'discardAdd', 'trash']);
+    expect(entries.at(-1)).toEqual({ type: 'note', text: 'This entry has no usable filesystem path.' });
   });
 });
 

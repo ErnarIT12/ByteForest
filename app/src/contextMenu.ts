@@ -5,7 +5,11 @@ import { strings } from './strings';
 /** Gap kept between the menu and the window edge, CSS pixels. */
 export const MENU_MARGIN = 8;
 
-/** Top-left corner for a menu opened at (`x`, `y`), kept fully inside the viewport. */
+/**
+ * Top-left corner for a menu opened at (`x`, `y`), kept fully inside the viewport. `above` is
+ * the top of what opened it: a menu that does not fit below ends there and leaves it uncovered,
+ * so that the second press of a double click does not choose an entry.
+ */
 export function clampMenuPosition(
   x: number,
   y: number,
@@ -13,11 +17,16 @@ export function clampMenuPosition(
   height: number,
   viewWidth: number,
   viewHeight: number,
-  margin = MENU_MARGIN,
+  above?: number,
 ): { left: number; top: number } {
   const fit = (pos: number, size: number, view: number) =>
-    Math.max(margin, Math.min(pos, view - size - margin));
-  return { left: fit(x, width, viewWidth), top: fit(y, height, viewHeight) };
+    Math.max(MENU_MARGIN, Math.min(pos, view - size - MENU_MARGIN));
+  const fitsBelow = y + height + MENU_MARGIN <= viewHeight;
+  const fitsAbove = above !== undefined && above - height >= MENU_MARGIN;
+  return {
+    left: fit(x, width, viewWidth),
+    top: !fitsBelow && fitsAbove ? above - height : fit(y, height, viewHeight),
+  };
 }
 
 export type MenuKey = 'ArrowDown' | 'ArrowUp' | 'Home' | 'End';
@@ -45,6 +54,7 @@ export type MenuAction =
   | 'findDupes'
   | 'reveal'
   | 'copy'
+  | 'exportReport'
   | 'discardAdd'
   | 'discardRemove'
   | 'trash'
@@ -55,24 +65,26 @@ export type MenuAction =
   | 'snapshotRowCompare'
   | 'snapshotRowDelete';
 
-export type MenuEntry =
+export interface MenuItem<Action = MenuAction> {
+  type: 'item';
+  action: Action;
+  label: string;
+  disabled: boolean;
+  danger: boolean;
+  /** Tooltip; explains why an entry is disabled. */
+  title?: string;
+}
+
+export type MenuEntry<Action = MenuAction> =
   | { type: 'separator' }
   /** A line of text that explains the entries above it. */
   | { type: 'note'; text: string }
-  | {
-      type: 'item';
-      action: MenuAction;
-      label: string;
-      disabled: boolean;
-      danger: boolean;
-      /** Tooltip; explains why an entry is disabled. */
-      title?: string;
-    };
+  | MenuItem<Action>;
 
 /**
  * The entries for one node. The root cannot be trashed or queued, so it gets neither entry;
- * for a protected place or a snapshot both are disabled and a note says why. While a scan
- * runs only the trash has to wait.
+ * for a protected place, a snapshot or what has no path both are disabled and a note says why.
+ * While a scan runs only the trash has to wait.
  * `queued` turns "Add to Discard Pile" into "Remove from Discard Pile".
  */
 export function buildMenuEntries(
@@ -84,7 +96,7 @@ export function buildMenuEntries(
   const readOnly = opts.readOnly === true;
   const blocked = readOnly
     ? strings.snapshotReadOnly
-    : details.protected && strings.protectedReason[details.protected];
+    : details.protected ? strings.protectedReason[details.protected] : pathBased ? strings.noNativePath : null;
   const cannotMove = blocked || (opts.scanning ? strings.scanRunning : null);
   const entries: MenuEntry[] = [];
   if (details.node.is_dir) {
@@ -110,6 +122,9 @@ export function buildMenuEntries(
     },
     { type: 'item', action: 'copy', label: strings.copyPath, disabled: pathBased, danger: false },
   );
+  if (details.node.is_dir) {
+    entries.push({ type: 'item', action: 'exportReport', label: strings.exportReport, disabled: false, danger: false });
+  }
   if (!opts.isRoot) {
     entries.push(
       { type: 'separator' },
@@ -117,7 +132,7 @@ export function buildMenuEntries(
         type: 'item',
         action: opts.queued ? 'discardRemove' : 'discardAdd',
         label: opts.queued ? strings.removeFromDiscardPile : strings.addToDiscardPile,
-        disabled: opts.queued ? false : pathBased || !!blocked,
+        disabled: !opts.queued && !!blocked,
         danger: false,
         title: blocked && !opts.queued ? blocked : undefined,
       },
@@ -125,7 +140,7 @@ export function buildMenuEntries(
         type: 'item',
         action: 'trash',
         label: `${opts.isMac ? strings.moveToTrash : strings.moveToRecycleBin}…`,
-        disabled: pathBased || !!cannotMove,
+        disabled: !!cannotMove,
         danger: true,
         title: cannotMove || undefined,
       },
