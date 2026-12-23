@@ -40,7 +40,7 @@
 
 Finding what fills a drive is slow when an analyzer walks directories one by one across hundreds of thousands of files. On Windows NTFS volumes with administrator rights, ByteForest reads the Master File Table (MFT) directly, falling back to record-by-record MFT reads or a parallel directory walk when needed.
 
-Interactive treemap and sunburst views stay in sync with the folder tree, while a staged Cleanup queue moves items to the Recycle Bin or Trash only after confirmation. Automatic `.bfsnap` snapshots track changes over time, and everything runs offline on your machine.
+Interactive treemap and sunburst views stay in sync with the folder tree, and **Cleanup** suggests caches, build output, and other things that can go. What you select moves to the Recycle Bin or Trash only after you confirm. Automatic `.bfsnap` snapshots track changes over time, and everything runs offline on your machine.
 
 ### Performance
 
@@ -56,6 +56,7 @@ Single-machine numbers, not a formal benchmark. Measure your own volumes with `b
 
 ### Scan
 
+- **Drives and folders**: Scan a drive from **Overview** or the sidebar, pick a folder with **Choose folder…**, or drop one on the window (on Windows, unless ByteForest runs as administrator). A running scan shows how far it is, and a location that cannot be read is named with the reason.
 - **NTFS MFT scanning (Windows)**: Reads the MFT directly in raw blocks when elevated, falling back to record-by-record reads if raw volume access is blocked.
 - **Parallel directory walk**: Used automatically without administrator rights, on non-NTFS drives, and on macOS.
 - **Elevation controls (Windows)**: **Fast scan (admin)** restarts elevated and resumes the scan; **Always run as administrator** is available in Settings.
@@ -63,32 +64,41 @@ Single-machine numbers, not a formal benchmark. Measure your own volumes with `b
 
 ### Visualize
 
-- **Treemap and Sunburst**: Switch between a squarified treemap and a 6-ring sunburst chart with double-click zoom, breadcrumbs, tooltips, and keyboard navigation.
-- **Synchronized tree and inspector**: Selection stays synced across the folder tree, map, and details panel (size, allocated estimate, share, file count, modified date, and file-type breakdown).
-- **Color modes and reports**: Color maps by **Folders** or **File types** with a legend, and export any folder to CSV or JSON via **Export report…**.
+- **Treemap and Sunburst**: Switch between a squarified treemap and a 6-ring sunburst chart. Zoom in and out with the mouse wheel, open folders with a double-click, go **Back** and **Forward**, and use breadcrumbs, tooltips, or the keyboard.
+- **Synchronized tree and inspector**: Selection stays synced across the folder tree, map, and details panel (size, allocated estimate, share, file and folder counts, modified date, and file-type breakdown).
+- **Color modes and reports**: Color both maps by **Folders**, **File types**, or **Age** (how long files have not changed), and click entries of the legend to single out types or ages. Export any folder to CSV or JSON via **Export report…**.
 
-![ByteForest sunburst chart, folder tree, and selection details in the Silver theme](docs/screenshots/disk-map-sunburst-silver.png)
+| Files by age in Graphite | Sunburst in Silver |
+| --- | --- |
+| ![ByteForest treemap colored by the age of files, with its legend, in Graphite](docs/screenshots/disk-map-age-graphite.png) | ![ByteForest sunburst chart, folder tree, and selection details in Silver](docs/screenshots/disk-map-sunburst-silver.png) |
 
 ### Find and clean
 
-- **Largest files and presets**: Filter the scan by name, extension, type, or size, or click one-row presets (`Cache folders`, `node_modules`, `target`, `.venv`, `Disk images`, `Over 1 GB`) with reclaimable totals.
-- **Exact duplicate finder**: Open **Duplicates** or **Find duplicates here** on any folder to verify exact matches with BLAKE3 hashing, filter results, and apply **Keep oldest**, **Keep newest**, or **Keep shortest path**.
-- **Staged Cleanup**: Queue items from any view (`Delete` or right-click), review paths and total size in **Cleanup**, and move them to the Recycle Bin or Trash together, with confirmation enabled by default.
+- **Search**: Press `Ctrl+K` (`⌘K` on a Mac) to find views, actions, locations, and the files and folders of the scan from one field. `F1` lists all keyboard shortcuts.
+- **Largest files and folders**: Filter the scan by name, extension, type, size, or age (unchanged for six months up to five years), and sort everything that matches by name, date, or size. **Folders** also finds `Cache folders`, `node_modules`, `target`, and `.venv`.
+- **Exact duplicate finder**: Open **Duplicates** or **Find duplicates here** on any folder to verify exact matches with BLAKE3 hashing; the search goes on while you use other views. Choose **Keep oldest**, **Keep newest**, or **Keep shortest path** for one group or for all. The copy that stays is marked **Kept**.
+- **Cleanup suggestions**: **Cleanup** lists caches, build output, unfinished downloads, old installers, AI models, and more, sorted by how much thought they need. Nothing is selected in advance.
+- **Staged Cleanup**: Queue items from any view (`Delete` or right-click), review paths, total size, and the space they will free in **Cleanup**, and move them to the Recycle Bin or Trash together, with confirmation enabled by default. Right before the move, ByteForest checks that every path still leads to the item that was scanned.
 
-| Largest files and cache presets | Verified BLAKE3 duplicates |
+![ByteForest Cleanup with suggestions, selected items, and the space they will free in Graphite](docs/screenshots/cleanup-graphite.png)
+
+| Largest files with filters | Verified BLAKE3 duplicates |
 | --- | --- |
-| ![Largest files table and space-hog presets in Graphite](docs/screenshots/largest-files-graphite.png) | ![Duplicate finder with verified BLAKE3 groups in Graphite](docs/screenshots/duplicates-graphite.png) |
+| ![Largest files table with filters and file types in Graphite](docs/screenshots/largest-files-graphite.png) | ![Duplicate finder with verified BLAKE3 groups in Graphite](docs/screenshots/duplicates-graphite.png) |
 
 ### Compare over time
 
-- **Snapshots and Changes**: Save any scan to a `.bfsnap` file and compare a later scan to see net change, biggest increases (**Changes**), and removed items.
+- **Snapshots and Changes**: Save any scan to a `.bfsnap` file and compare a later scan to see the net change and what grew, shrank, is new, or is gone, biggest changes first (**Changes**).
 - **Map diff highlights**: Treemap and sunburst views outline grown (solid), new (dotted), and shrunk (dashed) items with size-change labels.
-- **Automatic snapshots**: Completed live scans save in the background (last 10 by default; 0 to 50 or **Off** in Settings) and reopen read-only from **Scan history** without rescanning.
+- **Scan history**: Lists the scans of every location with their size, what changed since the one before, and a chart over time.
+- **Automatic snapshots**: Completed live scans save in the background (last 10 of each location by default; 0 to 50 or **Off** in Settings) and reopen read-only from **Scan history** without rescanning.
+
+![ByteForest Scan history with a chart of the size of a folder and its scans in Silver](docs/screenshots/scan-history-silver.png)
 
 ### System overview
 
-- **Live resources.** Overview shows CPU usage and memory alongside a capacity ring for each drive. Click a ring to scan its volume. Its used arc turns amber at 90% capacity.
-- **Load chart.** Follow the solid CPU line and dashed memory line over the last 60 seconds. The legend shows both current readings.
+- **Live resources**: **Overview** shows CPU usage and memory alongside a capacity ring and a **Scan** button for each drive. The used arc of a ring turns amber at 90% capacity.
+- **Load chart**: Follow the solid CPU line and dashed memory line over the last 60 seconds. The legend shows both current readings.
 - **Grouped Top apps**: Groups processes sharing an executable with a process count (such as `×24`), summed memory, and CPU %; click to inspect up to 10 processes and toggle **Memory** / **CPU** sorting.
 - **Samples only while visible**: Polls a reusable `sysinfo` sampler in Rust every 2 seconds only while **Overview** is mounted and the window is visible.
 
@@ -98,17 +108,17 @@ Single-machine numbers, not a formal benchmark. Measure your own volumes with `b
 
 ### Command-line interface
 
-- **Scriptable operations**: List drives, scan with exclusions, export CSV or JSON reports, save and diff `.bfsnap` snapshots, find BLAKE3 duplicates, and time scans with `byteforest bench`. See [CLI](#cli).
+- **Scriptable operations**: List drives, scan with exclusions, export CSV or JSON reports, save and diff `.bfsnap` snapshots, find BLAKE3 duplicates, list what could be cleaned up with `byteforest suggest`, and time scans with `byteforest bench`. See [CLI](#cli).
 
 ### Themes and offline privacy
 
-- **Graphite and Silver themes**: Ships with **Graphite** (dark, default), **Silver** (light), and system theme support, WCAG AA contrast, tabular numbers, and reduced-motion support.
+- **Graphite and Silver themes**: Ships with **Graphite** (dark, default), **Silver** (light), and system theme support, WCAG AA contrast, Windows contrast themes, tabular numbers, and reduced-motion support.
 - **Settings** brings appearance, scan defaults, snapshot retention, Overview refresh and cleanup confirmations together in one page.
 - **Fully offline**: No telemetry, accounts, or update checks; the window's Content Security Policy allows local Rust IPC only.
 - **Local storage paths**:
   - Settings: `%APPDATA%\ByteForest\settings.json` (Windows) · `~/Library/Application Support/ByteForest/settings.json` (macOS)
   - Logs: `%LOCALAPPDATA%\ByteForest\logs` (Windows) · `~/Library/Logs/ByteForest/logs` (macOS)
-  - Automatic snapshots: `%LOCALAPPDATA%\dev.byteforest.app\snapshots\auto` (Windows) · `~/Library/Application Support/dev.byteforest.app/snapshots/auto` (macOS)
+  - Automatic snapshots and scan history: `%LOCALAPPDATA%\dev.byteforest.app\snapshots` (Windows) · `~/Library/Application Support/dev.byteforest.app/snapshots` (macOS)
 
 ## Download
 
@@ -149,9 +159,9 @@ shasum -a 256 <file>
 ## Quick start
 
 1. Install ByteForest from [GitHub Releases](https://github.com/ErnarIT12/ByteForest/releases) and launch the app.
-2. Start on **Overview** to check live CPU, memory, and drive usage, then click any drive ring or choose a location (**Choose folder…**) in the sidebar.
+2. Start on **Overview** to check live CPU, memory, and drive usage, then click **Scan** on a drive, choose a location in the sidebar (**Choose folder…** for any other folder), or drop a folder on the window.
 3. On Windows NTFS drives, click **Fast scan (admin)** if you want to restart elevated for direct MFT scanning.
-4. Explore results in the **Treemap** or **Sunburst** (double-click to zoom in, use breadcrumbs or the mouse wheel to zoom out), check **Largest files** or **Duplicates**, and review queued items in **Cleanup** before moving them to the Recycle Bin or Trash.
+4. Explore results in the **Treemap** or **Sunburst** (turn the mouse wheel up or double-click to zoom in, turn it down or use the breadcrumbs to zoom out), check **Largest files** or **Duplicates**, and look at the suggestions in **Cleanup**, where you also review what is selected before it moves to the Recycle Bin or Trash.
 
 ## CLI
 
@@ -166,6 +176,7 @@ byteforest scan C: --diff before.bfsnap                               # compare 
 byteforest scan C: --exclude node_modules --exclude "C:\Windows\WinSxS"
 byteforest scan D:\Projects --export report.csv --export-depth 3 --export-rows 10000
 byteforest dupes D:\Photos --min-size 10M --top 20                    # exact BLAKE3 duplicates (--include-hidden, --exclude, --json)
+byteforest suggest C: --top 5                                         # list caches, build output, and old installers that could go; reads only (--min-size, --exclude, --json)
 byteforest bench C: --runs 3                                          # run multiple scans and report timing and memory use
 ```
 
@@ -182,7 +193,7 @@ Prerequisites:
 
 ```powershell
 git clone https://github.com/ErnarIT12/ByteForest.git
-cd byteforest
+cd ByteForest
 npm --prefix app ci
 npm --prefix app run build         # build the frontend before workspace Cargo commands
 cargo test --workspace             # run Rust tests
@@ -210,9 +221,9 @@ See [CONTRIBUTING.md](CONTRIBUTING.md) for code style checks (`cargo fmt`, `carg
 ByteForest/
 ├── crates/
 │   ├── bf-ntfs/        # Pure NTFS volume and MFT record parser (no Windows APIs)
-│   ├── bf-core/        # File tree, aggregates, treemap/sunburst layout, snapshots, reports (no Windows APIs)
+│   ├── bf-core/        # File tree, aggregates, treemap/sunburst layout, snapshots, cleanup suggestions, reports (no Windows APIs)
 │   ├── bf-scan/        # NTFS MFT scanner (raw + record fallback), parallel directory walker, BLAKE3 duplicate verification
-│   └── bf-cli/         # `byteforest` command-line binary (drives, scan, dupes, bench)
+│   └── bf-cli/         # `byteforest` command-line binary (drives, scan, dupes, suggest, bench)
 └── app/
     ├── src/            # React 19 + TypeScript UI, Zustand stores, Vitest tests
     └── src-tauri/      # Tauri 2 desktop shell, IPC commands, sysinfo overview sampler, Trash integration
