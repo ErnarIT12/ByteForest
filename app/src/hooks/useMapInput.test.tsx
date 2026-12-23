@@ -12,9 +12,10 @@ const items = [
   { id: 11, is_dir: true, way: [11] },
   { id: 12, is_dir: false, way: [12] },
   { id: 13, is_dir: false, way: [11, 20, 13] },
+  { id: 15, is_dir: false, way: [14, 15] },
 ];
 
-/** Folder 10 with folder 11 and file 12 in it; file 13 lies in a folder of 11. `x` is the index. */
+/** Folder 10 with folders 11 and 14 and file 12; file 13 lies in a folder of 11, file 15 in 14. `x` is the index. */
 const shape: MapShape = {
   rootId: 10,
   at: (x) => x,
@@ -126,6 +127,13 @@ describe('the pointer on a map', () => {
     expect(revealNode.mock.invocationCallOrder[0]).toBeGreaterThan(setFocus.mock.invocationCallOrder[0]);
   });
 
+  it('does not go back for what is selected in another folder', () => {
+    const { onWheel, over } = inputOf(3);
+    onWheel(over(2, { deltaY: -120 }));
+    expect(setFocus).toHaveBeenCalledWith(11, [1, 10, 11].map(crumb));
+    expect(revealNode).not.toHaveBeenCalled();
+  });
+
   it('opens the menu of what was clicked with the right button', () => {
     const { onContextMenu, over } = inputOf();
     onContextMenu(over(1));
@@ -186,6 +194,14 @@ describe('the keys on a map', () => {
       expect(press(key, more), key).toBe(false);
     }
     expect(revealNode).not.toHaveBeenCalled();
+  });
+
+  it('leaves the keys to a button on the map while that has the focus', () => {
+    const { press } = inputOf(0);
+    expect(press('Enter', { target: {} })).toBe(false);
+    expect(press('Delete', { target: {} })).toBe(false);
+    expect(setFocus).not.toHaveBeenCalled();
+    expect(add).not.toHaveBeenCalled();
   });
 
   it('still leads up when the map could not be drawn', () => {

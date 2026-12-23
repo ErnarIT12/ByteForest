@@ -29,5 +29,5 @@ export function rowAfter(rows: readonly Row[], cursor: number, key: string): num
   const forward = steps > 0 ? 1 : -1;
   const row = itemRow(rows, wanted, forward);
   // Behind the last item there may be only a line that loads more.
-  return row >= 0 ? row : Math.max(cursor, itemRow(rows, wanted, -1));
+  return row >= 0 ? row : itemRow(rows, wanted, -1);
 }

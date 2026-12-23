@@ -23,6 +23,8 @@ describe('shortName', () => {
     const long = `Quarterly report ${'very '.repeat(20)}final (2).docx`;
     expect(shortName(long)).toBe('Quarterly report very ve… final (2).docx');
     expect(shortName(long)).toHaveLength(40);
+    // Cutting this one would not make it any shorter.
+    expect(shortName('a'.repeat(40))).toBe('a'.repeat(40));
     expect([...shortName('🌲'.repeat(60))]).toEqual([...'🌲'.repeat(24), '…', ...'🌲'.repeat(15)]);
   });
 
