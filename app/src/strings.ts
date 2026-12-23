@@ -325,7 +325,13 @@ export const strings = {
   colorModeLabel: 'Map colors',
   colorModeFolders: 'Folders',
   colorModeTypes: 'File types',
+  colorModeAge: 'Age',
   legendLabel: 'File type colors',
+  legendAge: 'Unchanged for',
+  /** Between the limits of `AGE_LIMITS`. */
+  ageSteps: ['under 6 months', '6–12 months', '1–2 years', '2–5 years', 'over 5 years'],
+  ageUnknown: 'unknown',
+  ageLimits: ['6 months', '1 year', '2 years', '5 years'],
   categoryNames: {
     video: 'Video',
     archive: 'Archives',
@@ -397,6 +403,7 @@ export const strings = {
   folderMetadata: 'Folder metadata',
   breakdownRow: (name: string, size: string, share: string) => `${name}, ${size}, ${share}`,
   tooltipCategory: (name: string) => `Type: ${name}`,
+  tooltipLastChange: (date: string) => `Last change: ${date}`,
 
   // Snapshots and comparison
   historyTitle: 'Scan history',

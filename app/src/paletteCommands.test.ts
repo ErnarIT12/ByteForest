@@ -88,6 +88,10 @@ describe('the commands of the palette', () => {
   it('open the map to show it in another way', () => {
     run('map-sunburst');
     expect(app()).toMatchObject({ resultView: 'map', mapView: 'sunburst' });
+    useAppStore.setState({ resultView: 'files' });
+    run('map-age');
+    expect(app().resultView).toBe('map');
+    expect(update).toHaveBeenLastCalledWith({ map_color_mode: 'age' });
   });
 
   it('have ids that name one entry each and can stand in the page', () => {

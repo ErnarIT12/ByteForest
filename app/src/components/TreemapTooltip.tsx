@@ -1,7 +1,7 @@
 import { useEffect, useReducer } from 'react';
 import { OTHER_ARC_ID, type Rect } from '../api';
 import { diffTone } from '../diffMarks';
-import { formatBytes, formatDelta, formatPercent } from '../format';
+import { formatBytes, formatDelta, formatFiletime, formatPercent } from '../format';
 import { cachedPath, loadPath } from '../pathCache';
 import { strings } from '../strings';
 
@@ -9,7 +9,7 @@ import { strings } from '../strings';
 const PATH_DELAY_MS = 80;
 
 /** What the tooltip describes: a treemap rectangle or a sunburst arc. */
-export type TooltipSubject = Pick<Rect, 'id' | 'name' | 'size' | 'is_dir' | 'category' | 'diff'>;
+export type TooltipSubject = Pick<Rect, 'id' | 'name' | 'size' | 'is_dir' | 'category' | 'modified' | 'diff'>;
 
 interface Props {
   rect: TooltipSubject;
@@ -67,6 +67,11 @@ export function TreemapTooltip({ rect, generation, viewSize, x, y, flipX, flipY 
       {rect.category && (
         <div className="tooltip-category">
           {strings.tooltipCategory(strings.categoryNames[rect.category])}
+        </div>
+      )}
+      {!rect.is_dir && !merged && (
+        <div className="tooltip-category">
+          {strings.tooltipLastChange(formatFiletime(rect.modified) || strings.ageUnknown)}
         </div>
       )}
       <div className="tooltip-size">

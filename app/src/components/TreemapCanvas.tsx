@@ -15,8 +15,8 @@ import { useDiscardPile } from '../discardPile';
 import { useFileActions } from '../fileActions';
 import { useCanvasFontsReady } from '../hooks/useCanvasFontsReady';
 import { useDebouncedSize } from '../hooks/useDebouncedSize';
-import { useUiScale, useEffectiveTheme, useAccent, useBackground, useMapPalette } from '../hooks/useSettings';
-import { useTreemapColorMode } from '../hooks/useTreemapColorMode';
+import { useMapLook } from '../hooks/useMapLook';
+import { useUiScale, useAccent, useBackground } from '../hooks/useSettings';
 import { useAppStore } from '../store';
 import { strings } from '../strings';
 import {
@@ -44,12 +44,10 @@ export function TreemapCanvas() {
   );
   const generation = useAppStore((s) => s.generation);
   const queuedIds = useDiscardPile((s) => s.idSet);
-  const theme = useEffectiveTheme();
+  const look = useMapLook();
   const scale = useUiScale() / 100;
   const accent = useAccent();
   const surfaceBg = useBackground();
-  const mapPalette = useMapPalette();
-  const colorMode = useTreemapColorMode();
   const fontsReady = useCanvasFontsReady();
 
   const wrapRef = useRef<HTMLDivElement>(null);
@@ -87,7 +85,7 @@ export function TreemapCanvas() {
     };
   }, [focusId, size, generation, scale]);
 
-  // Base layer: every rectangle, repainted only for a new layout or theme.
+  // Base layer: every rectangle, repainted only for a new layout or look.
   useEffect(() => {
     const canvas = baseRef.current;
     const ctx = canvas?.getContext('2d');
@@ -99,14 +97,14 @@ export function TreemapCanvas() {
     canvas.width = layout.width;
     canvas.height = layout.height;
     const background = getComputedStyle(canvas).getPropertyValue('--tm-bg').trim();
-    paintTreemap(ctx, layout, theme, background, colorMode, mapPalette, scale);
+    paintTreemap(ctx, layout, look, background, scale);
     const css = getComputedStyle(canvas);
     paintTreemapDiff(ctx, layout, {
       grow: css.getPropertyValue('--delta-grow').trim(),
       shrink: css.getPropertyValue('--delta-shrink').trim(),
       halo: css.getPropertyValue('--tm-sel-inner').trim(),
     });
-  }, [layout, theme, surfaceBg, mapPalette, colorMode, fontsReady, scale]);
+  }, [layout, look, surfaceBg, fontsReady, scale]);
 
   // Overlay: hover and selection outlines.
   const hoverIndex = hover?.i ?? -1;
@@ -140,7 +138,7 @@ export function TreemapCanvas() {
       selectedInner: token('--tm-sel-inner'),
       queued: token('--tm-discard'),
     });
-  }, [layout, hoverIndex, selectedIndex, queuedIndexes, theme, accent, surfaceBg]);
+  }, [layout, hoverIndex, selectedIndex, queuedIndexes, look.theme, accent, surfaceBg]);
 
   const indexAt = (e: MouseEvent<HTMLElement>): number => {
     if (!layout) return -1;

@@ -2,8 +2,9 @@
  * Treemap geometry helpers and Canvas 2D painting. Everything works in device pixels:
  * rectangles are requested at `css size * devicePixelRatio` and drawn 1:1.
  */
-import type { FileCategory, MapPalette, Rect } from './api';
-import { FOLDER_METALS, categoryColor, labelColors, treemapColor, type Role, type Theme } from './metals';
+import type { Rect } from './api';
+import { FOLDER_METALS, labelColors } from './metals';
+import { tileColors, type MapLook } from './mapColors';
 import { UI_FONT, MONO_FONT } from './canvasFonts';
 import { formatBytes } from './format';
 import {
@@ -18,7 +19,6 @@ import {
   type DiffColors,
   type DiffTone,
 } from './diffMarks';
-import type { ColorMode } from './hooks/useTreemapColorMode';
 import type { Crumb } from './store';
 
 /** Name strip height of large directories, in CSS pixels. */
@@ -110,29 +110,13 @@ function fitText(ctx: CanvasRenderingContext2D, text: string, maxW: number): str
 export function paintTreemap(
   ctx: CanvasRenderingContext2D,
   layout: TreemapLayout,
-  theme: Theme,
+  look: MapLook,
   background: string,
-  mode: ColorMode = 'depth',
-  palette: MapPalette = 'metals',
   scale = 1,
 ): void {
   const { rects, slot, header } = layout;
   const dpr = layout.dpr * scale;
-  const cache = new Map<string, string>();
-  const paint = (s: number, depth: number, role: Role, category: FileCategory | null = null) => {
-    // In category mode only the category and role matter, not the slot or depth.
-    const key =
-      mode === 'category' ? `c|${category ?? '-'}|${role}` : `d|${s}|${depth}|${role}`;
-    let c = cache.get(key);
-    if (c === undefined) {
-      c =
-        mode === 'category'
-          ? categoryColor(theme, category, role, palette)
-          : treemapColor(theme, s, depth, role, palette);
-      cache.set(key, c);
-    }
-    return c;
-  };
+  const colorOf = tileColors(look);
   const labelW = LABEL_MIN_W * dpr;
   const labelH = LABEL_MIN_H * dpr;
   const pad = Math.round(4 * dpr);
@@ -149,14 +133,14 @@ export function paintTreemap(
     const r = rects[i];
     const s = slot[i];
     if (r.is_dir) {
-      ctx.fillStyle = paint(s, r.depth, 'dirFill');
+      ctx.fillStyle = colorOf(r, s, 'dirFill');
       ctx.fillRect(r.x, r.y, r.w, r.h);
       if (r.w > 2 && r.h > 2) {
-        ctx.strokeStyle = paint(s, r.depth, 'dirStroke');
+        ctx.strokeStyle = colorOf(r, s, 'dirStroke');
         ctx.strokeRect(r.x + 0.5, r.y + 0.5, r.w - 1, r.h - 1);
       }
       if (headerFits(r.w, r.h, header)) {
-        const headerFill = paint(s, r.depth, 'header');
+        const headerFill = colorOf(r, s, 'header');
         ctx.fillStyle = headerFill;
         ctx.fillRect(r.x + 1, r.y + 1, r.w - 2, header);
         if (r.w >= labelW) {
@@ -172,7 +156,7 @@ export function paintTreemap(
     }
     // Files: filled tiles with a 1 px gap so neighbours stay distinguishable.
     const gap = r.w > 3 && r.h > 3 ? 1 : 0;
-    const fileFill = paint(s, r.depth, 'file', r.category);
+    const fileFill = colorOf(r, s, 'file');
     const text = labelColors(fileFill);
     ctx.fillStyle = fileFill;
     ctx.fillRect(r.x, r.y, r.w - gap, r.h - gap);

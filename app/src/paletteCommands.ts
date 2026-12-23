@@ -30,6 +30,7 @@ import { formatInt } from './format';
 import type { PaletteFiles } from './hooks/usePaletteFiles';
 import { useSettingsStore } from './hooks/useSettings';
 import { NAV_ITEMS, openSettings } from './hooks/useSettingsNavigation';
+import { COLOR_MODES, setTreemapColorMode } from './hooks/useTreemapColorMode';
 import { locationsOf } from './locations';
 import { folderOf, spellControls } from './names';
 import type { PaletteEntry, PaletteGroup } from './paletteModel';
@@ -110,8 +111,8 @@ function appearance({ root }: PaletteState): PaletteEntry[] {
     ...(root === null ? [] : [
       map('map-treemap', strings.paletteMap(strings.mapViewTreemap), () => setMapView('treemap')),
       map('map-sunburst', strings.paletteMap(strings.mapViewSunburst), () => setMapView('sunburst')),
-      map('map-folders', strings.paletteColors(strings.colorModeFolders), () => void set({ map_color_mode: 'depth' })),
-      map('map-types', strings.paletteColors(strings.colorModeTypes), () => void set({ map_color_mode: 'category' })),
+      ...COLOR_MODES.map(({ mode, name }) =>
+        map(`map-${mode}`, strings.paletteColors(name), () => setTreemapColorMode(mode))),
     ]),
     theme('dark', strings.settingsThemeDark),
     theme('light', strings.settingsThemeLight),

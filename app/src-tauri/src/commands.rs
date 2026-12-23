@@ -122,10 +122,17 @@ pub fn treemap_rects(
                 depth: r.depth,
                 is_dir: r.is_dir,
                 category: r.category,
+                modified: last_change(tree, id, r.is_dir),
                 diff: diff.and_then(|d| diff_dto(d, tree, id)),
             }
         })
         .collect()
+}
+
+/// When a file on the map was last changed. A folder has no age of its own: its date tells when
+/// something was put into it.
+fn last_change(tree: &Tree, id: NodeId, is_dir: bool) -> i64 {
+    if is_dir { 0 } else { tree.mtime(id) }
 }
 
 /// Names, sizes and comparison results for the arcs of a sunburst.
@@ -168,6 +175,7 @@ pub fn sunburst_arcs(
                     end: a.end,
                     is_dir: false,
                     category: None,
+                    modified: 0,
                     diff: None,
                 };
             }
@@ -182,6 +190,7 @@ pub fn sunburst_arcs(
                 end: a.end,
                 is_dir: a.is_dir,
                 category: a.category,
+                modified: last_change(tree, id, a.is_dir),
                 diff: diff.and_then(|d| diff_dto(d, tree, id)),
             }
         })
@@ -1424,6 +1433,57 @@ mod tests {
         assert!(!rects[1].is_dir);
         assert_eq!(rects[0].category, None);
         assert_eq!(rects[1].category, Some(bf_core::FileCategory::Other));
+    }
+
+    #[test]
+    fn files_on_the_map_carry_their_last_change_and_folders_none() {
+        let mut b = TreeBuilder::new(5, "C:");
+        for (key, parent_key, name, flags, size, mtime) in [
+            (6, 5, "folder", NodeFlags::DIR, 0, 300),
+            (7, 6, "old.bin", NodeFlags::empty(), 100_000, 200),
+            (8, 6, "undated.bin", NodeFlags::empty(), 90_000, 0),
+            (9, 6, "tiny", NodeFlags::empty(), 1, 100),
+            (10, 6, "tiny too", NodeFlags::empty(), 1, 100),
+        ] {
+            b.push(EntryRecord {
+                key,
+                parent_key,
+                name: name.into(),
+                flags,
+                size,
+                alloc: size,
+                mtime,
+            });
+        }
+        let tree = b.finish();
+        let opts = TreemapOptions {
+            width: 100.0,
+            height: 100.0,
+            ..Default::default()
+        };
+        let rects = treemap_rects(&tree, tree.treemap(tree.root(), &opts), None);
+        let dates: Vec<_> = rects
+            .iter()
+            .map(|r| (r.name.as_str(), r.modified))
+            .collect();
+        let expected = [
+            ("C:", 0),
+            ("folder", 0),
+            ("old.bin", 200),
+            ("undated.bin", 0),
+        ];
+        assert_eq!(dates, expected);
+
+        let opts = SunburstOptions {
+            // More than one of the tiny files takes, less than both.
+            min_angle: 4e-5,
+            ..Default::default()
+        };
+        let arcs = sunburst_arcs(&tree, tree.sunburst(tree.root(), &opts), None);
+        let dates: Vec<_> = arcs.iter().map(|a| (a.name.as_str(), a.modified)).collect();
+        // The last one stands for the tiny files.
+        let expected = [("folder", 0), ("old.bin", 200), ("undated.bin", 0), ("", 0)];
+        assert_eq!(dates, expected);
     }
 
     #[test]
