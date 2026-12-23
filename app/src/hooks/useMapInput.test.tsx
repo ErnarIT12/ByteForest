@@ -82,7 +82,40 @@ describe('the pointer on a map', () => {
     expect(goUp).toHaveBeenCalledTimes(1);
     onWheel(over(0, { deltaY: 120 }));
     onWheel(over(0, { deltaY: 120 }));
+    // Turning back within the same moment is no new turn either.
+    onWheel(over(0, { deltaY: -120 }));
     expect(goUp).toHaveBeenCalledTimes(2);
+    expect(setFocus).not.toHaveBeenCalled();
+  });
+
+  it('comes one folder closer to what the wheel is turned over', () => {
+    for (const i of [0, 2]) {
+      setFocus.mockClear();
+      const { onWheel, over } = inputOf();
+      onWheel(over(i, { deltaY: -120 }));
+      onWheel(over(i, { deltaY: -120 }));
+      expect(setFocus.mock.calls).toEqual([[11, [1, 10, 11].map(crumb)]]);
+    }
+    expect(revealNode).not.toHaveBeenCalled();
+  });
+
+  it('has nothing to come closer to over a file of the open folder, the middle or the background', () => {
+    for (const i of [1, MIDDLE, NOTHING]) {
+      const { onWheel, over } = inputOf();
+      onWheel(over(i, { deltaY: -120 }));
+    }
+    const { onWheel, over } = inputOf();
+    onWheel(over(0, { deltaX: 40, deltaY: 0 }));
+    expect(setFocus).not.toHaveBeenCalled();
+    expect(goUp).not.toHaveBeenCalled();
+  });
+
+  it('comes one folder closer with a double click on a file, which stays selected', () => {
+    const { onClick, over } = inputOf(2);
+    onClick(over(2, { detail: 2 }));
+    expect(setFocus).toHaveBeenCalledWith(11, [1, 10, 11].map(crumb));
+    expect(revealNode).toHaveBeenCalledWith([1, 10, 11, 20, 13]);
+    expect(revealNode.mock.invocationCallOrder[0]).toBeGreaterThan(setFocus.mock.invocationCallOrder[0]);
   });
 
   it('opens the menu of what was clicked with the right button', () => {
