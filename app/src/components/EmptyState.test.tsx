@@ -7,6 +7,7 @@ it.each([[0, 100], [25, 75], [100, 0], [110, 0]])(
   (free, percent) => {
     const html = renderToStaticMarkup(<VolumeUsage drive={{ letter: 'C', label: '', fs: 'NTFS', total: 100, free }} />);
     expect(html).toContain(`<strong>${percent}%</strong>`);
+    expect(html).toContain(`<small>${percent} B used of 100 B</small>`);
     expect(html).toContain(`stroke-dashoffset="${100 - percent}"`);
   },
 );

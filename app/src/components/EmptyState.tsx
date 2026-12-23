@@ -24,7 +24,7 @@ export function VolumeUsage({ drive }: { drive: VolumeSummary }) {
       <div className="volume-figures">
         <span>{strings.volumeAvailable}</span>
         <strong>{formatBytes(free)}</strong>
-        <small>{formatBytes(used)} used of {formatBytes(drive.total)}</small>
+        <small>{strings.used(formatBytes(used), formatBytes(drive.total))}</small>
       </div>
     </div>
   );
@@ -51,7 +51,7 @@ export function EmptyState() {
   const shownTarget = target === null ? null : scanTargetFor(target);
 
   const drive = useAppStore((s) => s.drives?.find((d) => (d.path ?? d.letter) === s.target));
-  const heading = drive?.label || (drive?.letter ? `Drive ${shownTarget}` : shownTarget);
+  const heading = drive?.label || (drive?.letter && shownTarget ? strings.driveNamed(shownTarget) : shownTarget);
   return (
     <section className="empty">
       <div className="empty-card" key={scanning ? 'scanning' : 'ready'}>
@@ -75,7 +75,7 @@ export function EmptyState() {
               <p>{shownTarget ? strings.emptyBody : strings.emptyChooseLocation}</p>}
             {drive?.label && shownTarget !== drive.label && <p className="location-path">{shownTarget}</p>}
             <div className="empty-actions">
-              {shownTarget !== null && <ScanButton label={drive?.total ? 'Scan drive' : 'Scan folder'} />}
+              {shownTarget !== null && <ScanButton label={drive?.total ? strings.scanDrive : strings.scanFolder} />}
               <button type="button" className={shownTarget === null ? 'btn primary' : 'btn'} onClick={chooseFolderAndScan}>
                 <Icon icon={FolderPlus} />{strings.chooseFolder}
               </button>

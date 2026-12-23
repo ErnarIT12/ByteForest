@@ -35,10 +35,10 @@ export function WindowControls() {
     };
   }, []);
 
-  const toggleLabel = maximized ? 'Restore window' : 'Maximize window';
+  const toggleLabel = maximized ? strings.windowRestore : strings.windowMaximize;
   return (
-    <div className="caption-buttons" role="group" aria-label="Window controls">
-      <button type="button" disabled={!isTauri()} aria-label="Minimize window" title="Minimize window"
+    <div className="caption-buttons" role="group" aria-label={strings.windowControls}>
+      <button type="button" disabled={!isTauri()} aria-label={strings.windowMinimize} title={strings.windowMinimize}
         onClick={() => void getCurrentWindow().minimize().catch(reportError)}>
         <Icon icon={Minus} />
       </button>
@@ -46,7 +46,8 @@ export function WindowControls() {
         onClick={() => void getCurrentWindow().toggleMaximize().catch(reportError)}>
         {maximized ? <Icon icon={Copy} /> : <Icon icon={Square} />}
       </button>
-      <button type="button" disabled={!isTauri()} className="caption-close" aria-label="Close window" title="Close window"
+      <button type="button" disabled={!isTauri()} className="caption-close"
+        aria-label={strings.windowClose} title={strings.windowClose}
         onClick={() => void getCurrentWindow().close().catch(reportError)}>
         <Icon icon={X} />
       </button>
