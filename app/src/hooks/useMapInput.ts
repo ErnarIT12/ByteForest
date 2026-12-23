@@ -6,7 +6,7 @@ import { MIDDLE, NOTHING, type ArrowKey, type MapShape } from '../mapShape';
 import { guardWritable } from '../readOnly';
 import { useAppStore } from '../store';
 
-/** Wheel steps closer together than this count as one "go up". */
+/** Wheel steps closer together than this count as one. */
 const WHEEL_GAP_MS = 350;
 
 const ARROWS: readonly string[] = ['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown'];
@@ -41,6 +41,19 @@ export function useMapInput(shape: MapShape | null, selected: number) {
     const path = openPath();
     const item = shape?.item(i);
     if (shape && item?.is_dir && path) useAppStore.getState().setFocus(item.id, shape.way(i, path));
+  };
+  /** Opens the folder of the open one that an item is in or is. What is selected in it stays so. */
+  const comeCloser = (i: number) => {
+    const path = openPath();
+    const item = shape?.item(i);
+    if (!shape || !item || !path) return;
+    const folder = shape.way(i, path).slice(0, path.length + 1);
+    if (folder[path.length].id === item.id && !item.is_dir) return;
+    const kept = shape.item(selected) ? shape.way(selected, path) : [];
+    useAppStore.getState().setFocus(folder[path.length].id, folder);
+    if (kept.length > folder.length && kept[path.length].id === folder[path.length].id) {
+      useAppStore.getState().revealNode(kept.map(({ id }) => id));
+    }
   };
   const openMenu = (i: number, x: number, y: number) => {
     const item = shape?.item(i);
@@ -101,8 +114,9 @@ export function useMapInput(shape: MapShape | null, selected: number) {
       onClick: (event: MouseEvent<HTMLElement>) => {
         const { i } = pointIn(event);
         if (i === MIDDLE) useAppStore.getState().goUp();
-        else if (event.detail === 2 && shape?.item(i)?.is_dir) enter(i);
-        else select(i);
+        else if (event.detail !== 2) select(i);
+        else if (shape?.item(i)?.is_dir) enter(i);
+        else comeCloser(i);
       },
       /** Selects what is under the pointer, then opens the menu. */
       onContextMenu: (event: MouseEvent<HTMLElement>) => {
@@ -112,10 +126,13 @@ export function useMapInput(shape: MapShape | null, selected: number) {
         openMenu(i, event.clientX, event.clientY);
       },
       onWheel: (event: WheelEvent<HTMLElement>) => {
-        if (event.deltaY <= 0) return;
+        if (event.deltaY === 0) return;
         const now = performance.now();
-        if (now - lastWheel.current > WHEEL_GAP_MS) useAppStore.getState().goUp();
+        const within = now - lastWheel.current <= WHEEL_GAP_MS;
         lastWheel.current = now;
+        if (within) return;
+        if (event.deltaY > 0) useAppStore.getState().goUp();
+        else comeCloser(pointIn(event).i);
       },
     },
   };
