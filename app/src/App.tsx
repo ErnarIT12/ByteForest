@@ -14,6 +14,7 @@ import { StatusBar } from './components/StatusBar';
 import { TopBar } from './components/TopBar';
 import { refreshDrivesOnReturn } from './drives';
 import { listenToDupesEvents } from './dupesSearch';
+import { useViewFocus } from './hooks/useViewFocus';
 import { trackPlaces } from './navHistory';
 import { listenToScanEvents, loadEnvironment } from './scanController';
 import { handleMouseButton, handleShortcut } from './shortcuts';
@@ -27,6 +28,7 @@ export default function App() {
   const view = useAppStore((s) => s.resultView);
   const scanning = useAppStore((s) => s.scanning);
   const [split, setSplit] = useState(0.55);
+  useViewFocus(`${view}:${scanId}`);
 
   useEffect(() => {
     const signal = { cancelled: false };

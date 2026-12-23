@@ -57,6 +57,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - A duplicate search that a new scan interrupts ends right away and says why, instead of showing its progress forever.
 - The shortcut for quitting works on keyboards without Latin letters, such as Russian.
 - Shortcuts work while a checkbox has the focus. They do nothing under an open menu or dialog, and a held key counts once.
+- After a change of view or a new scan the keyboard and screen readers go on from the heading of the view. The focus used to fall out of it.
 - A settings file that cannot be read no longer counts as missing. Nothing is saved over it, and a scan does not start without knowing which folders to leave out.
 - A damaged settings file is kept as `settings.json.bad`, and ByteForest says that it uses the defaults. A power cut right after a change no longer damages the file.
 - If the interface fails, the window says what happened and can be reloaded. It used to stay empty, on Windows without even a close button.

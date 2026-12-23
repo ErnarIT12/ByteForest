@@ -56,7 +56,7 @@ export function EmptyState() {
           <>
             <div className="scan-location">
               <Icon icon={drive?.total ? HardDrive : FolderOpen} />
-              <h1 title={shownTarget ?? undefined}>{heading ?? strings.emptyTitle}</h1>
+              <h2 title={shownTarget ?? undefined}>{heading ?? strings.emptyTitle}</h2>
             </div>
             {drive && drive.total > 0 ? <VolumeUsage drive={drive} /> :
               <p>{shownTarget ? strings.emptyBody : strings.emptyChooseLocation}</p>}

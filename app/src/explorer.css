@@ -604,7 +604,7 @@ button.type-row:hover { background: var(--hover); }
   gap: 16px;
 }
 .comparison h2 { font-variant-numeric: tabular-nums; }
-.comparison h2:focus, .scan-heading h1:focus { outline: none; }
+.comparison h2:focus { outline: none; }
 .changes-more { justify-self: start; margin-top: 12px; }
 .history-content .sidebar-name { font: 400 0.8125rem var(--mono); color: var(--text-2); }
 .history-content .sidebar-list { max-width: 60rem; }

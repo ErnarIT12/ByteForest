@@ -326,6 +326,11 @@ input {
   outline-offset: 2px;
   border-radius: 6px;
 }
+/* Headings and views get the focus only from the app, so that reading goes on from there. */
+h1:focus-visible,
+main:focus-visible {
+  outline: none;
+}
 
 ::-webkit-scrollbar {
   width: 10px;
@@ -597,7 +602,7 @@ input {
 .empty-card .brand-logo { margin-bottom: 16px; }
 .scan-location { display: flex; align-items: center; gap: 8px; }
 .scan-location svg { flex: none; color: var(--text-2); }
-.empty-card h1 {
+.empty-card :is(h1, h2) {
   margin: 0;
   overflow-wrap: anywhere;
   font: 500 1.5rem/1.2 var(--font);
