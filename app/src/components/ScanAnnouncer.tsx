@@ -1,4 +1,4 @@
-import { formatInt, formatSeconds } from '../format';
+import { formatSeconds } from '../format';
 import { useAppStore } from '../store';
 import { strings } from '../strings';
 
@@ -16,7 +16,7 @@ export function ScanAnnouncer() {
   else if (outcome === 'done' && source.kind === 'snapshot') {
     text = strings.announceSnapshotOpened(resultTarget ?? '');
   } else if (outcome === 'done' && stats) {
-    text = strings.announceDone(formatInt(stats.files), formatSeconds(stats.elapsed_ms));
+    text = strings.announceDone(stats.files, formatSeconds(stats.elapsed_ms));
   } else if (outcome === 'cancelled') text = strings.announceCancelled;
   else if (outcome === 'failed') text = strings.announceFailed;
 

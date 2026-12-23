@@ -1,5 +1,5 @@
 import type { SystemOverview, VolumeSummary } from '../api';
-import { formatBytes, formatInt } from '../format';
+import { formatBytes } from '../format';
 import { drivePercent, formatWholePercent, memoryPercent } from '../overviewModel';
 import { runScan } from '../scanController';
 import { driveName, scanTargetFor } from '../scanTargets';
@@ -33,7 +33,7 @@ export function OverviewResourcesCard({ data }: { data: SystemOverview | null })
           <span>{strings.overviewCpu}</span>
           <strong>{data ? formatWholePercent(cpuPct) : '—'}</strong>
           <small title={data?.cpu_brand}>
-            {data ? strings.overviewCpuCores(formatInt(data.cpu_cores)) : strings.overviewSampling}
+            {data ? strings.overviewCpuCores(data.cpu_cores) : strings.overviewSampling}
             {data?.cpu_brand && <span className="cpu-model"> · {data.cpu_brand}</span>}
           </small>
         </div>

@@ -1,6 +1,6 @@
 /** Presentation of a node's snapshot comparison result. */
 import type { BaselineInfo, ChangeEntry, ChangeList, GoneInfo } from './api';
-import { formatBytes, formatDelta, formatInt } from './format';
+import { formatBytes, formatDelta } from './format';
 import { formatUnixMsFull, sameScanTarget } from './snapshotsModel';
 import { strings } from './strings';
 
@@ -43,7 +43,7 @@ export function comparisonText(baseline: BaselineInfo, target: string | null): s
 export function changesSummary({ added, removed, changes }: ChangeList): string {
   if (changes.length === 0) return strings.changesNone;
   const part = (what: GoneInfo, text: typeof strings.changesNew) =>
-    what.count > 0 ? [text(formatBytes(what.bytes), formatInt(what.count), what.count === 1)] : [];
+    what.count > 0 ? [text(formatBytes(what.bytes), what.count)] : [];
   const line = [
     ...part(added, strings.changesNew),
     ...part(removed, strings.changesGone),

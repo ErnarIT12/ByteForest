@@ -35,19 +35,19 @@ export function StatusBar() {
     <footer className="statusbar">
       <span className="status-summary">
         {stats && isSnapshot
-          ? strings.statusSnapshot(formatInt(stats.files), formatInt(stats.dirs))
+          ? strings.statusSnapshot(stats.files, stats.dirs)
           : stats
           ? strings.statusSummary(
-              formatInt(stats.files),
-              formatInt(stats.dirs),
+              stats.files,
+              stats.dirs,
               formatSeconds(stats.elapsed_ms),
-              strings.methodName[stats.method],
+              stats.method === 'Mft',
             )
           : strings.ready}
         {excluded && (
           <span className="status-excluded" title={strings.excludedHint}>
             {' · '}
-            {strings.excludedSummary(excluded.items, formatInt(excluded.items), formatBytes(excluded.bytes))}
+            {strings.excludedSummary(excluded.items, formatBytes(excluded.bytes))}
           </span>
         )}
         {issues > 0 && (

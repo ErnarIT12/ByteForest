@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import type { ScanProgress } from '../api';
-import { formatCount, formatSeconds } from '../format';
+import { formatSeconds } from '../format';
 import { useAppStore } from '../store';
 import { strings } from '../strings';
 
@@ -36,7 +36,7 @@ export function ScanProgressLine({ progress, elapsed }: { progress: ScanProgress
         </span>
       </span>
       {/* The file table is read before any file in it is known. */}
-      {files > 0 && <span>{formatCount(files)} {strings.files}</span>}
+      {files > 0 && <span>{strings.filesSoFar(files)}</span>}
       <span>{files > 0 && '· '}{formatSeconds(elapsed)}</span>
     </span>
   );

@@ -21,7 +21,7 @@ export function outcomeText({ moved, bytes, failed, stopped, error }: DiscardOut
   const parts = [
     stopped && strings.discardStopped,
     moved > 0
-      ? strings.discardMoved(formatInt(moved), formatBytes(bytes), moved === 1, strings.trashBinName(isMac))
+      ? strings.discardMoved(moved, formatBytes(bytes), strings.trashBinName(isMac))
       : strings.discardNothingMoved,
     failed.length > 0 && strings.discardNotMoved(formatInt(failed.length)),
     stopped && strings.discardRestQueued,
@@ -32,8 +32,8 @@ export function outcomeText({ moved, bytes, failed, stopped, error }: DiscardOut
 /** What a new scan cost the queue, in a sentence or two. */
 export function lossText({ missing, copies }: QueueLoss): string {
   const parts = [
-    missing > 0 && strings.discardMissing(formatInt(missing), missing === 1),
-    copies > 0 && strings.discardCopiesLeft(formatInt(copies), copies === 1),
+    missing > 0 && strings.discardMissing(missing),
+    copies > 0 && strings.discardCopiesLeft(copies),
   ];
   return parts.filter(Boolean).join(' ');
 }

@@ -1,6 +1,6 @@
 /** Pure selection and pagination helpers for the Duplicate Finder view. */
 import type { DuplicateCopy, DuplicateGroup, HashProgress } from './api';
-import { formatBytes, formatInt } from './format';
+import { formatBytes } from './format';
 import { strings } from './strings';
 
 export type KeepRule = 'oldest' | 'newest' | 'shortestPath';
@@ -22,7 +22,7 @@ export const MIN_SIZES = [
 /** What a finished search found, in a sentence. */
 export function foundText({ groups, bytes }: { groups: number; bytes: number }): string {
   if (groups === 0) return strings.dupesFinishedNone;
-  return strings.dupesFinished(formatInt(groups), groups === 1, formatBytes(bytes));
+  return strings.dupesFinished(groups, formatBytes(bytes));
 }
 
 /** Completion percentage (0..100) for a hashing progress snapshot. */

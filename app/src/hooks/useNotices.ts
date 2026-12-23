@@ -14,7 +14,7 @@ const NOTICE_MS = 6000;
 const refusalText = ({ name, protection }: { name: string; protection: Protection }) =>
   strings.protectedNotice(name, strings.protectedReason[protection]);
 const overflowText = ({ left }: { left: number }) =>
-  strings.discardFull(formatInt(MAX_DISCARD_IDS), formatInt(left), left === 1);
+  strings.discardFull(formatInt(MAX_DISCARD_IDS), left);
 const movedText = (outcome: DiscardOutcome) => outcomeText(outcome, useAppStore.getState().isMac);
 const asIs = (text: string) => text;
 

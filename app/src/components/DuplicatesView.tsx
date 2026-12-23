@@ -60,8 +60,8 @@ export function DuplicatesView({ scanId, root, onOpen, opening, navigationError 
           d.estimate.files === 0
             ? strings.dupesCandidatesNone
             : strings.dupesCandidatesEstimate(
-                formatInt(d.estimate.files),
-                formatInt(d.estimate.groups),
+                d.estimate.files,
+                d.estimate.groups,
                 formatBytes(d.estimate.bytes),
               )
         );
@@ -136,9 +136,8 @@ export function DuplicatesView({ scanId, root, onOpen, opening, navigationError 
                   {d.result.total_groups === 0
                     ? strings.dupesNoneFound
                     : strings.dupesResultSummary(
-                        formatInt(d.result.total_groups),
-                        d.result.total_groups === 1,
-                        formatInt(d.result.total_files),
+                        d.result.total_groups,
+                        d.result.total_files,
                         formatBytes(d.result.reclaimable_bytes),
                       )}
                 </strong>
@@ -149,7 +148,7 @@ export function DuplicatesView({ scanId, root, onOpen, opening, navigationError 
                 )}
                 {d.result.skipped > 0 && (
                   <span className="dupes-meta-note">
-                    {strings.dupesSkippedNotice(formatInt(d.result.skipped), d.result.skipped === 1)}
+                    {strings.dupesSkippedNotice(d.result.skipped)}
                   </span>
                 )}
               </div>

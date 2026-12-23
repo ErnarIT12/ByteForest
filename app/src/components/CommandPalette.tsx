@@ -2,7 +2,6 @@ import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react'
 import { flushSync } from 'react-dom';
 import { useShallow } from 'zustand/react/shallow';
 import { useDiscardPile } from '../discardPile';
-import { formatInt } from '../format';
 import { usePaletteFiles } from '../hooks/usePaletteFiles';
 import { useSelectedItem } from '../hooks/useSelectedItem';
 import { isPressed } from '../keys';
@@ -78,7 +77,7 @@ function Palette() {
   const at = Math.max(0, entries.findIndex(({ id }) => id === chosen));
   const active: PaletteEntry | undefined = entries[at];
   const note = error ?? (!pending && !active ? strings.paletteNone(text) : null);
-  const count = strings.paletteCount(formatInt(entries.length), entries.length === 1);
+  const count = strings.paletteCount(entries.length);
   const status = useSettled(pending || !text ? '' : (note ?? count));
 
   const point = (entry: PaletteEntry) => setChosen(entry.id);
