@@ -7,6 +7,7 @@ import './styles.css';
 import './controls.css';
 import './explorer.css';
 import './files.css';
+import './duplicates.css';
 import './cleanup.css';
 import './treemap.css';
 import './sidebar.css';
