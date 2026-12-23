@@ -321,6 +321,40 @@ fn a_finished_search_does_not_answer_a_wider_question() {
     };
     assert!(tree.duplicate_search_covers(&named("OVI"), &named(" movie")));
     assert!(!tree.duplicate_search_covers(&named("movie"), &named("copy")));
+    // The search of one type knows more about that type, but nothing about the others.
+    let of = |category, name: &str| DuplicateFilter {
+        category: Some(category),
+        ..named(name)
+    };
+    let media = of(FileCategory::Media, "");
+    assert!(tree.duplicate_search_covers(&media, &of(FileCategory::Media, "copy")));
+    assert!(!tree.duplicate_search_covers(&media, &of(FileCategory::Video, "")));
+}
+
+#[test]
+fn a_finished_search_of_a_hidden_folder_answers_narrower_questions_too() {
+    let mut b = TreeBuilder::new(0, ".cache");
+    for (key, name) in [(1, "one.bin"), (2, "two.bin"), (3, "three.iso")] {
+        b.push(EntryRecord {
+            key,
+            parent_key: 0,
+            name: name.into(),
+            size: MB,
+            alloc: MB,
+            mtime: 0,
+            flags: F,
+        });
+    }
+    let tree = b.finish();
+    let all = DuplicateFilter::default();
+    let bins = DuplicateFilter {
+        name: "bin".into(),
+        ..all.clone()
+    };
+    assert!(tree.duplicate_search_covers(&all, &bins));
+    let found = tree.narrow_duplicate_groups(&confirmed(&tree, &all), &bins);
+    assert_eq!(found, confirmed(&tree, &bins));
+    assert_eq!(found[0].ids, ids(&[1, 2]));
 }
 
 #[test]
