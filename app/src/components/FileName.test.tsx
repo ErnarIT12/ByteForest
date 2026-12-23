@@ -5,9 +5,16 @@ import { PathText } from './FileName';
 const text = (path: string) => renderToStaticMarkup(<PathText path={path} />);
 
 describe('PathText', () => {
-  it('shows the whole path in parts that give way one after the other', () => {
-    expect(text('/home/me/app/target')).toBe('<span class="path-text"><span class="path-head"><bdi>/home/me/</bdi></span>'
-      + '<span class="path-parent"><bdi>app/</bdi></span><span class="path-name"><bdi>target</bdi></span></span>');
+  it('shows the whole path in parts that give way one after the other, but for the separators', () => {
+    expect(text('/home/me/app/target')).toBe('<span class="path-text">'
+      + '<span class="path-head" style="min-width:3ch"><span><bdi>/home/me</bdi></span>/</span>'
+      + '<span class="path-parent" style="min-width:3ch"><span><bdi>app</bdi></span>/</span>'
+      + '<span class="path-name"><bdi>target</bdi></span></span>');
+  });
+
+  it('reserves no more room for a folder than its name needs', () => {
+    expect(text('/a/b')).toContain('<span class="path-parent" style="min-width:3ch"><span><bdi>/a</bdi></span>/</span>');
+    expect(text('/home/x/b')).toContain('<span class="path-parent" style="min-width:2ch"><span><bdi>x</bdi></span>/</span>');
   });
 
   it('leaves out the parts that a short path does not have', () => {
