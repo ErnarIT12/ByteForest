@@ -1,14 +1,17 @@
-//! Search for files and folders in the result on screen.
+//! Search for files and folders in the result on screen, and how old they are.
 
-use bf_core::{FileFilter, NodeFlags, NodeId, Tree, days_before, filetime_of_unix_ms};
+use bf_core::{AgeTotals, FileFilter, NodeFlags, NodeId, Tree, days_before, filetime_of_unix_ms};
 use serde::{Deserialize, Serialize};
 use tauri::State;
 
-use crate::commands::display_path;
+use crate::commands::{display_path, node_id_checked};
 use crate::state::AppState;
 
 /// Rows of one answer at most; whatever else matches only counts.
 const MAX_MATCHES: usize = 1_000;
+
+/// Limits between ages in one question at most.
+const MAX_AGES: usize = 32;
 
 /// What the UI looks for.
 #[derive(Deserialize)]
@@ -71,6 +74,31 @@ fn matches_in(tree: &Tree, taken_unix_ms: i64, request: SearchRequest) -> Search
             .map(|id| described(tree, id))
             .collect(),
     }
+}
+
+/// How much in the folder `node` of the result `scan_id` had not changed for how long when the
+/// tree was read. `days` are the limits between the ages, the shortest first.
+#[tauri::command]
+pub async fn folder_ages(
+    state: State<'_, AppState>,
+    scan_id: u64,
+    node: u32,
+    days: Vec<u32>,
+) -> Result<AgeTotals, String> {
+    let (tree, taken_unix_ms) = state.taken(scan_id)?;
+    tauri::async_runtime::spawn_blocking(move || ages_in(&tree, taken_unix_ms, node, &days))
+        .await
+        .map_err(|err| err.to_string())?
+}
+
+fn ages_in(tree: &Tree, taken_unix_ms: i64, node: u32, days: &[u32]) -> Result<AgeTotals, String> {
+    if days.len() > MAX_AGES {
+        return Err("too many ages".to_owned());
+    }
+    let taken = filetime_of_unix_ms(taken_unix_ms);
+    let dates: Vec<i64> = days.iter().map(|&days| days_before(taken, days)).collect();
+    tree.bytes_by_age(node_id_checked(tree, node)?, &dates)
+        .ok_or_else(|| "unknown node".to_owned())
 }
 
 fn described(tree: &Tree, id: NodeId) -> FileMatch {
@@ -154,6 +182,26 @@ mod tests {
             search(&tree, json!({ "unchanged_days": u32::MAX })).total,
             0
         );
+    }
+
+    #[test]
+    fn sizes_by_age_are_those_of_a_search_for_the_same_days() {
+        let tree = sample();
+        let ages = ages_in(&tree, TAKEN, 0, &[2, 365]).unwrap();
+        assert_eq!((ages.steps, ages.unknown), (vec![0, 70, 50], 90));
+        let older_than = |days: u32| search(&tree, json!({ "unchanged_days": days })).total_bytes;
+        assert_eq!((older_than(2), older_than(365)), (70 + 50, 50));
+        // Exactly as old as a limit is not older, in both.
+        let ages = ages_in(&tree, TAKEN, 0, &[3, 400]).unwrap();
+        assert_eq!((ages.steps, older_than(3)), (vec![70, 50, 0], 50));
+    }
+
+    #[test]
+    fn sizes_by_age_are_refused_for_what_is_not_there_and_for_endless_lists() {
+        let tree = sample();
+        assert!(ages_in(&tree, TAKEN, 77, &[1]).is_err());
+        assert!(ages_in(&tree, TAKEN, 0, &[1; MAX_AGES]).is_ok());
+        assert!(ages_in(&tree, TAKEN, 0, &[1; MAX_AGES + 1]).is_err());
     }
 
     #[test]

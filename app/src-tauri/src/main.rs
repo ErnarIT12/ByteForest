@@ -55,6 +55,7 @@ fn main() {
             commands::get_children,
             commands::get_node,
             search::search_files,
+            search::folder_ages,
             commands::folder_breakdown,
             cleanup::cleanup_suggestions,
             commands::locate_node,
