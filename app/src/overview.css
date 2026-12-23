@@ -55,7 +55,7 @@
 
 /* Processor, memory and the drives. Every cell draws the lines to its right and below it, whatever
    number of them there is; those at the edge are cut off with the corners of the card. */
-.overview-resources { padding: 0; overflow: hidden; }
+.overview-resources { container: resources / inline-size; padding: 0; overflow: hidden; }
 .resource-strip {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(15rem, 1fr));
@@ -65,6 +65,16 @@
   min-width: 0;
   padding: 20px;
   box-shadow: 1px 0 var(--border), 0 1px var(--border);
+}
+/* Where one row is too narrow for all tiles, none of them stands alone beside an empty space. */
+@container resources (max-width: calc(60rem + 2px)) {
+  .resource-strip:has(> :nth-child(4):last-child) { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@container resources (min-width: calc(45rem + 2px)) and (max-width: calc(75rem + 3px)) {
+  .resource-strip:has(> :nth-child(5):last-child) { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+}
+@container resources (max-width: calc(45rem + 1px)) {
+  .resource-strip > :last-child:nth-child(odd) { grid-column: 1 / -1; }
 }
 .resource-stat { display: grid; align-content: start; gap: 4px; }
 .resource-stat > span, .resource-meta strong { font: 500 0.875rem/1.25rem var(--font); }
@@ -348,7 +358,6 @@
 @media (max-width: 1100px) {
   .overview-scroll { padding: 16px; }
   .overview-error { margin: 16px 16px 0; }
-  .resource-strip { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .resource-strip > * { padding: 12px 16px; }
 }
 @media (max-width: 760px) {
