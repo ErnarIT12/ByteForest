@@ -322,6 +322,14 @@ export interface DiscardItem {
   is_dir: boolean;
 }
 
+/** Identical files that would all go with the queue. */
+export interface LastCopies {
+  /** One of the files. */
+  id: number;
+  name: string;
+  copies: number;
+}
+
 /** The queued nodes that still exist; nested ones are folded into their ancestor. */
 export interface DiscardSummary {
   items: DiscardItem[];
@@ -329,6 +337,9 @@ export interface DiscardSummary {
   bytes: number;
   /** Protected places among the queued nodes; never part of `items`. */
   refused: { id: number; name: string; protection: Protection }[];
+  /** Confirmed duplicates of which no copy would stay; at most as many as the search lists. */
+  last_copies: LastCopies[];
+  last_copies_total: number;
 }
 
 /** Most node ids the Discard Pile commands accept at once. */

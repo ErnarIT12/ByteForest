@@ -1098,13 +1098,10 @@ button.type-row:hover { background: var(--hover); }
   color: var(--text-3);
   font-size: 0.75rem;
 }
-.dupe-warning {
+.dupe-group-lost {
   display: inline-flex;
   align-items: center;
   gap: 4px;
-  padding: 2px 8px;
-  border-radius: 4px;
-  background: color-mix(in srgb, var(--danger) 14%, transparent);
   color: var(--danger-text);
   font-size: 0.75rem;
   font-weight: 500;

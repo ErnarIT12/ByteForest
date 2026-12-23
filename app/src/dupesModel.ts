@@ -190,8 +190,3 @@ export function planAutoSelect(
   }
   return { keepIds, queueIds };
 }
-
-/** Whether every copy in `group` is currently queued for cleanup. */
-export function allCopiesQueued(group: DuplicateGroup, queued: ReadonlySet<number>): boolean {
-  return group.copies.length > 0 && group.copies.every((copy) => queued.has(copy.id));
-}

@@ -35,7 +35,8 @@ pub struct DupesSlot {
 pub struct DupesCache {
     pub scan_id: u64,
     pub filter: DuplicateFilter,
-    pub outcome: DuplicateOutcome,
+    /// Shared, so that readers can leave the lock at once.
+    pub outcome: Arc<DuplicateOutcome>,
 }
 
 /// Where the tree of a [`CompletedScan`] came from.

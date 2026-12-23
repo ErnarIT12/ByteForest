@@ -1,3 +1,5 @@
+use std::collections::HashSet;
+
 use bf_core::{
     DEFAULT_DUPLICATE_MIN_SIZE, DuplicateFilter, DuplicateGroup, EntryRecord, FileCategory,
     NodeFlags, NodeId, Tree, TreeBuilder, sort_duplicate_groups,
@@ -209,4 +211,38 @@ fn pruning_drops_removed_copies_and_groups_with_one_copy_left() {
     let t = sample();
     let pruned = t.prune_duplicate_groups(&groups[..2]);
     assert_eq!(pruned, groups[..2].to_vec());
+}
+
+#[test]
+fn a_group_is_lost_only_when_every_copy_goes_directly_or_with_a_folder() {
+    let t = sample();
+    let photos = group(5 * MB, 1, &[2, 3, 5]);
+    let movie = group(40 * MB, 2, &[6, 7]);
+    let groups = [photos.clone(), movie];
+    let lost = |going: &[u32]| {
+        let going: HashSet<NodeId> = ids(going).into_iter().collect();
+        t.groups_without_survivor(&groups, &going)
+    };
+    // The photos folder holds two of the three copies.
+    assert_eq!(lost(&[1]), []);
+    assert_eq!(lost(&[1, 5]), std::slice::from_ref(&photos));
+    assert_eq!(lost(&[1, 4]), [photos]);
+    assert_eq!(lost(&[8]), []);
+}
+
+#[test]
+fn the_last_remaining_copy_counts_as_lost_once_it_goes() {
+    let mut t = sample();
+    t.remove_subtree(NodeId(2)).unwrap();
+    t.remove_subtree(NodeId(3)).unwrap();
+    let groups = [group(5 * MB, 1, &[2, 3, 5])];
+    let going = HashSet::from([NodeId(4)]);
+    assert_eq!(
+        t.groups_without_survivor(&groups, &going),
+        [group(5 * MB, 1, &[5])]
+    );
+    // Nothing is lost by an unknown id or when no copy is left to lose.
+    t.remove_subtree(NodeId(5)).unwrap();
+    let going = HashSet::from([NodeId(4), NodeId(999)]);
+    assert_eq!(t.groups_without_survivor(&groups, &going), []);
 }

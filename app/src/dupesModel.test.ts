@@ -3,7 +3,6 @@ import type { DuplicateCopy, DuplicateGroup } from './api';
 import {
   DUPES_PAGE_SIZE,
   acceptDupesJob,
-  allCopiesQueued,
   beginDupesJob,
   createDupesJobGate,
   finishDupesJob,
@@ -103,21 +102,9 @@ describe('planAutoSelect', () => {
       const { queueIds } = planAutoSelect(groups, rule);
       const queued = new Set(queueIds);
       for (const g of groups) {
-        expect(allCopiesQueued(g, queued)).toBe(false);
+        expect(g.copies.some((c) => !queued.has(c.id))).toBe(true);
       }
     }
-  });
-});
-
-describe('allCopiesQueued', () => {
-  it('returns false for empty groups and partially queued groups, true only when every copy is queued', () => {
-    const empty = group(100, []);
-    const pair = group(100, [copy(1, '/a', 1), copy(2, '/b', 2)]);
-    expect(allCopiesQueued(empty, new Set([1, 2]))).toBe(false);
-    expect(allCopiesQueued(pair, new Set())).toBe(false);
-    expect(allCopiesQueued(pair, new Set([1]))).toBe(false);
-    expect(allCopiesQueued(pair, new Set([1, 2]))).toBe(true);
-    expect(allCopiesQueued(pair, new Set([1, 2, 3]))).toBe(true);
   });
 });
 

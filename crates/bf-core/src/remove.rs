@@ -237,23 +237,28 @@ impl Tree {
             .iter()
             .copied()
             .filter(|&id| id.idx() != 0 && id.idx() < self.len() && !self.is_removed(id))
-            .filter(|&id| candidates.insert(id.0))
+            .filter(|&id| candidates.insert(id))
             .collect();
         valid
             .into_iter()
-            .filter(|&id| {
-                let mut cur = self.parent[id.idx()];
-                let mut steps = 0usize;
-                while cur != NONE && (cur as usize) < self.len() && steps <= self.len() {
-                    if candidates.contains(&cur) {
-                        return false;
-                    }
-                    cur = self.parent[cur as usize];
-                    steps += 1;
-                }
-                true
-            })
+            .filter(|&id| !self.is_within(NodeId(self.parent[id.idx()]), &candidates))
             .collect()
+    }
+
+    /// Whether the node or a folder above it is one of `roots`. `false` for unknown ids. The
+    /// walk is bounded by the node count.
+    pub fn is_within(&self, id: NodeId, roots: &HashSet<NodeId>) -> bool {
+        let mut cur = id;
+        for _ in 0..=self.len() {
+            if cur.0 == NONE || cur.idx() >= self.len() {
+                return false;
+            }
+            if roots.contains(&cur) {
+                return true;
+            }
+            cur = NodeId(self.parent[cur.idx()]);
+        }
+        false
     }
 
     /// Ids of `root` and all its descendants, using an explicit stack and at most

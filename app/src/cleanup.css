@@ -18,6 +18,18 @@
 .cleanup-content h2 { margin: 0 0 8px; font-size: 0.9375rem; font-weight: 500; }
 .cleanup-content p { margin: 0 0 16px; color: var(--text-2); font-size: 0.8125rem; }
 
+/* No copy of a duplicate would stay; also shown in the confirmation */
+p.last-copies {
+  display: flex;
+  gap: 8px;
+  padding: 8px 12px;
+  border-radius: var(--radius);
+  background: color-mix(in srgb, var(--danger) 14%, transparent);
+  color: var(--danger-text);
+  overflow-wrap: anywhere;
+}
+.last-copies > svg { flex: none; margin-top: 2px; }
+
 /* The queue of items to move */
 
 .queue:focus { outline: none; }

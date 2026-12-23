@@ -4,6 +4,8 @@
 //! Reading and hashing file contents happens in `bf-scan`; this module only works on the
 //! in-memory [`Tree`], so it stays free of platform APIs.
 
+use std::collections::HashSet;
+
 use serde::Deserialize;
 
 use crate::category::{FileCategory, category_of};
@@ -203,6 +205,33 @@ impl Tree {
                     .filter(|&id| id.idx() < self.len() && !self.is_removed(id))
                     .collect();
                 (ids.len() >= 2).then_some(DuplicateGroup {
+                    size: group.size,
+                    hash: group.hash,
+                    ids,
+                })
+            })
+            .collect()
+    }
+
+    /// The groups that would be left without a single copy if every node of `going` were
+    /// deleted with everything inside it, each with the copies that are still there. A copy
+    /// whose twins were all removed before counts as well: it is the last one.
+    pub fn groups_without_survivor(
+        &self,
+        groups: &[DuplicateGroup],
+        going: &HashSet<NodeId>,
+    ) -> Vec<DuplicateGroup> {
+        groups
+            .iter()
+            .filter_map(|group| {
+                let ids: Vec<NodeId> = group
+                    .ids
+                    .iter()
+                    .copied()
+                    .filter(|&id| id.idx() < self.len() && !self.is_removed(id))
+                    .collect();
+                let lost = !ids.is_empty() && ids.iter().all(|&id| self.is_within(id, going));
+                lost.then_some(DuplicateGroup {
                     size: group.size,
                     hash: group.hash,
                     ids,

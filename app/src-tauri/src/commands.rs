@@ -1379,7 +1379,7 @@ pub async fn top_changes(
 }
 
 /// Most duplicate groups returned in one IPC payload.
-const MAX_DUPLICATE_GROUPS: usize = 500;
+pub(crate) const MAX_DUPLICATE_GROUPS: usize = 500;
 
 /// Lowercase 64-character hex encoding of a 32-byte hash.
 fn hex_hash(hash: &[u8; 32]) -> String {
@@ -1500,7 +1500,7 @@ pub async fn get_cached_duplicates(
         .unwrap_or_else(std::sync::PoisonError::into_inner)
         .as_ref()
         .filter(|c| c.scan_id == scan_id && c.filter == filter)
-        .map(|c| c.outcome.clone());
+        .map(|c| Arc::clone(&c.outcome));
     let Some(outcome) = outcome else {
         return Ok(None);
     };
@@ -1621,7 +1621,7 @@ fn finish_duplicates(
                 .unwrap_or_else(std::sync::PoisonError::into_inner) = Some(DupesCache {
                 scan_id,
                 filter,
-                outcome,
+                outcome: Arc::new(outcome),
             });
             let _ = app.emit(
                 "dupes://done",
@@ -2177,7 +2177,7 @@ mod tests {
         *state.dupes_cache.write().unwrap() = Some(DupesCache {
             scan_id: 1,
             filter: DuplicateFilter::default(),
-            outcome: DuplicateOutcome::default(),
+            outcome: Arc::default(),
         });
 
         drop_dupes(&state);

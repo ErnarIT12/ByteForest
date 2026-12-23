@@ -196,9 +196,7 @@ fn verified_copies(
         let kept: Arc<[_]> = group
             .ids
             .iter()
-            .filter(|&&id| {
-                !tree.is_removed(id) && !lineage(tree, id).any(|item| going.contains(&item))
-            })
+            .filter(|&&id| !tree.is_removed(id) && !tree.is_within(id, &going))
             .take(MAX_KEPT_CHECKED)
             .filter_map(|id| Some((native_path(tree, *id).ok()?, *duplicates.seen.get(id)?)))
             .collect();
@@ -380,7 +378,7 @@ pub(crate) fn plan_batch_live(
         let duplicates = cache
             .as_ref()
             .filter(|found| found.scan_id == scan_id)
-            .map(|found| &found.outcome);
+            .map(|found| found.outcome.as_ref());
         Ok(plan_batch(
             Scanned {
                 duplicates,

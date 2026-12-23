@@ -6,6 +6,7 @@ import { formatBytes, formatInt } from '../format';
 import { useAppStore } from '../store';
 import { strings } from '../strings';
 import { File, Folder, Icon, Trash2, X } from './Icon';
+import { LastCopiesNote } from './LastCopiesNote';
 import { ProgressBar } from './ProgressBar';
 
 /** Rows shown at first, and added by every "Show more". */
@@ -33,6 +34,7 @@ export function CleanupQueue() {
           <p className="queue-summary" aria-live="polite">
             {strings.discardSummary(formatInt(count), formatBytes(summary.bytes), count === 1)}
           </p>
+          <LastCopiesNote summary={summary} />
           <QueueList items={summary.items} busy={busy} />
           {busy ? <MoveProgress /> : <QueueActions />}
         </>
