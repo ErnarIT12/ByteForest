@@ -71,7 +71,7 @@ Dies sind Messwerte einzelner Rechner, kein formaler Benchmark. Messen Sie Ihre 
 
 ### Finden und bereinigen
 
-- **Größte Dateien und Vorlagen**: Filtert nach Name, Erweiterung, Typ oder Größe oder nutzt einzeilige Vorlagen (`Cache folders`, `node_modules`, `target`, `.venv`, `.git`, `Disk images`, `Over 1 GB`) mit freigebbarer Summe.
+- **Größte Dateien und Vorlagen**: Filtert nach Name, Erweiterung, Typ oder Größe oder nutzt einzeilige Vorlagen (`Cache folders`, `node_modules`, `target`, `.venv`, `Disk images`, `Over 1 GB`) mit freigebbarer Summe.
 - **Exakte Duplikatsuche**: Öffnen Sie **Duplicates** oder **Find duplicates here** für einen Ordner, um Treffer per BLAKE3 zu prüfen, zu filtern und **Keep oldest**, **Keep newest** oder **Keep shortest path** anzuwenden.
 - **Gestufte Bereinigung (Cleanup)**: Einträge aus jeder Ansicht vormerken (`Delete` oder Rechtsklick), Pfade und Summe in **Cleanup** prüfen und alles gemeinsam in den Papierkorb verschieben. Standardmäßig ist dafür eine Bestätigung erforderlich.
 

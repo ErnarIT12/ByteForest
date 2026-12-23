@@ -1,11 +1,11 @@
 import { formatBytes } from '../format';
 import { SEARCH_PRESET_IDS, type SearchPresetId } from '../searchPresets';
 import { strings } from '../strings';
-import { Box, Database, Disc, GitBranch, HardDrive, Icon, Layers, Package, type LucideIcon } from './Icon';
+import { Box, Database, Disc, HardDrive, Icon, Layers, Package, type LucideIcon } from './Icon';
 
 const PRESET_ICONS: Record<SearchPresetId, LucideIcon> = {
   caches: Layers, node_modules: Package, target: Box, venv: Database,
-  git: GitBranch, diskImages: Disc, huge: HardDrive,
+  diskImages: Disc, huge: HardDrive,
 };
 
 export function SearchPresetStrip({ activePreset, stats, togglePreset }: {

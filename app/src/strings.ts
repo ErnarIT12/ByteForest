@@ -279,7 +279,6 @@ export const strings = {
     node_modules: 'node_modules',
     target: 'target',
     venv: '.venv',
-    git: '.git',
     diskImages: 'Disk images',
     huge: 'Over 1 GB',
   },
