@@ -601,6 +601,8 @@ input {
   font: 500 1.5rem/1.2 var(--font);
 }
 .empty-card p { margin: 12px 0; color: var(--text-2); overflow-wrap: anywhere; }
+.crash { display: grid; grid-template-rows: auto minmax(0, 1fr); height: 100%; }
+.empty-card .crash-message { font: 400 0.8125rem/1.25rem var(--mono); user-select: text; }
 .empty-card .progress-text { margin: 12px 0 0; }
 :root:not([data-reduced-motion="true"]) .empty-card,
 :root:not([data-reduced-motion="true"]) .app > .explorer {
