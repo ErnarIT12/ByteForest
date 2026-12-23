@@ -437,10 +437,17 @@ optgroup {
 
 .swift-search input::placeholder, .swift-ext-field input::placeholder { color: var(--raised-muted); }
 
-/* What comes up above the rest fades in. */
+/* What comes up above the rest fades in; menus grow from where they were asked for. */
 .message-bar, .action-notice, .context-menu, .modal, .modal::backdrop, .drop-overlay {
-  transition: opacity var(--ease-fade);
+  transition: opacity var(--ease-fade), transform var(--ease-ui);
 }
 @starting-style {
   .message-bar, .action-notice, .context-menu, .modal, .modal::backdrop, .drop-overlay { opacity: 0; }
+  .context-menu { transform: scale(0.97); }
+  .modal { transform: translateY(4px); }
+}
+/* A picture of what has closed, see `leaveFading` */
+.leaving {
+  transition: none;
+  pointer-events: none;
 }

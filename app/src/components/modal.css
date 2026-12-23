@@ -16,8 +16,16 @@
 
 .modal::backdrop {
   overflow: hidden;
-  background: rgb(0 0 0 / 48%);
+  background: var(--backdrop);
   overscroll-behavior: contain;
+}
+
+/* The picture of a closed one brings its backdrop along. */
+.modal.leaving {
+  position: fixed;
+  inset-block: 0;
+  z-index: 70;
+  box-shadow: 0 0 0 100vmax var(--backdrop);
 }
 
 .modal h1 {

@@ -2,6 +2,7 @@ import { useEffect, useLayoutEffect, useRef } from 'react';
 import { clampMenuPosition, nextEnabledIndex, type MenuEntry, type MenuKey } from '../contextMenu';
 import { coverWindow } from '../interlock';
 import { menuClosedOn } from '../menuButton';
+import { leaveFading } from '../motion';
 import { FileName } from './FileName';
 import './contextMenu.css';
 
@@ -32,15 +33,21 @@ export function ContextMenu<Action extends string | number>({
   const enabled = entries.flatMap((e) => (e.type === 'item' ? [!e.disabled] : []));
 
   useLayoutEffect(coverWindow, []);
+  useLayoutEffect(() => {
+    const el = ref.current;
+    return () => { if (el) leaveFading(el); };
+  }, []);
 
   // Keep the menu inside the window and focus its first usable entry.
   useLayoutEffect(() => {
     const el = ref.current;
     if (!el) return;
-    const box = el.getBoundingClientRect();
-    const { left, top } = clampMenuPosition(x, y, box.width, box.height, window.innerWidth, window.innerHeight, above);
+    // Its full size: it is still a little smaller on its way in.
+    const { left, top } = clampMenuPosition(
+      x, y, el.offsetWidth, el.offsetHeight, window.innerWidth, window.innerHeight, above);
     el.style.left = `${left}px`;
     el.style.top = `${top}px`;
+    el.style.transformOrigin = `${x - left}px ${y - top}px`;
     el.style.visibility = 'visible';
     if (!el.contains(document.activeElement)) opener.current = document.activeElement;
     el.querySelectorAll<HTMLElement>('[role="menuitem"]')[Math.max(0, enabled.indexOf(true))]?.focus();

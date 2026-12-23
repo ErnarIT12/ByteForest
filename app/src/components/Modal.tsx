@@ -1,5 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, type MouseEvent, type ReactNode, type RefObject } from 'react';
 import { coverWindow } from '../interlock';
+import { leaveFading } from '../motion';
 import './modal.css';
 
 interface Props {
@@ -42,7 +43,11 @@ export function Modal({ labelledBy, describedBy, className, alert, light, first,
   // Closed while it is still part of the page, or else the focus would not go back.
   useLayoutEffect(() => {
     const element = dialog.current;
-    return () => element?.close();
+    return () => {
+      if (!element?.open) return;
+      leaveFading(element);
+      element.close();
+    };
   }, []);
 
   return (

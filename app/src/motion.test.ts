@@ -1,7 +1,7 @@
 /// <reference types="node" />
 import { readFileSync, readdirSync } from 'node:fs';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { motionMs, watchLastInput } from './motion';
+import { leaveFading, motionMs, watchLastInput } from './motion';
 
 afterEach(() => vi.unstubAllGlobals());
 
@@ -20,7 +20,7 @@ describe('motion in the styles', () => {
     const strays = values('transition').flatMap(({ name, value }) => value
       .split(/,(?![^(]*\))/)
       .map((part) => part.trim())
-      .filter((part) => !/^(opacity var\(--ease-fade\)( \d+ms)?|(?!opacity\b)[a-z-]+ var\(--ease-ui\))$/.test(part))
+      .filter((part) => !/^(none|opacity var\(--ease-fade\)( \d+ms)?|(?!opacity\b)[a-z-]+ var\(--ease-ui\))$/.test(part))
       .map((part) => `${name}: ${part}`));
     expect(strays).toEqual([]);
   });
@@ -71,5 +71,47 @@ describe('the time for a movement', () => {
     expect(motionMs('--ease-ui')).toBe(0);
     value = '';
     expect(motionMs('--ease-fade')).toBe(0);
+  });
+});
+
+describe('something that closes', () => {
+  /** Closes something that is half way in, or as visible as `opacity` says, while a fade takes `fade`. */
+  const close = (fade: string, opacity = '0.4') => {
+    const animation: { onfinish?: () => void } = {};
+    const parts = [{ scrollTop: 0 }, { scrollTop: 0 }];
+    const copy = {
+      inert: false, scrollTop: 0, style: { transform: '' }, classList: { add: vi.fn() },
+      querySelectorAll: () => parts, animate: vi.fn(() => animation), remove: vi.fn(),
+    };
+    const append = vi.fn();
+    vi.stubGlobal('document', { documentElement: {}, body: { append } });
+    vi.stubGlobal('getComputedStyle', () => ({
+      opacity, transform: 'matrix(0.98, 0, 0, 0.98, 0, 0)',
+      getPropertyValue: (name: string) => (name === '--ease-curve' ? 'cubic-bezier(0.22, 1, 0.36, 1)' : fade),
+    }));
+    leaveFading({
+      scrollTop: 0, querySelectorAll: () => [{ scrollTop: 0 }, { scrollTop: 64 }], cloneNode: () => copy,
+    } as unknown as HTMLElement);
+    return { animation, append, copy, parts };
+  };
+
+  it('fades from how it looks in that moment, as a picture that nothing reaches', () => {
+    const { animation, append, copy, parts } = close('150ms cubic-bezier(0.22, 1, 0.36, 1)');
+    expect(append).toHaveBeenCalledExactlyOnceWith(copy);
+    expect(copy.inert).toBe(true);
+    expect(copy.classList.add).toHaveBeenCalledWith('leaving');
+    expect(copy.style.transform).toBe('matrix(0.98, 0, 0, 0.98, 0, 0)');
+    expect(copy.animate).toHaveBeenCalledWith({ opacity: ['0.4', '0'] },
+      { duration: 100, easing: 'cubic-bezier(0.22, 1, 0.36, 1)' });
+    // What was scrolled in it stays where it was.
+    expect(parts.map(({ scrollTop }) => scrollTop)).toEqual([0, 64]);
+    expect(copy.remove).not.toHaveBeenCalled();
+    animation.onfinish?.();
+    expect(copy.remove).toHaveBeenCalledOnce();
+  });
+
+  it('is gone at once when nothing fades or it was not to be seen yet', () => {
+    expect(close('0s').append).not.toHaveBeenCalled();
+    expect(close('150ms cubic-bezier(0.22, 1, 0.36, 1)', '0').append).not.toHaveBeenCalled();
   });
 });
