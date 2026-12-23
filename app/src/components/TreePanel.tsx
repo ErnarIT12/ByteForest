@@ -2,6 +2,7 @@ import { useVirtualizer } from '@tanstack/react-virtual';
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent } from 'react';
 import type { NodeView } from '../api';
 import { useDensity, useUiScale } from '../hooks/useSettings';
+import { useResultName } from '../hooks/useResultName';
 import { useTreeModel } from '../hooks/useTreeModel';
 import { deleteKeyIntent, isContextMenuKey } from '../contextMenu';
 import { guardWritable } from '../readOnly';
@@ -28,6 +29,7 @@ export function TreePanel({ root, scanId }: { root: NodeView; scanId: number }) 
   const comparing = useAppStore((s) => s.baseline !== null);
   const queued = useDiscardPile((s) => s.idSet);
   const setFocus = useAppStore((s) => s.setFocus);
+  const rootName = useResultName();
 
   const scrollRef = useRef<HTMLDivElement>(null);
   /** Node to scroll to once the rows that contain it are rendered. */
@@ -235,6 +237,7 @@ export function TreePanel({ root, scanId }: { root: NodeView; scanId: number }) 
               <TreeRow
                 key={r.id}
                 node={entry.node}
+                name={entry.parent === null ? rootName : entry.node.name}
                 expanded={entry.expanded}
                 isRoot={entry.parent === null}
                 level={r.level}

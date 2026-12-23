@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { locateNode, type ChangeEntry, type LocationStep, type NodeView } from '../api';
+import { useResultName } from '../hooks/useResultName';
 import { focusTree } from '../showNode';
 import { useAppStore } from '../store';
 import { Breadcrumbs } from './Breadcrumbs';
@@ -10,6 +11,7 @@ import { HistoryView } from './HistoryView';
 import { CleanupView } from './CleanupView';
 import { DuplicatesView } from './DuplicatesView';
 import { FilesView } from './FilesView';
+import { Icon, Maximize2, Minimize2 } from './Icon';
 import { NodeDetailsPanel } from './NodeDetailsPanel';
 import { ScanTotals } from './ScanTotals';
 import { strings } from '../strings';
@@ -64,6 +66,7 @@ export function Explorer({ root, scanId, split, onSplitChange }: {
   const view = useAppStore((s) => s.resultView);
   const comparing = useAppStore((s) => s.baseline !== null);
   const revealSeq = useAppStore((s) => (s.reveal?.showTree ? s.reveal.seq : 0));
+  const resultName = useResultName();
 
   // Keyed local state resets cleanly when the view or the reveal request changes without
   // calling `setState` synchronously during render.
@@ -82,6 +85,7 @@ export function Explorer({ root, scanId, split, onSplitChange }: {
   const opening = navState.key === navKey ? navState.opening : false;
   const error = navState.key === navKey ? navState.error : null;
 
+  const sizeLabel = mapOnly ? strings.mapShrink : strings.mapExpand;
   const setMapOnly = (value: boolean) => setMapOnlyState({ key: resetKey, value });
   const setChangesMode = (value: boolean) => setChangesState({ key: resetKey, value });
 
@@ -156,25 +160,29 @@ export function Explorer({ root, scanId, split, onSplitChange }: {
             : 'auto minmax(0, 1fr)' }}
     >
       <header className="scan-heading">
-        <h1 title={root.name}>{root.name}</h1>
+        <h1 title={root.name}>{resultName}</h1>
         <ScanTotals root={root} />
       </header>
       <section className="map-panel">
         <div className="map-toolbar">
-          <MapViewToggle />
-          <Breadcrumbs />
-          <MapColorToggle />
-          <button type="button" className="map-mode" aria-controls="result-browser"
-            aria-expanded={!mapOnly} onClick={() => setMapOnly(!mapOnly)}>
-            {mapOnly ? 'Show file list' : 'Expand map'}
-          </button>
+          <div>
+            <Breadcrumbs />
+            <button type="button" className="icon-btn" aria-label={sizeLabel} title={sizeLabel}
+              onClick={() => setMapOnly(!mapOnly)}>
+              <Icon icon={mapOnly ? Minimize2 : Maximize2} />
+            </button>
+          </div>
+          <div>
+            <MapViewToggle />
+            <MapColorToggle />
+          </div>
         </div>
         <TreemapLegend />
         {comparing && <DiffLegend />}
         <DiskMapCanvas />
       </section>
       {!mapOnly && <Splitter value={split} min={0.45} max={0.82} onChange={onSplitChange} />}
-      <section id="result-browser" hidden={mapOnly} className="explorer-sidebar" aria-label="Scan results">
+      <section hidden={mapOnly} className="explorer-sidebar" aria-label="Scan results">
         <SnapshotBanner />
         <CompareBanner />
         <div className="explorer-modes" role="group" aria-label="Result view">

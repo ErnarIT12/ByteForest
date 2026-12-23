@@ -232,6 +232,7 @@ export const strings = {
   treemapRoleDescription: 'treemap',
   treemapSelected: (name: string, kind: string, size: string) => `${name}, ${kind}, ${size}`,
   breadcrumbsLabel: 'Path of the focused folder',
+  breadcrumbsMore: 'Folders in between',
   back: 'Back',
   forward: 'Forward',
   up: 'Up one level',
@@ -254,6 +255,10 @@ export const strings = {
 
   // Splitter
   splitterLabel: 'Resize the disk map',
+
+  // Disk map: the panes beside the map
+  mapExpand: 'Expand map',
+  mapShrink: 'Show file list',
 
   // Status bar
   ready: 'Ready',

@@ -11,6 +11,8 @@ const INDENT_PX = 16;
 
 interface Props {
   node: NodeView;
+  /** What the node is called here; that of the scanned location is its whole path. */
+  name: string;
   /** Passed separately: the model mutates entries in place, so memo needs plain values. */
   expanded: boolean;
   isRoot: boolean;
@@ -33,6 +35,7 @@ interface Props {
 /** One line of the folder tree: name with indent and chevron, size, share, files, date. */
 export const TreeRow = memo(function TreeRow({
   node,
+  name,
   expanded,
   isRoot,
   level,
@@ -86,7 +89,7 @@ export const TreeRow = memo(function TreeRow({
         )}
         <FileKindIcon node={node.id} name={node.name} directory={node.is_dir} />
         <span className="name-text" title={node.name}>
-          {node.name}
+          {name}
         </span>
         {queued && <Icon icon={Trash2} className="queued-mark" label={strings.inDiscardPile} />}
       </div>
