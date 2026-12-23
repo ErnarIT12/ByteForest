@@ -170,6 +170,30 @@ fn removed_subtree_is_excluded_from_snapshot() {
 }
 
 #[test]
+fn a_snapshot_remembers_what_the_scan_did_not_see() {
+    let mut b = TreeBuilder::new(1, "root");
+    b.push(rec(2, 1, "gap", 0, true));
+    b.push(rec(3, 1, "synced", 0, true));
+    let cloud = NodeFlags::REPARSE | NodeFlags::CLOUD;
+    b.push(EntryRecord {
+        flags: cloud,
+        ..rec(4, 3, "there", 1, false)
+    });
+    b.mark_incomplete(2);
+    let snap = read_snapshot(encode(&b.finish()).as_slice()).unwrap();
+    let flags = [0, 1, 2, 3].map(|id| snap.tree.flags(NodeId(id)) - NodeFlags::DIR);
+    assert_eq!(
+        flags,
+        [
+            NodeFlags::INCOMPLETE | NodeFlags::CLOUD,
+            NodeFlags::INCOMPLETE,
+            NodeFlags::CLOUD,
+            cloud,
+        ]
+    );
+}
+
+#[test]
 fn removed_flag_never_reaches_the_snapshot() {
     let snap = read_snapshot(encode(&sample()).as_slice()).unwrap();
     assert!(

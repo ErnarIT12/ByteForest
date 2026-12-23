@@ -166,9 +166,11 @@ impl Tree {
         rule: CleanupRule,
         options: &SuggestOptions,
     ) -> Option<Suggestion> {
-        // The system does not let go of its own files, and a file with another name stays on
-        // the disk under that one. For what the user cannot move anyway this does not matter.
-        let kept = NodeFlags::SYSTEM | NodeFlags::HARDLINK;
+        // The system does not let go of its own files, a file with another name stays on the
+        // disk under that one, and what the scan did not see or what is only in a cloud is for
+        // the user to judge. For what cannot be moved anyway none of this matters.
+        let kept =
+            NodeFlags::SYSTEM | NodeFlags::HARDLINK | NodeFlags::INCOMPLETE | NodeFlags::CLOUD;
         if rule.level() != CleanupLevel::Manual && self.flags(id).intersects(kept) {
             return None;
         }
