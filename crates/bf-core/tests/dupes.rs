@@ -205,12 +205,122 @@ fn pruning_drops_removed_copies_and_groups_with_one_copy_left() {
     ];
     t.remove_subtree(NodeId(3)).unwrap();
     t.remove_subtree(NodeId(4)).unwrap(); // takes 5 and 6 with it
-    let pruned = t.prune_duplicate_groups(&groups);
+    let everything = DuplicateFilter {
+        min_size: 0,
+        ..DuplicateFilter::default()
+    };
+    let pruned = t.narrow_duplicate_groups(&groups, &everything);
     assert!(pruned.is_empty(), "{pruned:?}");
 
     let t = sample();
-    let pruned = t.prune_duplicate_groups(&groups[..2]);
+    let pruned = t.narrow_duplicate_groups(&groups[..2], &everything);
     assert_eq!(pruned, groups[..2].to_vec());
+}
+
+/// Every file of a size group confirmed as a copy, as if all of them had the same contents.
+fn confirmed(tree: &Tree, filter: &DuplicateFilter) -> Vec<DuplicateGroup> {
+    let candidates = tree.duplicate_candidates(filter);
+    let groups = candidates.groups.into_iter();
+    groups
+        .map(|g| DuplicateGroup {
+            size: g.size,
+            hash: [0; 32],
+            ids: g.ids,
+        })
+        .collect()
+}
+
+#[test]
+fn a_finished_search_answers_every_narrower_question_as_a_new_search_would() {
+    let mut tree = sample();
+    tree.remove_subtree(NodeId(3)).unwrap();
+    let mut filters = Vec::new();
+    for min_size in [0, 1, 6 * MB] {
+        for under in [
+            None,
+            Some(0),
+            Some(1),
+            Some(4),
+            Some(19),
+            Some(21),
+            Some(3),
+            Some(99),
+        ] {
+            for category in [None, Some(FileCategory::Video), Some(FileCategory::Media)] {
+                for name in ["", "A", "a.J", " movie ", "é"] {
+                    for include_hidden in [false, true] {
+                        filters.push(DuplicateFilter {
+                            min_size,
+                            under,
+                            category,
+                            name: name.into(),
+                            include_hidden,
+                        });
+                    }
+                }
+            }
+        }
+    }
+    let found: Vec<_> = filters.iter().map(|f| confirmed(&tree, f)).collect();
+    let mut answered = 0;
+    for (wide, groups) in filters.iter().zip(&found) {
+        for (narrow, expected) in filters.iter().zip(&found) {
+            if tree.duplicate_search_covers(wide, narrow) {
+                let from_wide = tree.narrow_duplicate_groups(groups, narrow);
+                assert_eq!(&from_wide, expected, "{narrow:?} from {wide:?}");
+                answered += usize::from(wide != narrow && !expected.is_empty());
+            }
+        }
+    }
+    assert!(answered > 100, "only {answered} questions had an answer");
+}
+
+#[test]
+fn a_finished_search_does_not_answer_a_wider_question() {
+    let tree = sample();
+    let all = DuplicateFilter::default();
+    let photos = DuplicateFilter {
+        under: Some(1),
+        ..all.clone()
+    };
+    let narrower = [
+        photos.clone(),
+        DuplicateFilter {
+            min_size: 2 * MB,
+            ..all.clone()
+        },
+        DuplicateFilter {
+            category: Some(FileCategory::Media),
+            ..all.clone()
+        },
+        DuplicateFilter {
+            name: "jpg".into(),
+            ..all.clone()
+        },
+    ];
+    for narrow in &narrower {
+        assert!(tree.duplicate_search_covers(&all, narrow), "{narrow:?}");
+        assert!(!tree.duplicate_search_covers(narrow, &all), "{narrow:?}");
+    }
+    let hidden = DuplicateFilter {
+        include_hidden: true,
+        ..all.clone()
+    };
+    assert!(tree.duplicate_search_covers(&hidden, &all));
+    assert!(!tree.duplicate_search_covers(&all, &hidden));
+    // The search of everything never looked into the hidden folder, one that starts there does.
+    let inside = DuplicateFilter {
+        under: Some(19),
+        ..all.clone()
+    };
+    assert!(!tree.duplicate_search_covers(&all, &inside));
+    // One name has to be a part of the other, whatever the case.
+    let named = |name: &str| DuplicateFilter {
+        name: name.into(),
+        ..all.clone()
+    };
+    assert!(tree.duplicate_search_covers(&named("OVI"), &named(" movie")));
+    assert!(!tree.duplicate_search_covers(&named("movie"), &named("copy")));
 }
 
 #[test]

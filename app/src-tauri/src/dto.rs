@@ -276,8 +276,6 @@ pub struct DuplicateCandidatesDto {
     pub files: u64,
     /// Summed size of all candidate files.
     pub bytes: u64,
-    /// Whether a cached duplicate result already exists for this `(scan_id, filter)`.
-    pub cached: bool,
 }
 
 /// One copy inside a confirmed duplicate group.

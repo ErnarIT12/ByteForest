@@ -10,7 +10,7 @@ use serde::Deserialize;
 
 use crate::category::{FileCategory, category_of};
 use crate::flags::NodeFlags;
-use crate::tree::{NodeId, Tree};
+use crate::tree::{NONE, NodeId, Tree};
 
 /// Smallest file size checked by default (1 MiB).
 pub const DEFAULT_DUPLICATE_MIN_SIZE: u64 = 1 << 20;
@@ -101,6 +101,44 @@ fn looks_hidden(name: &str, flags: NodeFlags) -> bool {
     flags.intersects(NodeFlags::HIDDEN | NodeFlags::SYSTEM) || name.starts_with('.')
 }
 
+/// What a [`DuplicateFilter`] asks of a file whatever folder it is in.
+struct FileCheck {
+    min_size: u64,
+    /// Lower case; empty lets any name through.
+    needle: String,
+    category: Option<FileCategory>,
+}
+
+impl FileCheck {
+    fn new(filter: &DuplicateFilter) -> Self {
+        Self {
+            min_size: filter.min_size.max(1),
+            needle: filter.name.trim().to_lowercase(),
+            category: filter.category,
+        }
+    }
+
+    fn passes(&self, name: &str, size: u64, flags: NodeFlags) -> bool {
+        size >= self.min_size
+            && self.passes_name(name)
+            && self
+                .category
+                .is_none_or(|category| category_of(name, flags) == category)
+    }
+
+    fn passes_name(&self, name: &str) -> bool {
+        let needle = self.needle.as_str();
+        needle.is_empty()
+            || if needle.is_ascii() {
+                name.as_bytes()
+                    .windows(needle.len())
+                    .any(|w| w.eq_ignore_ascii_case(needle.as_bytes()))
+            } else {
+                name.to_lowercase().contains(needle)
+            }
+    }
+}
+
 /// Flags that never make a file worth comparing: links share their data with another entry
 /// and synthetic or removed nodes are not on the disk.
 const NEVER: NodeFlags = NodeFlags::DIR
@@ -124,18 +162,7 @@ impl Tree {
             }
             Some(_) => return DuplicateCandidates::default(),
         };
-        let min_size = filter.min_size.max(1);
-        let needle = filter.name.trim().to_lowercase();
-        let name_ok = |name: &str| {
-            needle.is_empty()
-                || if needle.is_ascii() {
-                    name.as_bytes()
-                        .windows(needle.len())
-                        .any(|w| w.eq_ignore_ascii_case(needle.as_bytes()))
-                } else {
-                    name.to_lowercase().contains(&needle)
-                }
-        };
+        let check = FileCheck::new(filter);
 
         let mut found: Vec<(u64, NodeId)> = Vec::new();
         // Explicit stack: trees can be very deep.
@@ -159,16 +186,9 @@ impl Tree {
                 continue;
             }
             let size = self.total(id).size;
-            if size < min_size || !name_ok(name) {
-                continue;
+            if check.passes(name, size, flags) {
+                found.push((size, id));
             }
-            if filter
-                .category
-                .is_some_and(|c| category_of(name, flags) != c)
-            {
-                continue;
-            }
-            found.push((size, id));
         }
 
         // Largest size first; ids ascending inside a size.
@@ -191,10 +211,38 @@ impl Tree {
         out
     }
 
-    /// The groups with copies that are no longer in the tree dropped (for example after
-    /// they were moved to the trash), and groups left with fewer than two copies removed.
-    /// Ids outside the tree are dropped too. The order of `groups` is kept.
-    pub fn prune_duplicate_groups(&self, groups: &[DuplicateGroup]) -> Vec<DuplicateGroup> {
+    /// Whether a search with `wide` looks at every file that one with `narrow` would, so that
+    /// its groups answer both ([`Tree::narrow_duplicate_groups`]).
+    pub fn duplicate_search_covers(
+        &self,
+        wide: &DuplicateFilter,
+        narrow: &DuplicateFilter,
+    ) -> bool {
+        let (outer, inner) = (FileCheck::new(wide), FileCheck::new(narrow));
+        let start = |filter: &DuplicateFilter| filter.under.map_or(self.root(), NodeId);
+        inner.min_size >= outer.min_size
+            && inner.needle.contains(&outer.needle)
+            && (outer.category.is_none() || outer.category == inner.category)
+            && (wide.include_hidden || !narrow.include_hidden)
+            && self.search_enters(start(narrow), start(wide), wide.include_hidden)
+    }
+
+    /// The part of `groups` that a search with `filter` would confirm, without another look at
+    /// the disk. The search that found them has to cover the filter
+    /// ([`Tree::duplicate_search_covers`]). Copies that are no longer in the tree, for example
+    /// because they were moved to the trash, drop out, and with them every group that is left
+    /// with fewer than two. The order of `groups` is kept.
+    pub fn narrow_duplicate_groups(
+        &self,
+        groups: &[DuplicateGroup],
+        filter: &DuplicateFilter,
+    ) -> Vec<DuplicateGroup> {
+        let check = FileCheck::new(filter);
+        let start = filter.under.map_or(self.root(), NodeId);
+        let stays = |id: NodeId, size: u64| {
+            self.search_enters(id, start, filter.include_hidden)
+                && check.passes(self.name(id), size, self.flags(id))
+        };
         groups
             .iter()
             .filter_map(|group| {
@@ -202,7 +250,7 @@ impl Tree {
                     .ids
                     .iter()
                     .copied()
-                    .filter(|&id| id.idx() < self.len() && !self.is_removed(id))
+                    .filter(|&id| stays(id, group.size))
                     .collect();
                 (ids.len() >= 2).then_some(DuplicateGroup {
                     size: group.size,
@@ -211,6 +259,30 @@ impl Tree {
                 })
             })
             .collect()
+    }
+
+    /// Whether a search that begins at `start` comes to `id`: the node lies there, is still in
+    /// the tree and nothing on the way is passed over.
+    fn search_enters(&self, id: NodeId, start: NodeId, include_hidden: bool) -> bool {
+        let mut cur = id;
+        // No way is longer than there are nodes, whatever the links say.
+        for _ in 0..=self.len() {
+            if cur.0 == NONE || cur.idx() >= self.len() {
+                return false;
+            }
+            let flags = self.flags(cur);
+            let hidden = cur != self.root() && looks_hidden(self.name(cur), flags);
+            if flags.intersects(NodeFlags::REMOVED | NodeFlags::REPARSE)
+                || (hidden && !include_hidden)
+            {
+                return false;
+            }
+            if cur == start {
+                return true;
+            }
+            cur = NodeId(self.parent[cur.idx()]);
+        }
+        false
     }
 
     /// The groups that would be left without a single copy if every node of `going` were
