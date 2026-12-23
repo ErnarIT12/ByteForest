@@ -1,7 +1,7 @@
 /** Which color a tile of the treemap or a segment of the sunburst has. */
 import { ageStep } from './age';
 import type { MapColorMode, MapPalette, Rect } from './api';
-import { ageColor, categoryColor, treemapColor, type Role, type Theme } from './metals';
+import { FOLDER_METALS, ageColor, categoryColor, treemapColor, type Role, type Theme } from './metals';
 
 /** How the map is colored. */
 export interface MapLook {
@@ -40,5 +40,36 @@ export function tileColors({ theme, palette, mode, taken }: MapLook) {
         return once(`${step}|${role}`, () => ageColor(theme, step, role, palette));
       }
     }
+  };
+}
+
+/** Slot of the files that lie in the open folder itself: the metal of what has no other. */
+const LOOSE_SLOT = FOLDER_METALS.indexOf('gunmetal');
+const FOLDER_SLOTS = FOLDER_METALS.map((_, slot) => slot).filter((slot) => slot !== LOOSE_SLOT);
+
+/** FNV-1a, which spreads names that differ in one letter. */
+function hashOf(name: string): number {
+  let hash = 0x811c9dc5;
+  for (let i = 0; i < name.length; i += 1) hash = Math.imul(hash ^ name.charCodeAt(i), 0x01000193);
+  return hash >>> 0;
+}
+
+/**
+ * Hands out the palette slots of what lies in the open folder, asked for from the largest on.
+ * A folder has the metal that its name stands for, or the next one that fewer folders have. So
+ * it looks the same in both maps, after something else was removed and in the next scan.
+ */
+export function slotPicker(): (item: Pick<Rect, 'name' | 'is_dir'>) => number {
+  const uses = FOLDER_SLOTS.map(() => 0);
+  let last = -1;
+  return ({ name, is_dir }) => {
+    if (!is_dir) return LOOSE_SLOT;
+    const least = Math.min(...uses);
+    let at = hashOf(name) % uses.length;
+    // The folder before this one is likely its neighbour.
+    while (uses[at] > least || at === last) at = (at + 1) % uses.length;
+    uses[at] += 1;
+    last = at;
+    return FOLDER_SLOTS[at];
   };
 }

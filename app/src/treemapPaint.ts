@@ -3,8 +3,8 @@
  * rectangles are requested at `css size * devicePixelRatio` and drawn 1:1.
  */
 import type { Rect } from './api';
-import { FOLDER_METALS, labelColors } from './metals';
-import { tileColors, type MapLook } from './mapColors';
+import { labelColors } from './metals';
+import { slotPicker, tileColors, type MapLook } from './mapColors';
 import { UI_FONT, MONO_FONT } from './canvasFonts';
 import { formatBytes } from './format';
 import {
@@ -56,12 +56,11 @@ export function buildLayout(
 ): TreemapLayout {
   const index = new Map<number, number>();
   const slot = new Int16Array(rects.length).fill(-1);
-  let next = 0;
+  const pick = slotPicker();
   rects.forEach((r, i) => {
     index.set(r.id, i);
     if (r.depth === 1) {
-      slot[i] = next % FOLDER_METALS.length;
-      next += 1;
+      slot[i] = pick(r);
     } else if (r.depth > 1 && r.parent !== null) {
       // Breadth-first order: the parent is already indexed.
       slot[i] = slot[index.get(r.parent) ?? 0];

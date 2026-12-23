@@ -20,8 +20,8 @@ import {
 } from './diffMarks';
 import { formatBytes } from './format';
 import type { Crumb } from './store';
-import { tileColors, type MapLook, type Tile } from './mapColors';
-import { FOLDER_METALS, categoryColor, labelColors } from './metals';
+import { slotPicker, tileColors, type MapLook, type Tile } from './mapColors';
+import { categoryColor, labelColors } from './metals';
 import { hatchLines } from './treemapPaint';
 import { MONO_FONT, UI_FONT } from './canvasFonts';
 
@@ -107,7 +107,7 @@ export function buildSunburstLayout(
   const slot = new Int16Array(arcs.length).fill(-1);
   const parentIndex = new Int32Array(arcs.length).fill(-1);
   const ringStart: number[] = [0];
-  let next = 0;
+  const pick = slotPicker();
   let rings = 0;
   arcs.forEach((a, i) => {
     while (rings < a.depth) {
@@ -117,8 +117,7 @@ export function buildSunburstLayout(
     ringStart[a.depth] = i + 1;
     if (a.id !== OTHER_ARC_ID) index.set(a.id, i);
     if (a.depth === 1) {
-      slot[i] = next % FOLDER_METALS.length;
-      next += 1;
+      slot[i] = pick(a);
     } else {
       const p = index.get(a.parent);
       if (p !== undefined) {

@@ -13,7 +13,7 @@ import {
   sunburstGeometry,
   sunburstHitTest,
 } from './sunburstPaint';
-import type { MapLook } from './mapColors';
+import { slotPicker, type MapLook } from './mapColors';
 import { ageColor, categoryColor, treemapColor } from './metals';
 
 const TAU = Math.PI * 2;
@@ -86,7 +86,11 @@ describe('sunburst layout', () => {
     expect(l.rings).toBe(2);
     expect(l.ringStart).toEqual([0, 3, 5]);
     expect(Array.from(l.parentIndex)).toEqual([-1, -1, -1, 0, 0]);
-    expect(Array.from(l.slot)).toEqual([0, 1, 2, 0, 0]);
+    const [folder, loose, merged, ...inside] = l.slot;
+    expect(inside).toEqual([folder, folder]);
+    expect(loose).toBe(slotPicker()({ name: 'n11', is_dir: false }));
+    expect(loose).not.toBe(folder);
+    expect(merged).toBe(loose);
     expect(l.index.get(21)).toBe(4);
     expect(l.index.has(OTHER_ARC_ID)).toBe(false);
     expect(isNodeArc(l, 2)).toBe(false);
