@@ -200,3 +200,22 @@
 }
 .sidebar-item:has(.sidebar-meter) { min-height: calc(var(--sidebar-item-h) + 28px); }
 .sidebar[data-rail] .sidebar-item { min-height: var(--sidebar-item-h); }
+/* Items that wait on the Cleanup screen */
+.sidebar-count {
+  flex: none;
+  color: var(--text-2);
+  font: 400 0.75rem var(--mono);
+  font-variant-numeric: tabular-nums;
+}
+.sidebar[data-rail] .sidebar-item { position: relative; }
+.sidebar[data-rail] .sidebar-count {
+  position: absolute;
+  top: 2px;
+  right: 2px;
+  padding: 0 4px;
+  border-radius: var(--radius-sm);
+  background: var(--surface-raised);
+  color: var(--text);
+  font-size: 0.625rem;
+  line-height: 14px;
+}

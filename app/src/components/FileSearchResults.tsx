@@ -1,8 +1,7 @@
 import { useState } from 'react';
 import { revealNodeInFileManager, type FileMatch } from '../api';
 import { toggleQueued, useDiscardPile } from '../discardPile';
-import { formatBytes, formatInt } from '../format';
-import { useAppStore } from '../store';
+import { formatBytes } from '../format';
 import { strings } from '../strings';
 import { FileKindIcon } from './FileKindIcon';
 import { FolderOpen, Icon, Trash2 } from './Icon';
@@ -48,7 +47,7 @@ function FileMatchRow({ file, scanId, isLive, revealLabel, onOpen, onError }: {
               type="checkbox"
               checked={isQueued}
               disabled={busy}
-              aria-label={`Select ${file.path} for cleanup`}
+              aria-label={strings.selectForCleanup(file.path)}
               onChange={() => toggleQueued(file.id)}
             />
           )}
@@ -100,23 +99,6 @@ function FileMatchRow({ file, scanId, isLive, revealLabel, onOpen, onError }: {
         </div>
       </td>
     </tr>
-  );
-}
-
-export function SelectionFooter() {
-  const count = useDiscardPile((s) => s.ids.length);
-  if (count === 0) return null;
-  return (
-    <footer className="selection-bar">
-      <span>{formatInt(count)} selected for cleanup</span>
-      <button
-        type="button"
-        className="btn primary"
-        onClick={() => useAppStore.setState({ resultView: 'cleanup' })}
-      >
-        Review selection
-      </button>
-    </footer>
   );
 }
 
