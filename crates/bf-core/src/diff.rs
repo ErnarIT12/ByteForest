@@ -4,6 +4,7 @@
 //! whatever they are called. Ids and paths of the two trees are never compared, so the result
 //! does not depend on how either tree was numbered.
 
+use std::cmp::Reverse;
 use std::collections::HashMap;
 use std::collections::hash_map::Entry;
 
@@ -40,6 +41,9 @@ pub enum DiffStatus {
     Shrunk,
     /// Same size as in the base tree.
     Unchanged,
+    /// Not present in the current tree any more. Only a [`Change`] says so: there is no
+    /// current node to ask [`SnapshotDiff::entry`] about.
+    Removed,
 }
 
 /// The comparison result for one node of the current tree.
@@ -55,6 +59,49 @@ pub struct DiffEntry {
     pub delta: i64,
 }
 
+/// One line of [`SnapshotDiff::top_changes`].
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub struct Change {
+    /// The changed node. For something that is gone, the folder it was in.
+    pub node: NodeId,
+    /// What is gone, as a node of the base tree.
+    pub gone: Option<NodeId>,
+    /// Its sizes then and now.
+    pub entry: DiffEntry,
+}
+
+impl Change {
+    /// Name of what changed.
+    pub fn name<'t>(&self, base: &'t Tree, current: &'t Tree) -> &'t str {
+        match self.gone {
+            Some(gone) => base.name(gone),
+            None => current.name(self.node),
+        }
+    }
+
+    /// Path of what changed, for display (see [`Tree::path_of`]).
+    pub fn path(&self, base: &Tree, current: &Tree, separator: char) -> String {
+        let mut path = current.path_of(self.node, separator);
+        if let Some(gone) = self.gone {
+            if !path.ends_with(separator) {
+                path.push(separator);
+            }
+            path.push_str(base.name(gone));
+        }
+        path
+    }
+}
+
+/// A file or a whole folder of the base tree that is gone.
+#[derive(Clone, Copy, Debug)]
+struct GoneNode {
+    /// Id in the base tree.
+    base: u32,
+    /// The directory of the current tree it is missing from.
+    folder: u32,
+    bytes: u64,
+}
+
 /// Result of [`diff`], aligned to the node ids of the current tree.
 #[derive(Clone, Debug)]
 pub struct SnapshotDiff {
@@ -63,6 +110,8 @@ pub struct SnapshotDiff {
     /// Per current directory that contains something that is gone from the base tree: the
     /// total of everything gone anywhere below it (the directory's own subtree).
     removed: HashMap<u32, Gone>,
+    /// Top-most entries of the base tree that are gone, in no particular order.
+    gone: Vec<GoneNode>,
     /// Top-most added entries.
     added: Gone,
     base_total: u64,
@@ -129,6 +178,7 @@ pub fn diff(base: &Tree, current: &Tree, case_insensitive: bool) -> SnapshotDiff
 
     let mut base_size = vec![ADDED; current.len()];
     let mut removed: HashMap<u32, Gone> = HashMap::new();
+    let mut gone_nodes = Vec::new();
     let mut added = Gone::default();
     let mut visited: Vec<NodeId> = Vec::new();
 
@@ -174,7 +224,13 @@ pub fn diff(base: &Tree, current: &Tree, case_insensitive: bool) -> SnapshotDiff
         }
         let mut gone = Gone::default();
         for bc in by_name.into_values().chain(leftovers) {
-            gone.add(gone_of(base, bc));
+            let subtree = gone_of(base, bc);
+            gone.add(subtree);
+            gone_nodes.push(GoneNode {
+                base: bc.0,
+                folder: c.0,
+                bytes: subtree.bytes,
+            });
         }
         if gone.count > 0 {
             removed.entry(c.0).or_default().add(gone);
@@ -193,6 +249,7 @@ pub fn diff(base: &Tree, current: &Tree, case_insensitive: bool) -> SnapshotDiff
     SnapshotDiff {
         base_size,
         removed,
+        gone: gone_nodes,
         added,
         base_total: base.total(base_root).size,
         current_total: current.total(cur_root).size,
@@ -252,54 +309,72 @@ impl SnapshotDiff {
         self.removed.get(&id.0).copied().unwrap_or_default()
     }
 
-    /// The nodes that grew or are new, largest increase first (ties by node id), at most
-    /// `limit`. Files and folders are both listed. A folder is left out when one single
-    /// descendant already accounts for at least 99% of its increase, so a big new file is
-    /// not followed by every folder above it; the deepest entry explaining the growth is
-    /// kept. The root and removed nodes are left out, as are nodes inside an added folder
-    /// (the folder is listed) and added entries of size 0.
-    pub fn top_changes(&self, current: &Tree, limit: usize) -> Vec<(NodeId, DiffEntry)> {
+    /// What grew, shrank, is new or is gone, the biggest change first, at most `limit` lines.
+    ///
+    /// Files and folders are both listed. A folder is left out when one single item below it
+    /// already accounts for at least 99% of its change, so a big new file is not followed by
+    /// every folder above it; the deepest item that explains the change is kept. The root is
+    /// left out, as are nodes inside a new folder or below something gone (the folder itself is
+    /// listed), and everything that did not change in size.
+    pub fn top_changes(&self, current: &Tree, limit: usize) -> Vec<Change> {
         let n = current.len();
         if limit == 0 || self.base_size.len() != n {
             return Vec::new();
         }
-        let live = |i: usize| !current.is_removed(NodeId(i as u32));
-        let mut out: Vec<(NodeId, DiffEntry)> = Vec::new();
-        for i in 1..n {
-            if !live(i) {
-                continue;
-            }
-            let id = NodeId(i as u32);
-            let e = self.entry(current, id);
-            if e.delta <= 0 {
-                continue;
-            }
-            let inside_added = e.status == DiffStatus::Added
+        let live = |i: u32| !current.is_removed(NodeId(i));
+        let mut out: Vec<Change> = Vec::new();
+        for i in (1..n as u32).filter(|&i| live(i)) {
+            let node = NodeId(i);
+            let entry = self.entry(current, node);
+            let inside_added = entry.status == DiffStatus::Added
                 && current
-                    .parent(id)
+                    .parent(node)
                     .is_some_and(|p| self.base_size[p.0 as usize] == ADDED);
-            if !inside_added {
-                out.push((id, e));
+            if entry.delta != 0 && !inside_added {
+                out.push(Change {
+                    node,
+                    gone: None,
+                    entry,
+                });
             }
         }
+        out.extend(
+            self.gone
+                .iter()
+                .filter(|gone| gone.bytes > 0 && live(gone.folder))
+                .map(|gone| Change {
+                    node: NodeId(gone.folder),
+                    gone: Some(NodeId(gone.base)),
+                    entry: DiffEntry {
+                        status: DiffStatus::Removed,
+                        base: Some(gone.bytes),
+                        current: 0,
+                        delta: clamp_delta(0, gone.bytes),
+                    },
+                }),
+        );
 
-        // Drop every ancestor whose growth is (nearly) all due to one listed descendant.
-        let mut hidden = vec![false; n];
-        for &(id, e) in &out {
-            let mut cur = current.parent(id);
-            while let Some(p) = cur {
-                if p.0 == 0 {
-                    break;
+        // Drop every folder whose change is (nearly) all due to one listed item below it.
+        let mut explained = vec![false; n];
+        for change in &out {
+            let delta = i128::from(change.entry.delta);
+            let mut folder = match change.gone {
+                Some(_) => Some(change.node),
+                None => current.parent(change.node),
+            };
+            while let Some(f) = folder.filter(|f| f.0 != 0) {
+                let whole = i128::from(self.entry(current, f).delta);
+                if whole.signum() == delta.signum() && delta.abs() * 100 >= whole.abs() * 99 {
+                    explained[f.0 as usize] = true;
                 }
-                let pd = self.entry(current, p).delta;
-                if pd > 0 && i128::from(e.delta) * 100 >= i128::from(pd) * 99 {
-                    hidden[p.0 as usize] = true;
-                }
-                cur = current.parent(p);
+                folder = current.parent(f);
             }
         }
-        out.retain(|(id, _)| !hidden[id.0 as usize]);
-        out.sort_unstable_by(|a, b| b.1.delta.cmp(&a.1.delta).then(a.0.0.cmp(&b.0.0)));
+        out.retain(|change| change.gone.is_some() || !explained[change.node.0 as usize]);
+        out.sort_unstable_by_key(|change| {
+            let size = change.entry.delta.unsigned_abs();
+            (Reverse(size), change.node.0, change.gone.map(|gone| gone.0))
+        });
         out.truncate(limit);
         out
     }

@@ -34,7 +34,7 @@ pub enum Command {
         /// Save the scanned tree as a snapshot file (written after any --diff comparison).
         #[arg(long, value_name = "FILE")]
         save_snapshot: Option<PathBuf>,
-        /// Compare the scan with a snapshot file and list what grew or is new.
+        /// Compare the scan with a snapshot file and list the biggest changes.
         #[arg(long, value_name = "FILE")]
         diff: Option<PathBuf>,
         /// Leave out a name (`node_modules`, `*.tmp`) or an absolute path below the target

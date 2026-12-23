@@ -463,12 +463,20 @@ export interface BaselineInfo {
   removed: GoneInfo;
 }
 
-/** One row of the list of the biggest increases. */
+/** The biggest changes since the snapshot, with what they do not add up to on their own. */
+export interface ChangeList {
+  added: GoneInfo;
+  removed: GoneInfo;
+  /** Biggest change first. */
+  changes: ChangeEntry[];
+}
+
 export interface ChangeEntry {
+  /** The changed item; for something that is gone, the folder it was in. */
   id: number;
   name: string;
   path: string;
-  status: DiffStatus;
+  status: DiffStatus | 'removed';
   base: number | null;
   current: number;
   delta: number;
@@ -480,9 +488,9 @@ export const saveSnapshot = (scanId: number) => invoke<string | null>('save_snap
 export const compareWithSnapshot = (scanId: number) =>
   invoke<BaselineInfo | null>('compare_with_snapshot', { scanId });
 export const clearBaseline = () => invoke<void>('clear_baseline');
-/** The nodes that grew or are new since the snapshot, largest first (`limit` is capped at 200). */
+/** What grew, shrank, is new or is gone since the snapshot (`limit` is capped at 200). */
 export const topChanges = (scanId: number, limit: number) =>
-  invoke<ChangeEntry[]>('top_changes', { scanId, limit });
+  invoke<ChangeList>('top_changes', { scanId, limit });
 
 /** An automatic snapshot saved after a scan (stored in the app data folder). */
 export interface AutoSnapshot {

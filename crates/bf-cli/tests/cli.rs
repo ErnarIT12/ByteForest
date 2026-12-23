@@ -178,7 +178,7 @@ fn scan_diff_text_shows_signed_change_and_new_marker() {
     let dir = temp_dir();
     let out_dir = temp_dir();
     let snap = out_dir.path().join("t.bfsnap");
-    std::fs::write(dir.path().join("a.bin"), vec![0u8; 10]).unwrap();
+    std::fs::write(dir.path().join("a.bin"), vec![0u8; 1024]).unwrap();
     bin()
         .arg("scan")
         .arg(dir.path())
@@ -186,7 +186,12 @@ fn scan_diff_text_shows_signed_change_and_new_marker() {
         .arg(&snap)
         .assert()
         .success();
-    std::fs::write(dir.path().join("b.bin"), vec![0u8; 2048]).unwrap();
+    std::fs::write(dir.path().join("b.bin"), vec![0u8; 3072]).unwrap();
+    std::fs::remove_file(dir.path().join("a.bin")).unwrap();
+    let line = |change: &str, now: &str, name: &str| {
+        let path = dir.path().join(name);
+        predicate::str::contains(format!("{change:>10}  {now:>10}  {}\n", path.display()))
+    };
     bin()
         .arg("scan")
         .arg(dir.path())
@@ -195,7 +200,45 @@ fn scan_diff_text_shows_signed_change_and_new_marker() {
         .assert()
         .success()
         .stdout(predicate::str::contains("net +2.0 KB"))
-        .stdout(predicate::str::contains("new"));
+        .stdout(line("new", "3.0 KB", "b.bin"))
+        .stdout(line("-1.0 KB", "gone", "a.bin"));
+}
+
+#[test]
+fn scan_diff_json_names_what_is_gone() {
+    let dir = temp_dir();
+    let out_dir = temp_dir();
+    let snap = out_dir.path().join("t.bfsnap");
+    let folder = dir.path().join("sub").join("old");
+    std::fs::create_dir_all(&folder).unwrap();
+    std::fs::write(folder.join("a.bin"), vec![0u8; 700]).unwrap();
+    bin()
+        .arg("scan")
+        .arg(dir.path())
+        .arg("--save-snapshot")
+        .arg(&snap)
+        .assert()
+        .success();
+    std::fs::remove_dir_all(&folder).unwrap();
+    let out = bin()
+        .arg("scan")
+        .arg(dir.path())
+        .arg("--diff")
+        .arg(&snap)
+        .arg("--json")
+        .output()
+        .unwrap();
+    let v: serde_json::Value = serde_json::from_slice(&out.stdout).unwrap();
+    assert_eq!(
+        v["diff"]["changes"],
+        serde_json::json!([{
+            "path": folder.to_str().unwrap(),
+            "status": "removed",
+            "base": 700,
+            "current": 0,
+            "delta": -700,
+        }])
+    );
 }
 
 #[test]

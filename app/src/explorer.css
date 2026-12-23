@@ -578,8 +578,10 @@ button.type-row:hover { background: var(--hover); }
 }
 .delta.grown,
 .delta.added { color: var(--delta-grow); }
-.delta.shrunk { color: var(--delta-shrink); }
-.delta.added {
+.delta.shrunk,
+.delta.removed { color: var(--delta-shrink); }
+.delta.added,
+.delta.removed {
   padding: 0 8px;
   border: 1px solid currentColor;
   border-radius: 4px;

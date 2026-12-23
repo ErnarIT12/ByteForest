@@ -350,6 +350,38 @@ describe('search preset', () => {
   });
 });
 
+describe('showFolder', () => {
+  const step = (id: number, name: string) => ({ id, name, position: 0 });
+  beforeEach(() => {
+    useAppStore.getState().reset();
+    scanned();
+    useAppStore.setState({ resultView: 'history', selectedId: 7 });
+  });
+
+  it('opens the folder on the map and leaves nothing selected that could be deleted', () => {
+    const scanId = useAppStore.getState().resultScanId!;
+    useAppStore.getState().showFolder(scanId, [step(0, 'C:'), step(4, 'Downloads')]);
+    const s = useAppStore.getState();
+    expect(s.resultView).toBe('map');
+    expect(s.selectedId).toBeNull();
+    expect(s.focusId).toBe(4);
+    expect(s.focusPath).toEqual([{ id: 0, name: 'C:' }, { id: 4, name: 'Downloads' }]);
+    expect(s.reveal?.path).toEqual([0, 4]);
+  });
+
+  it('opens the scanned folder itself', () => {
+    useAppStore.getState().showFolder(useAppStore.getState().resultScanId!, [step(0, 'C:')]);
+    expect(useAppStore.getState().focusPath).toEqual([{ id: 0, name: 'C:' }]);
+  });
+
+  it('ignores an answer about another result', () => {
+    const before = useAppStore.getState();
+    before.showFolder(before.resultScanId! + 1, [step(0, 'C:'), step(4, 'Downloads')]);
+    expect(useAppStore.getState().resultView).toBe('history');
+    expect(useAppStore.getState().selectedId).toBe(7);
+  });
+});
+
 describe('snapshot comparison', () => {
   const info = {
     label: 'C:',

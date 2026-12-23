@@ -172,6 +172,8 @@ interface AppActions {
   /** Selects `path`'s last node and asks the tree to expand the path to it. */
   revealNode(path: number[]): void;
   revealSearchResult(scanId: number, steps: LocationStep[], opts?: { showTree?: boolean }): void;
+  /** Opens the folder at the end of `steps` on the map. Nothing is selected in it. */
+  showFolder(scanId: number, steps: LocationStep[]): void;
   /** Applies a successful move to the trash: totals, focus, selection and view refresh. */
   applyRemoval(id: number, result: TrashResult): void;
   /**
@@ -497,6 +499,23 @@ export const useAppStore = create<AppStore>()((set, get) => ({
         positions: steps.map((step) => step.position),
         filename: file.name,
         showTree: opts?.showTree,
+        seq: (s.reveal?.seq ?? 0) + 1,
+      },
+    });
+  },
+
+  showFolder: (scanId, steps) => {
+    const s = get();
+    if (s.resultScanId !== scanId || steps.length === 0) return;
+    const focusPath = steps.map(({ id, name }) => ({ id, name }));
+    set({
+      resultView: 'map',
+      selectedId: null,
+      focusId: focusPath[focusPath.length - 1].id,
+      focusPath,
+      reveal: {
+        path: steps.map((step) => step.id),
+        positions: steps.map((step) => step.position),
         seq: (s.reveal?.seq ?? 0) + 1,
       },
     });
