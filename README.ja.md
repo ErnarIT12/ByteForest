@@ -71,7 +71,7 @@
 
 ### 検索と整理
 
-- **大きなファイルとプリセット**：名前、拡張子、種類、サイズで絞り込むか、解放可能サイズつきの 1 行プリセット（`Cache folders`、`node_modules`、`target`、`.venv`、`.git`、`Disk images`、`Over 1 GB`）を使えます。
+- **大きなファイルとプリセット**：名前、拡張子、種類、サイズで絞り込むか、解放可能サイズつきの 1 行プリセット（`Cache folders`、`node_modules`、`target`、`.venv`、`Disk images`、`Over 1 GB`）を使えます。
 - **完全一致の重複ファイル検索**：**Duplicates** または任意のフォルダーの **Find duplicates here** で BLAKE3 により重複を検証し、絞り込みや **Keep oldest**、**Keep newest**、**Keep shortest path** を適用できます。
 - **段階的な Cleanup**：任意のビューから項目をキューに追加し（`Delete` または右クリック）、**Cleanup** でパスと合計を確認してまとめてごみ箱へ移動します。既定では移動前に確認を求めます。
 

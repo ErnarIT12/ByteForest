@@ -17,6 +17,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - Updated Tauri to 2.13 (Rust crates and npm packages together).
 - After moving an item to the Recycle Bin / Trash, its neighbour in the list is selected, so several items can be removed in a row from the keyboard.
 - F5 and Ctrl+R (⌘R) scan the shown location again; on Overview they read the drives again. They never interrupt a scan, a cleanup or a duplicate search.
+- The quick searches in Largest files no longer include `.git`: such a folder holds the history of a project, not something to clean up.
 - Clicking a location whose scan is on screen opens its map instead of scanning it again; the button next to the location rescans it. A click on the location that is being scanned no longer starts the scan over.
 
 ### Fixed

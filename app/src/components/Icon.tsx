@@ -21,7 +21,6 @@ export {
   FileText,
   Folder,
   FolderOpen,
-  GitBranch,
   HardDrive,
   History,
   House,

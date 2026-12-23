@@ -71,7 +71,7 @@ Son cifras de máquinas concretas, no un benchmark formal. Mide tus propios vol�
 
 ### Búsqueda y limpieza
 
-- **Archivos grandes y preajustes**: Filtra por nombre, extensión, tipo o tamaño, o usa preajustes en una fila (`Cache folders`, `node_modules`, `target`, `.venv`, `.git`, `Disk images`, `Over 1 GB`) con el espacio recuperable.
+- **Archivos grandes y preajustes**: Filtra por nombre, extensión, tipo o tamaño, o usa preajustes en una fila (`Cache folders`, `node_modules`, `target`, `.venv`, `Disk images`, `Over 1 GB`) con el espacio recuperable.
 - **Buscador de duplicados exactos**: Abre **Duplicates** o **Find duplicates here** en cualquier carpeta para verificar coincidencias exactas con BLAKE3, filtrar resultados y aplicar **Keep oldest**, **Keep newest** o **Keep shortest path**.
 - **Limpieza en cola (Cleanup)**: Pon elementos en cola desde cualquier vista (`Delete` o clic derecho), revisa rutas y tamaño total en **Cleanup** y muévelos a la Papelera de una sola vez. De forma predeterminada se pide confirmación.
 

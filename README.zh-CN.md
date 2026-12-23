@@ -71,7 +71,7 @@
 
 ### 查找与清理
 
-- **大文件与预设**：按名称、扩展名、类型或大小筛选扫描结果，或点击单行预设（`Cache folders`、`node_modules`、`target`、`.venv`、`.git`、`Disk images`、`Over 1 GB`）查看可释放总量。
+- **大文件与预设**：按名称、扩展名、类型或大小筛选扫描结果，或点击单行预设（`Cache folders`、`node_modules`、`target`、`.venv`、`Disk images`、`Over 1 GB`）查看可释放总量。
 - **精确重复文件查找**：在 **Duplicates** 或任意文件夹的 **Find duplicates here** 中使用 BLAKE3 哈希验证精确重复项，支持筛选与 **Keep oldest**、**Keep newest**、**Keep shortest path** 预设。
 - **分步清理（Cleanup）**：从任意视图将项目加入队列（`Delete` 或右键），在 **Cleanup** 中核对路径与总大小后统一移至回收站或废纸篓，默认会在移动前要求确认。
 

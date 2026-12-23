@@ -8,7 +8,6 @@ describe('searchPresets', () => {
     expect(presetFilter('target')).toMatchObject({ kind: 'folders', names: ['target'] });
     expect(presetFilter('venv')).toMatchObject({ kind: 'folders', names: ['.venv', 'venv'] });
     expect(presetFilter('caches')).toMatchObject({ kind: 'folders', names: ['.cache', '__pycache__', '.pytest_cache'] });
-    expect(presetFilter('git')).toMatchObject({ kind: 'folders', names: ['.git'] });
   });
 
   it('maps disk images to a file extension list without a name', () => {
@@ -30,8 +29,7 @@ describe('searchPresets', () => {
     expect(presetFilter('venv').names).toEqual(['.venv', 'venv']);
   });
 
-  it('covers every preset id', () => {
-    expect(SEARCH_PRESET_IDS).toHaveLength(7);
-    for (const id of SEARCH_PRESET_IDS) expect(presetFilter(id)).toBeDefined();
+  it('never leads to the history of a project', () => {
+    for (const id of SEARCH_PRESET_IDS) expect(presetFilter(id).names).not.toContain('.git');
   });
 });

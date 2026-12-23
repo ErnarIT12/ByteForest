@@ -71,7 +71,7 @@ Single-machine numbers, not a formal benchmark. Measure your own volumes with `b
 
 ### Find and clean
 
-- **Largest files and presets**: Filter the scan by name, extension, type, or size, or click one-row presets (`Cache folders`, `node_modules`, `target`, `.venv`, `.git`, `Disk images`, `Over 1 GB`) with reclaimable totals.
+- **Largest files and presets**: Filter the scan by name, extension, type, or size, or click one-row presets (`Cache folders`, `node_modules`, `target`, `.venv`, `Disk images`, `Over 1 GB`) with reclaimable totals.
 - **Exact duplicate finder**: Open **Duplicates** or **Find duplicates here** on any folder to verify exact matches with BLAKE3 hashing, filter results, and apply **Keep oldest**, **Keep newest**, or **Keep shortest path**.
 - **Staged Cleanup**: Queue items from any view (`Delete` or right-click), review paths and total size in **Cleanup**, and move them to the Recycle Bin or Trash together, with confirmation enabled by default.
 

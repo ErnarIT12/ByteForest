@@ -1,6 +1,6 @@
 import type { FileFilter, SearchKind } from './api';
 
-export type SearchPresetId = 'node_modules' | 'target' | 'venv' | 'git' | 'diskImages' | 'huge' | 'caches';
+export type SearchPresetId = 'node_modules' | 'target' | 'venv' | 'diskImages' | 'huge' | 'caches';
 
 /** Binary gigabyte, the unit `formatBytes` labels "GB". */
 export const ONE_GB = 1024 ** 3;
@@ -15,7 +15,6 @@ const DEFINITIONS: Record<SearchPresetId, PresetFilter> = {
   node_modules: { kind: FOLDERS, names: ['node_modules'], extensions: [], min_size: 0 },
   target: { kind: FOLDERS, names: ['target'], extensions: [], min_size: 0 },
   venv: { kind: FOLDERS, names: ['.venv', 'venv'], extensions: [], min_size: 0 },
-  git: { kind: FOLDERS, names: ['.git'], extensions: [], min_size: 0 },
   diskImages: {
     kind: FILES,
     names: [],
@@ -30,7 +29,6 @@ export const SEARCH_PRESET_IDS: readonly SearchPresetId[] = [
   'node_modules',
   'target',
   'venv',
-  'git',
   'diskImages',
   'huge',
 ];
