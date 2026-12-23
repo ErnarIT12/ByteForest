@@ -149,7 +149,8 @@ export function DuplicatesView({ scanId, root, onOpen, opening, navigationError 
                   {d.cancelling ? strings.dupesCancelling : strings.dupesCancel}
                 </button>
               ) : (
-                <button type="button" className="btn primary" disabled={!d.canStart} onClick={() => void d.start()}>
+                <button type="button" className="btn primary" disabled={!d.canStart}
+                  title={d.scanning ? strings.scanRunning : undefined} onClick={() => void d.start()}>
                   {d.currentResult ? strings.dupesRecheck : strings.dupesFind}
                 </button>
               )}
@@ -199,7 +200,7 @@ export function DuplicatesView({ scanId, root, onOpen, opening, navigationError 
                   </span>
                 )}
               </div>
-              {d.currentResult.groups.length > 0 && d.writable && (
+              {d.currentResult.groups.length > 0 && (
                 <div className="dupes-autoselect" role="group" aria-label={strings.dupesAutoSelectLabel}>
                   {KEEP_RULES.map(({ rule, label }) => (
                     <button
@@ -226,7 +227,6 @@ export function DuplicatesView({ scanId, root, onOpen, opening, navigationError 
                   <DuplicateGroupCard
                     key={`${group.size}:${group.hash}`}
                     group={group}
-                    writable={d.writable}
                     busy={busy}
                     onKeep={d.applyKeepRule}
                     onOpen={onOpen}
@@ -244,7 +244,7 @@ export function DuplicatesView({ scanId, root, onOpen, opening, navigationError 
           )}
         </div>
 
-        {d.writable && <SelectionFooter />}
+        <SelectionFooter />
       </section>
     </main>
   );

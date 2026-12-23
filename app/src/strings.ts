@@ -235,6 +235,8 @@ export const strings = {
     profile: 'A user profile folder, so it stays in place.',
     app_data: 'Programs keep their data here, so it stays in place.',
   },
+  /** Why nothing can be moved for the moment; the back end words its refusal the same way. */
+  scanRunning: 'A scan is running. Stop it or wait for it to finish first.',
   protectedNotice: (name: string, reason: string) => `"${name}" was not added. ${reason}`,
   movedToTrash: (name: string, bin: string) => `Moved "${name}" to the ${bin}`,
   trashFailed: (reason: string) => `Could not move the item: ${reason}`,

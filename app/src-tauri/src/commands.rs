@@ -18,7 +18,7 @@ use crate::dto::{
     BaselineInfo, ChangeDto, ExcludedInfo, NodeViewDto, ScanDone, ScanErrorEvent,
     ScanProgressEvent, SunburstArcDto, TreemapRect, diff_dto,
 };
-use crate::duplicates::drop_dupes;
+use crate::duplicates::{drop_dupes, stop_search};
 #[cfg(windows)]
 use crate::elevation::{self, ElevateError};
 use crate::settings::{self as store, Settings};
@@ -393,24 +393,27 @@ pub fn start_scan(
 ) -> Result<u64, String> {
     let root = parse_target(&target)?;
     let token = CancelToken::new();
-    let scan_id = {
-        let mut slot = state
-            .scan
-            .lock()
-            .map_err(|_| "internal error: state poisoned")?;
-        if let Some(previous) = slot.token.replace(token.clone()) {
-            previous.cancel();
-        }
-        slot.id += 1;
-        slot.running = true;
-        // The comparison and duplicate cache belong to the previous scan's tree.
-        drop_baseline(&state);
-        drop_dupes(&state);
-        slot.id
-    };
+    let scan_id = begin_scan(&state, &token)?;
     tracing::info!("scan {scan_id} started: {root:?}");
     std::thread::spawn(move || run_scan(app, scan_id, root, token));
     Ok(scan_id)
+}
+
+/// Makes a new scan the current one and returns its id. The shown result stays usable, with
+/// its comparison and its duplicates, until the new one takes its place.
+fn begin_scan(state: &AppState, token: &CancelToken) -> Result<u64, String> {
+    let mut slot = state
+        .scan
+        .lock()
+        .map_err(|_| "internal error: state poisoned")?;
+    if let Some(previous) = slot.token.replace(token.clone()) {
+        previous.cancel();
+    }
+    slot.id += 1;
+    slot.running = true;
+    // The disk belongs to the scan now.
+    stop_search(state);
+    Ok(slot.id)
 }
 
 /// Body of the scan thread: scans, stores the tree and reports the outcome.
@@ -432,7 +435,7 @@ fn run_scan(app: AppHandle, scan_id: u64, root: ScanRoot, token: CancelToken) {
     if outcome.is_err() {
         tracing::error!("scan {scan_id} panicked");
         report(&app, scan_id, |_| {
-            Some(("internal error: scan crashed".to_string(), None))
+            Err("internal error: scan crashed".to_string())
         });
     }
 }
@@ -483,32 +486,23 @@ fn finish_scan(
                 stats.dirs
             );
             report(app, scan_id, |state| {
-                match state.tree.write() {
-                    Ok(mut slot) => {
-                        *slot = Some(CompletedScan {
-                            id: scan_id,
-                            tree,
-                            target: label,
-                            source: Source::Live,
-                            real_root,
-                        });
-                        stored = true;
-                    }
-                    Err(_) => return Some(("internal error: state poisoned".to_string(), None)),
-                }
-                drop_baseline(state);
-                drop_dupes(state);
-                Some((
-                    String::new(),
-                    Some(ScanDone {
-                        scan_id,
-                        stats,
-                        root,
-                        excluded,
-                    }),
-                ))
+                let scan = CompletedScan {
+                    id: scan_id,
+                    tree,
+                    target: label,
+                    source: Source::Live,
+                    real_root,
+                };
+                show_scan(state, token, scan)?;
+                stored = true;
+                Ok(ScanDone {
+                    scan_id,
+                    stats,
+                    root,
+                    excluded,
+                })
             });
-            // A superseded scan stores nothing and is not saved either.
+            // A superseded or cancelled scan stores nothing and is not saved either.
             if stored && settings.auto_snapshot_keep > 0 {
                 crate::autosnap::spawn_auto_save(
                     app.clone(),
@@ -519,24 +513,42 @@ fn finish_scan(
             }
         }
         Ok(_) | Err(ScanError::Cancelled) => {
-            report(app, scan_id, |_| Some(("cancelled".to_string(), None)))
+            report(app, scan_id, |_| Err(SCAN_CANCELLED.to_string()));
         }
         Err(e) => {
             tracing::warn!("scan {scan_id} failed: {e}");
-            report(app, scan_id, |_| Some((e.to_string(), None)));
+            report(app, scan_id, |_| Err(e.to_string()));
         }
     }
 }
 
-/// Runs `build` and emits its result while holding the scan lock, so a newer `start_scan`
+/// The end of a scan that someone stopped.
+const SCAN_CANCELLED: &str = "cancelled";
+
+/// Puts a finished scan on screen, unless it was cancelled in the meantime. That happens under
+/// the scan lock, which the caller holds.
+fn show_scan(state: &AppState, token: &CancelToken, scan: CompletedScan) -> Result<(), String> {
+    if token.is_cancelled() {
+        return Err(SCAN_CANCELLED.to_string());
+    }
+    replace_result(state, scan)
+}
+
+/// Puts `result` on screen. The comparison and the duplicates of the previous one leave with
+/// it. The caller holds the scan lock.
+pub(crate) fn replace_result(state: &AppState, result: CompletedScan) -> Result<(), String> {
+    *state
+        .tree
+        .write()
+        .map_err(|_| "internal error: state poisoned")? = Some(result);
+    drop_baseline(state);
+    drop_dupes(state);
+    Ok(())
+}
+
+/// Runs `end` and emits what it returns while holding the scan lock, so a newer `start_scan`
 /// cannot interleave. Does nothing if `scan_id` is no longer the current scan.
-///
-/// `build` returns an error message and, when the scan succeeded, the done payload.
-fn report(
-    app: &AppHandle,
-    scan_id: u64,
-    build: impl FnOnce(&AppState) -> Option<(String, Option<ScanDone>)>,
-) {
+fn report(app: &AppHandle, scan_id: u64, end: impl FnOnce(&AppState) -> Result<ScanDone, String>) {
     let state = app.state::<AppState>();
     // A poisoned lock only means an earlier panic; the data is still usable.
     let mut slot = state
@@ -548,15 +560,10 @@ fn report(
     }
     // Done, failed or cancelled: this scan is no longer running.
     slot.running = false;
-    match build(&state) {
-        Some((_, Some(done))) => {
-            let _ = app.emit("scan://done", done);
-        }
-        Some((message, None)) => {
-            let _ = app.emit("scan://error", ScanErrorEvent { scan_id, message });
-        }
-        None => {}
-    }
+    let _ = match end(&state) {
+        Ok(done) => app.emit("scan://done", done),
+        Err(message) => app.emit("scan://error", ScanErrorEvent { scan_id, message }),
+    };
 }
 
 /// Cancels the running scan, if any.
@@ -778,9 +785,8 @@ pub async fn application_icon(
         use windows::Storage::{FileProperties::ThumbnailMode, StorageFile, Streams::DataReader};
         use windows::core::HSTRING;
 
-        let path = with_live_scan(&state, scan_id, |tree| {
-            native_path(tree, node_id_checked(tree, node)?)
-        })?;
+        let tree = live_tree(&state, scan_id)?;
+        let path = native_path(&tree, node_id_checked(&tree, node)?)?;
         if !path
             .extension()
             .is_some_and(|ext| ext.eq_ignore_ascii_case("exe"))
@@ -843,9 +849,9 @@ pub fn reveal_node_in_file_manager(
     tauri_plugin_opener::reveal_item_in_dir(path).map_err(|err| err.to_string())
 }
 
-/// Runs `f` on the current tree while holding the scan lock, after checking that `scan_id`
-/// is still the current scan and that the result is live. A result loaded from a snapshot is
-/// refused: its paths may not match the disk, so nothing may be changed there through it.
+/// Runs `f` on the tree of the shown result `scan_id` while holding the scan lock. Refused
+/// while a scan runs, and for a result loaded from a snapshot: its paths may not match the
+/// disk, so nothing may be changed there through it.
 pub(crate) fn with_live_scan<T>(
     state: &AppState,
     scan_id: u64,
@@ -855,9 +861,7 @@ pub(crate) fn with_live_scan<T>(
         .scan
         .lock()
         .map_err(|_| "internal error: state poisoned")?;
-    if slot.id != scan_id {
-        return Err("A scan is in progress or the results have changed.".to_owned());
-    }
+    slot.refuse_while_running()?;
     if current_source(state)? != Source::Live {
         return Err(SNAPSHOT_READ_ONLY.to_owned());
     }
@@ -1292,20 +1296,15 @@ pub(crate) fn install_baseline(
         added: summary.added.into(),
         removed: summary.removed.into(),
     };
-    // Lock order: scan, tree, baseline. The diff is only valid for the exact tree it was
-    // computed from.
-    let slot = state
-        .scan
-        .lock()
-        .map_err(|_| "internal error: state poisoned")?;
+    // Lock order: tree, baseline. The diff is only valid for the exact tree it was computed
+    // from.
     let current = state
         .tree
         .read()
         .map_err(|_| "internal error: state poisoned")?;
-    let unchanged = slot.id == scan_id
-        && current
-            .as_ref()
-            .is_some_and(|scan| scan.id == scan_id && Arc::ptr_eq(&scan.tree, tree));
+    let unchanged = current
+        .as_ref()
+        .is_some_and(|scan| scan.id == scan_id && Arc::ptr_eq(&scan.tree, tree));
     if !unchanged {
         return Err("The scan results changed while the snapshot was loading.".to_owned());
     }
@@ -1374,7 +1373,8 @@ pub(crate) fn live_tree(state: &AppState, scan_id: u64) -> Result<Arc<Tree>, Str
 #[cfg(test)]
 mod tests {
     use super::*;
-    use bf_core::{EntryRecord, NodeFlags, TreeBuilder};
+    use crate::state::{DupesCache, SCAN_RUNNING};
+    use bf_core::{DuplicateFilter, EntryRecord, NodeFlags, TreeBuilder};
 
     fn tiny_tree() -> Tree {
         let mut b = TreeBuilder::new(5, "C:");
@@ -1743,6 +1743,107 @@ mod tests {
         assert!(baseline_diff(&state, 4).is_none());
         drop_baseline(&state);
         assert!(baseline_diff(&state, 3).is_none());
+    }
+
+    /// The app showing a live result `id`, compared with a snapshot and checked for duplicates.
+    fn showing(id: u64) -> AppState {
+        let state = AppState::default();
+        let tree = Arc::new(tiny_tree());
+        let diff = Arc::new(bf_core::diff(&tree, &tree, false));
+        state.scan.lock().unwrap().id = id;
+        *state.baseline.write().unwrap() = Some(Baseline {
+            scan_id: id,
+            base: Arc::clone(&tree),
+            diff,
+        });
+        *state.dupes_cache.write().unwrap() = Some(DupesCache {
+            scan_id: id,
+            filter: DuplicateFilter::default(),
+            outcome: Arc::default(),
+        });
+        *state.tree.write().unwrap() = Some(CompletedScan {
+            id,
+            tree,
+            target: "C:".into(),
+            source: Source::Live,
+            real_root: None,
+        });
+        state
+    }
+
+    #[test]
+    fn a_shown_result_can_be_changed_again_once_an_interrupted_scan_is_over() {
+        let state = showing(1);
+        assert!(with_live_scan(&state, 1, |_| Ok(())).is_ok());
+
+        let scan = begin_scan(&state, &CancelToken::new()).unwrap();
+        assert_eq!(scan, 2);
+        let refused = with_live_scan(&state, 1, |_| Ok(())).unwrap_err();
+        assert_eq!(refused, SCAN_RUNNING);
+
+        // Cancelled or failed: nothing took the place of the shown result.
+        state.scan.lock().unwrap().running = false;
+        assert!(with_live_scan(&state, 1, |_| Ok(())).is_ok());
+        assert!(with_live_scan(&state, scan, |_| Ok(())).is_err());
+    }
+
+    #[test]
+    fn a_scan_that_starts_leaves_what_is_known_about_the_shown_result() {
+        let state = showing(1);
+        let search = CancelToken::new();
+        state.dupes_job.lock().unwrap().token = Some(search.clone());
+
+        begin_scan(&state, &CancelToken::new()).unwrap();
+        assert!(baseline_diff(&state, 1).is_some());
+        assert!(state.dupes_cache.read().unwrap().is_some());
+        // The disk belongs to the scan now.
+        assert!(search.is_cancelled());
+    }
+
+    #[test]
+    fn a_scan_cancelled_at_the_last_moment_replaces_nothing() {
+        let state = showing(1);
+        let token = CancelToken::new();
+        let scan = begin_scan(&state, &token).unwrap();
+        let finished = || CompletedScan {
+            id: scan,
+            tree: Arc::new(tiny_tree()),
+            target: "D:".into(),
+            source: Source::Live,
+            real_root: None,
+        };
+        let shown = || state.tree.read().unwrap().as_ref().unwrap().id;
+        token.cancel();
+        assert_eq!(
+            show_scan(&state, &token, finished()).unwrap_err(),
+            SCAN_CANCELLED
+        );
+        assert_eq!(shown(), 1);
+        assert!(baseline_diff(&state, 1).is_some());
+
+        assert!(show_scan(&state, &CancelToken::new(), finished()).is_ok());
+        assert_eq!(shown(), scan);
+        // What was known about the previous result left with it.
+        assert!(state.baseline.read().unwrap().is_none());
+        assert!(state.dupes_cache.read().unwrap().is_none());
+    }
+
+    #[test]
+    fn a_comparison_can_start_after_an_interrupted_scan() {
+        let state = showing(1);
+        begin_scan(&state, &CancelToken::new()).unwrap();
+        state.scan.lock().unwrap().running = false;
+        let tree = current_tree(&state, Some(1)).unwrap();
+        let loaded = || LoadedBaseline {
+            diff: bf_core::diff(&tree, &tree, false),
+            base: Arc::clone(&tree),
+            label: "C:".into(),
+            created_unix_ms: 5,
+        };
+        assert!(install_baseline(&state, 1, &tree, loaded()).is_ok());
+        // Another result took the place of the compared one.
+        assert!(install_baseline(&state, 1, &Arc::new(tiny_tree()), loaded()).is_err());
+        assert!(install_baseline(&state, 2, &tree, loaded()).is_err());
     }
 
     #[test]

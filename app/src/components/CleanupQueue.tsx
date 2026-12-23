@@ -85,15 +85,20 @@ function QueueList({ items, busy }: { items: readonly DiscardItem[]; busy: boole
 
 function QueueActions() {
   const isMac = useAppStore((s) => s.isMac);
+  const scanning = useAppStore((s) => s.scanning);
   return (
-    <div className="queue-actions">
-      <button type="button" className="btn"
-        onClick={() => useDiscardPile.getState().clear()}>{strings.discardClear}</button>
-      <button type="button" className="btn danger"
-        onClick={() => void useDiscardPile.getState().requestMoveAll()}>
-        {strings.discardMoveAll(isMac)}
-      </button>
-    </div>
+    <>
+      <div className="queue-actions">
+        <button type="button" className="btn"
+          onClick={() => useDiscardPile.getState().clear()}>{strings.discardClear}</button>
+        <button type="button" className="btn danger" disabled={scanning}
+          aria-describedby={scanning ? 'queue-blocked' : undefined}
+          onClick={() => void useDiscardPile.getState().requestMoveAll()}>
+          {strings.discardMoveAll(isMac)}
+        </button>
+      </div>
+      {scanning && <p id="queue-blocked" className="queue-blocked">{strings.scanRunning}</p>}
+    </>
   );
 }
 

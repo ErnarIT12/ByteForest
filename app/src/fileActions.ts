@@ -14,7 +14,7 @@ import {
 import type { MenuAction } from './contextMenu';
 import { useDiscardPile } from './discardPile';
 import { useSettingsStore } from './hooks/useSettings';
-import { canChangeDisk } from './snapshotsModel';
+import { canChangeDisk, moveBlockedReason } from './snapshotsModel';
 import { useAppStore } from './store';
 import { strings } from './strings';
 
@@ -96,8 +96,9 @@ export const useFileActions = create<FileActionsState>()((set, get) => {
   const trashOrConfirm = async (scanId: number, details: NodeDetails) => {
     const app = useAppStore.getState();
     if (app.resultScanId !== scanId) return;
-    if (!canChangeDisk(app.resultSource)) {
-      set({ notice: strings.snapshotReadOnly });
+    const blocked = moveBlockedReason(app);
+    if (blocked) {
+      set({ notice: blocked });
     } else if (useSettingsStore.getState().settings.confirm_before_trash) {
       set({ confirm: { scanId, details, busy: false } });
     } else {
@@ -172,8 +173,9 @@ export const useFileActions = create<FileActionsState>()((set, get) => {
     },
 
     requestTrash: async (scanId, id) => {
-      if (!canChangeDisk(useAppStore.getState().resultSource)) {
-        set({ notice: strings.snapshotReadOnly });
+      const blocked = moveBlockedReason(useAppStore.getState());
+      if (blocked) {
+        set({ notice: blocked });
         return;
       }
       await exclusive(async () => {

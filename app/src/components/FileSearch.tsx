@@ -39,7 +39,6 @@ function FileSearchBody({ scanId, active, onOpen, opening, navigationError, init
   const palette = useMapPalette();
   const isMac = useAppStore((s) => s.isMac);
   const isLive = useAppStore((s) => s.resultSource.kind === 'live');
-  const writable = useAppStore((s) => !s.scanning && s.resultSource.kind === 'live');
 
   const [name, setName] = useState('');
   const [extension, setExtension] = useState(() => initialPreset?.extension ?? '');
@@ -293,9 +292,9 @@ function FileSearchBody({ scanId, active, onOpen, opening, navigationError, init
       )}
 
       {results && <FileSearchResults files={results.files} folders={folders} scanId={scanId}
-        isLive={isLive} writable={writable} revealLabel={revealLabel} onOpen={onOpen} onError={setActionError} />}
+        isLive={isLive} revealLabel={revealLabel} onOpen={onOpen} onError={setActionError} />}
 
-      {writable && active && <SelectionFooter />}
+      {isLive && active && <SelectionFooter />}
     </section>
   );
 }

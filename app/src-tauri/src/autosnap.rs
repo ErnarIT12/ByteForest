@@ -10,16 +10,14 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 
 use bf_core::{NodeView, Tree, read_snapshot_header};
-use bf_scan::CancelToken;
 use serde::Serialize;
 use tauri::{AppHandle, Emitter, Manager, State};
 
 use crate::commands::{
-    current_source, current_tree, drop_baseline, file_name_part_ascii, install_baseline,
-    load_baseline, read_snapshot_file, unix_ms_now, utc_stamp, write_snapshot_file,
+    current_source, current_tree, file_name_part_ascii, install_baseline, load_baseline,
+    read_snapshot_file, replace_result, unix_ms_now, utc_stamp, write_snapshot_file,
 };
 use crate::dto::{BaselineInfo, SourceDto};
-use crate::duplicates::drop_dupes;
 use crate::state::{AppState, CompletedScan, Source};
 
 /// Event sent after the list of automatic snapshots changed.
@@ -252,7 +250,7 @@ pub async fn open_snapshot(
             .scan
             .lock()
             .map_err(|_| "internal error: state poisoned")?;
-        refuse_while_scanning(slot.running, slot.token.as_ref())?;
+        slot.refuse_while_running()?;
         slot.id
     };
     let dir = auto_dir(&app)?;
@@ -266,12 +264,11 @@ pub async fn open_snapshot(
     let tree = Arc::new(snap.tree);
     let root = tree.view(tree.root());
 
-    // Lock order: scan, tree, baseline.
     let mut slot = state
         .scan
         .lock()
         .map_err(|_| "internal error: state poisoned")?;
-    refuse_while_scanning(slot.running, slot.token.as_ref())?;
+    slot.refuse_while_running()?;
     if slot.id != started_at {
         return Err("A scan ran while the snapshot was loading.".to_owned());
     }
@@ -281,18 +278,14 @@ pub async fn open_snapshot(
     slot.id += 1;
     slot.running = false;
     let scan_id = slot.id;
-    *state
-        .tree
-        .write()
-        .map_err(|_| "internal error: state poisoned")? = Some(CompletedScan {
+    let result = CompletedScan {
         id: scan_id,
         tree,
         target: target.clone(),
         source: Source::Snapshot { created_unix_ms },
         real_root: None,
-    });
-    drop_baseline(&state);
-    drop_dupes(&state);
+    };
+    replace_result(&state, result)?;
     drop(slot);
     Ok(OpenedSnapshot {
         scan_id,
@@ -303,14 +296,6 @@ pub async fn open_snapshot(
         root,
         source: SourceDto::Snapshot { created_unix_ms },
     })
-}
-
-/// A running scan (not yet cancelled) blocks opening a snapshot.
-fn refuse_while_scanning(running: bool, token: Option<&CancelToken>) -> Result<(), String> {
-    if running && !token.is_some_and(CancelToken::is_cancelled) {
-        return Err("A scan is running. Stop it or wait for it to finish first.".to_owned());
-    }
-    Ok(())
 }
 
 /// Compares the live result `scan_id` with the saved snapshot `id`.
@@ -549,15 +534,6 @@ mod tests {
             assert!(resolve_id(&auto, id).is_err(), "{id:?}");
         }
         assert!(resolve_id(&dir.path().join("nope"), "ok-1.bfsnap").is_err());
-    }
-
-    #[test]
-    fn a_scan_that_is_running_blocks_opening_but_a_cancelled_one_does_not() {
-        let token = CancelToken::new();
-        assert!(refuse_while_scanning(false, None).is_ok());
-        assert!(refuse_while_scanning(true, Some(&token)).is_err());
-        token.cancel();
-        assert!(refuse_while_scanning(true, Some(&token)).is_ok());
     }
 
     #[test]

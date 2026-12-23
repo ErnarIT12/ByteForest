@@ -18,6 +18,7 @@ export function NodeDetailsPanel({ scanId, id, scanSize }: { scanId: number; id:
   const rootId = useAppStore((s) => s.rootId);
   const comparing = useAppStore((s) => s.baseline !== null);
   const readOnly = useAppStore((s) => !canChangeDisk(s.resultSource));
+  const scanning = useAppStore((s) => s.scanning);
   const queued = useDiscardPile((s) => s.idSet.has(id));
 
   useEffect(() => {
@@ -62,6 +63,7 @@ export function NodeDetailsPanel({ scanId, id, scanSize }: { scanId: number; id:
   const blocked = readOnly
     ? strings.snapshotReadOnly
     : details?.protected && strings.protectedReason[details.protected];
+  const cannotMove = blocked || (scanning ? strings.scanRunning : null);
   const diff = details?.node.diff;
   const change = deltaCell(diff);
 
@@ -132,15 +134,15 @@ export function NodeDetailsPanel({ scanId, id, scanSize }: { scanId: number; id:
                   </button>
                 )}
                 {id !== rootId && (
-                  <button type="button" className="btn danger" disabled={busy || !!blocked}
-                    title={blocked || undefined}
+                  <button type="button" className="btn danger" disabled={busy || !!cannotMove}
+                    title={cannotMove || undefined}
                     onClick={() => void useFileActions.getState().requestTrash(scanId, id)}>
                     {isMac ? strings.moveToTrash : strings.moveToRecycleBin}
                   </button>
                 )}
               </div>
             ) : <p className="muted">{strings.noNativePath}</p>}
-            {blocked && id !== rootId && <p className="muted details-blocked">{blocked}</p>}
+            {cannotMove && id !== rootId && <p className="muted details-blocked">{cannotMove}</p>}
             {notice && <p className="details-notice" role="status">{notice}</p>}
           </footer>
         </>

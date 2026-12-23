@@ -107,6 +107,25 @@ describe('protected places', () => {
   });
 });
 
+describe('while a scan runs', () => {
+  it('still fills the queue but moves nothing yet, and says why', () => {
+    const entries = buildMenuEntries(details(true), { isMac: false, isRoot: false, scanning: true });
+    const disabled = entries.flatMap((e) => (e.type === 'item' && e.disabled ? [e.action] : []));
+    expect(disabled).toEqual(['trash']);
+    expect(entries.at(-1)).toEqual({
+      type: 'note',
+      text: 'A scan is running. Stop it or wait for it to finish first.',
+    });
+  });
+  it('names the lasting reason when there is one', () => {
+    const entries = buildMenuEntries(
+      { ...details(true), protected: 'system' },
+      { isMac: false, isRoot: false, scanning: true },
+    );
+    expect(entries.at(-1)).toMatchObject({ text: expect.stringContaining('operating system') });
+  });
+});
+
 describe('deleteKeyIntent', () => {
   it('queues on Delete and asks to trash on Shift+Delete', () => {
     expect(deleteKeyIntent({ key: 'Delete', shiftKey: false })).toBe('queue');

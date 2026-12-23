@@ -51,7 +51,10 @@ fn current_job(state: &AppState) -> MutexGuard<'_, DupesSlot> {
 }
 
 /// Registers a new search. One that still runs is cancelled and will not report anything.
+/// Refused while a scan runs: both would read the whole disk at the same time.
 fn begin_search(state: &AppState, scan_id: u64, filter: DuplicateFilter) -> Result<Job, String> {
+    let scan = state.scan.lock().unwrap_or_else(PoisonError::into_inner);
+    scan.refuse_while_running()?;
     let tree = live_tree(state, scan_id)?;
     let token = CancelToken::new();
     let mut slot = current_job(state);
@@ -106,7 +109,7 @@ fn settle(
 }
 
 /// Stops the running search, if any; it reports that itself.
-fn stop_search(state: &AppState) {
+pub(crate) fn stop_search(state: &AppState) {
     if let Some(token) = current_job(state).token.as_ref() {
         token.cancel();
     }
@@ -308,7 +311,7 @@ mod tests {
     use bf_core::{EntryRecord, NodeFlags, TreeBuilder};
 
     use super::*;
-    use crate::state::{CompletedScan, Source};
+    use crate::state::{CompletedScan, SCAN_RUNNING, Source};
 
     #[test]
     fn build_duplicate_result_prunes_removed_nodes_and_recalculates_totals() {
@@ -467,6 +470,17 @@ mod tests {
             end_of(&state, &second, Ok(DuplicateOutcome::default())).len(),
             1
         );
+    }
+
+    #[test]
+    fn a_search_waits_for_the_end_of_a_scan() {
+        let (state, job) = searching();
+        let again = || begin_search(&state, 1, DuplicateFilter::default());
+        state.scan.lock().unwrap().running = true;
+        assert_eq!(again().err().as_deref(), Some(SCAN_RUNNING));
+        assert!(!job.token.is_cancelled());
+        state.scan.lock().unwrap().running = false;
+        assert!(again().is_ok());
     }
 
     #[test]

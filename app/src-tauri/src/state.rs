@@ -20,6 +20,20 @@ pub struct ScanSlot {
     pub running: bool,
 }
 
+/// Why something has to wait for the end of a scan.
+pub const SCAN_RUNNING: &str = "A scan is running. Stop it or wait for it to finish first.";
+
+impl ScanSlot {
+    /// Fails while a scan runs that nobody has cancelled yet.
+    pub fn refuse_while_running(&self) -> Result<(), String> {
+        let cancelled = self.token.as_ref().is_some_and(CancelToken::is_cancelled);
+        if self.running && !cancelled {
+            return Err(SCAN_RUNNING.to_owned());
+        }
+        Ok(())
+    }
+}
+
 /// Which duplicate search is current.
 #[derive(Default)]
 pub struct DupesSlot {
@@ -59,7 +73,7 @@ pub struct CompletedScan {
 
 /// A loaded snapshot the current scan is compared against.
 pub struct Baseline {
-    /// Scan this baseline belongs to; it is dropped when another scan starts.
+    /// Result this baseline belongs to; it is dropped when another one takes its place.
     pub scan_id: u64,
     /// The snapshot's tree, kept so the diff can be recomputed after a node is trashed.
     pub base: Arc<Tree>,
@@ -73,7 +87,7 @@ pub struct AppState {
     /// Tree of the last finished scan. Readers clone the `Arc` and drop the lock at once.
     /// Lock order: `scan` first, then `tree`.
     pub tree: RwLock<Option<CompletedScan>>,
-    /// Snapshot comparison for the scan in `tree`, if the user started one.
+    /// Snapshot comparison for the result in `tree`, if the user started one.
     /// Lock order: `scan`, then `tree`, then `baseline`; never hold `baseline` while
     /// acquiring either of the others.
     pub baseline: RwLock<Option<Baseline>>,
@@ -94,4 +108,24 @@ pub struct AppState {
     pub startup_scan: Mutex<Option<String>>,
     /// Reusable `sysinfo::System` sampler for the on-demand Overview dashboard.
     pub system: Arc<Mutex<SystemOverviewSampler>>,
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_running_scan_blocks_until_it_is_cancelled_or_over() {
+        let token = CancelToken::new();
+        let mut slot = ScanSlot::default();
+        assert!(slot.refuse_while_running().is_ok());
+        slot.running = true;
+        slot.token = Some(token.clone());
+        assert_eq!(slot.refuse_while_running().unwrap_err(), SCAN_RUNNING);
+        token.cancel();
+        assert!(slot.refuse_while_running().is_ok());
+        slot.token = Some(CancelToken::new());
+        slot.running = false;
+        assert!(slot.refuse_while_running().is_ok());
+    }
 }
