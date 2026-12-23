@@ -13,8 +13,9 @@ import { StatusBar } from './components/StatusBar';
 import { TopBar } from './components/TopBar';
 import { refreshDrivesOnReturn } from './drives';
 import { listenToDupesEvents } from './dupesSearch';
+import { trackPlaces } from './navHistory';
 import { listenToScanEvents, loadEnvironment } from './scanController';
-import { handleShortcut } from './shortcuts';
+import { handleMouseButton, handleShortcut } from './shortcuts';
 import { useAppStore } from './store';
 import { handleBrowserMenu } from './webviewGuard';
 
@@ -40,15 +41,19 @@ export default function App() {
     return () => window.removeEventListener('focus', refreshDrivesOnReturn);
   }, []);
 
+  useEffect(trackPlaces, []);
+
   useEffect(() => {
     const onMenu = (e: MouseEvent) => {
       // Developers reach "Inspect" with Shift.
       if (!(import.meta.env.DEV && e.shiftKey)) handleBrowserMenu(e, window.getSelection());
     };
     window.addEventListener('keydown', handleShortcut);
+    window.addEventListener('mouseup', handleMouseButton);
     window.addEventListener('contextmenu', onMenu);
     return () => {
       window.removeEventListener('keydown', handleShortcut);
+      window.removeEventListener('mouseup', handleMouseButton);
       window.removeEventListener('contextmenu', onMenu);
     };
   }, []);

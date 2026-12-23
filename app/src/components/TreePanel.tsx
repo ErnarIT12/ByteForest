@@ -162,6 +162,8 @@ export function TreePanel({ root, scanId }: { root: NodeView; scanId: number }) 
       else void useFileActions.getState().requestTrash(scanId, selectedId);
       return;
     }
+    // With other keys held down the arrows go through the history of folders.
+    if (e.altKey || e.ctrlKey || e.metaKey) return;
     const cur = cursorRow();
     const row = cur >= 0 ? rows[cur] : undefined;
     const curId = row?.kind === 'node' ? row.id : null;

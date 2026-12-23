@@ -40,6 +40,7 @@ export function Splitter({ value, min, max, onChange, horizontal = false }: Prop
     drag.current = null;
   };
   const onKeyDown = (e: KeyboardEvent<HTMLDivElement>) => {
+    if (e.altKey || e.ctrlKey || e.metaKey) return;
     if (e.key === (horizontal ? 'ArrowUp' : 'ArrowLeft')) onChange(clamp(value - 0.02));
     else if (e.key === (horizontal ? 'ArrowDown' : 'ArrowRight')) onChange(clamp(value + 0.02));
     else return;

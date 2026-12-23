@@ -190,6 +190,8 @@ export const strings = {
   treemapRoleDescription: 'treemap',
   treemapSelected: (name: string, kind: string, size: string) => `${name}, ${kind}, ${size}`,
   breadcrumbsLabel: 'Path of the focused folder',
+  back: 'Back',
+  forward: 'Forward',
   up: 'Up one level',
   ofView: 'of view',
   folder: 'Folder',

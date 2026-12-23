@@ -3,6 +3,7 @@ import { scanTargetFor } from '../scanTargets';
 import { useAppStore } from '../store';
 import { strings } from '../strings';
 import { FastScanButton } from './FastScanButton';
+import { HistoryButtons } from './HistoryButtons';
 import { ScanButton } from './ScanButton';
 import { ScanProgressText } from './ScanProgressText';
 
@@ -29,6 +30,7 @@ export function TopBar() {
       : target === null ? null : scanTargetFor(target);
   return (
     <header className="topbar" data-tauri-drag-region>
+      <HistoryButtons />
       {onSettings ? (
         <>
           <h1 className="topbar-title" data-tauri-drag-region>{strings.settings}</h1>

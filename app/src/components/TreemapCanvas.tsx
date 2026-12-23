@@ -173,14 +173,6 @@ export function TreemapCanvas() {
     lastWheel.current = now;
   };
 
-  const onMouseUp = (e: MouseEvent<HTMLDivElement>) => {
-    // Mouse "back" button.
-    if (e.button === 3) {
-      e.preventDefault();
-      useAppStore.getState().goUp();
-    }
-  };
-
   /** Selects rect `i` exactly as a single click would. */
   const revealIndex = (i: number) => {
     if (!layout || i <= 0) return;
@@ -284,7 +276,6 @@ export function TreemapCanvas() {
       onClick={onClick}
       onContextMenu={onContextMenu}
       onWheel={onWheel}
-      onMouseUp={onMouseUp}
       style={{ cursor: hover ? 'pointer' : 'default' }}
     >
       <canvas ref={baseRef} className="treemap-layer" style={{ width: cssW, height: cssH }} />
