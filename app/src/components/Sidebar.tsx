@@ -13,7 +13,6 @@ import { useAppStore } from '../store';
 import { strings } from '../strings';
 import { VIEWS, openView, type View } from '../views';
 import { ChevronsLeft, FolderOpen, Icon, Settings as SettingsGlyph } from './Icon';
-import { RecentScans } from './RecentScans';
 import { TreeGlyph } from './TreeGlyph';
 
 /** Prefer the icon rail on compact windows unless the user expands it. */
@@ -111,9 +110,8 @@ function SettingsNavButton() {
   );
 }
 
-/** Full-height left sidebar: brand header, workspace views, locations, recent scans and Settings. */
+/** Full-height left sidebar: brand header, workspace views, locations and Settings. */
 export function Sidebar() {
-  const hasScan = useAppStore((s) => s.root !== null);
   const drives = useAppStore((s) => s.drives);
   const userFolders = useAppStore((s) => s.userFolders);
   const target = useAppStore((s) => s.target);
@@ -179,7 +177,6 @@ export function Sidebar() {
             </span>
           </button>
         </section>
-        {!hasScan && <RecentScans rail={rail} />}
       </div>
       <SettingsNavButton />
     </nav>

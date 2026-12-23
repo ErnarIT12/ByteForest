@@ -6,6 +6,7 @@ import { EmptyState } from './components/EmptyState';
 import { ErrorToast } from './components/ErrorToast';
 import { FileActionsHost } from './components/FileActionsHost';
 import { Explorer } from './components/Explorer';
+import { HistoryView } from './components/HistoryView';
 import { OverviewView } from './components/OverviewView';
 import { ScanAnnouncer } from './components/ScanAnnouncer';
 import { SettingsView } from './components/SettingsView';
@@ -67,6 +68,8 @@ export default function App() {
       <SettingsView />
     ) : !root && (scanning || view === 'map') ? (
       <EmptyState />
+    ) : !root && view === 'history' ? (
+      <HistoryView />
     ) : view === 'overview' || !root || scanId === null ? (
       <OverviewView />
     ) : (

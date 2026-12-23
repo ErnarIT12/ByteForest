@@ -107,11 +107,13 @@ describe('a shortcut', () => {
 
   it('opens nothing that has nothing to show', () => {
     useAppStore.setState({ root: null, resultView: 'overview' });
-    for (const key of ['3', '4', '5', '6', 'f']) expect(press({ key, ctrlKey: true })).toBe(false);
+    for (const key of ['3', '4', '6', 'f']) expect(press({ key, ctrlKey: true })).toBe(false);
     expect(app().resultView).toBe('overview');
     expect(findFiles).not.toHaveBeenCalled();
     press({ key: '2', ctrlKey: true });
     expect(app().resultView).toBe('map');
+    press({ key: '5', ctrlKey: true });
+    expect(app().resultView).toBe('history');
   });
 
   it('finds files and chooses a folder', () => {

@@ -38,6 +38,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - The rows in Largest files are one press of Tab away and are walked through with the arrow keys. It used to take hundreds of presses to get past them. Filters, order and place in the list stay when you look at something else, and the filters also after a new scan.
 - Quitting with the keyboard or from Settings while items are being moved has to be asked for twice.
 - The sidebar shows every view from the start. Those that need a scan are dimmed until the first one is there, so nothing moves when it finishes.
+- Scan history opens before anything has been scanned, so an earlier scan can be looked at right after the start. It took the place of the list in the sidebar, which cut off its dates.
 - Automatic snapshots are kept for every location on its own: the newest 10 of each, or as many as Settings say. The number used to hold for all locations together, so scanning one folder often deleted the history of the others.
 - Clicking a location whose scan is on screen opens its map instead of scanning it again; the button next to the location rescans it. A click on the location that is being scanned no longer starts the scan over.
 

@@ -21,6 +21,9 @@ import { DiffLegend, TreemapLegend } from './TreemapLegend';
 import { SunburstCanvas } from './SunburstCanvas';
 import { TreePanel } from './TreePanel';
 
+/** Changes listed on the Scan history screen before "Show all". */
+const FIRST_CHANGES = 10;
+
 /** Isolated map canvas subscriber so toggling Treemap/Sunburst does not re-render Explorer. */
 function DiskMapCanvas() {
   const mapView = useAppStore((s) => s.mapView);
@@ -136,7 +139,10 @@ export function Explorer({ root, scanId, split, onSplitChange }: {
       opening={opening} navigationError={error} />
   );
   if (view === 'history') return (
-    <HistoryView scanId={scanId} opening={opening} navigationError={error} onOpen={openChange} />
+    <HistoryView changes={
+      <ChangesList scanId={scanId} active first={FIRST_CHANGES} opening={opening} navigationError={error}
+        onOpen={openChange} />
+    } />
   );
   if (view === 'cleanup') return <CleanupView scanId={scanId} />;
   return (
