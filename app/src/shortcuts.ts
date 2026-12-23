@@ -7,6 +7,7 @@ import { findFiles } from './fileSearch';
 import { heldBy, isCovered } from './interlock';
 import { isPressed, isTypingTarget, type Chord } from './keys';
 import { useNavHistory } from './navHistory';
+import { usePalette } from './paletteModel';
 import { requestQuit } from './quit';
 import { chooseFolderAndScan, refresh } from './scanController';
 import { useShortcutList } from './shortcutList';
@@ -16,6 +17,7 @@ import { VIEWS, openView } from './views';
 import { isReloadKey } from './webviewGuard';
 
 export type ShortcutId =
+  | 'palette'
   | 'back'
   | 'forward'
   | 'up'
@@ -34,6 +36,8 @@ export interface Shortcut {
   mac: readonly Chord[];
   /** Works over a dialog or a menu as well. */
   always?: boolean;
+  /** Works while something is typed, too. */
+  typing?: boolean;
   /** Whether there is anything to do for it now. */
   applies?(): boolean;
   run(): void;
@@ -44,6 +48,13 @@ const go = (direction: 'back' | 'forward') => () => void useNavHistory.getState(
 const hasResult = () => useAppStore.getState().root !== null;
 
 export const SHORTCUTS: readonly Shortcut[] = [
+  {
+    id: 'palette',
+    label: strings.paletteTitle,
+    ...everywhere({ key: 'k', mod: true }),
+    typing: true,
+    run: () => usePalette.setState({ open: true }),
+  },
   {
     id: 'back',
     label: strings.back,
@@ -113,9 +124,10 @@ export function handleShortcut(event: KeyboardEvent): void {
   const taken = event.defaultPrevented;
   // The web view must not reload the page, whatever else becomes of the key.
   if (isReloadKey(event)) event.preventDefault();
-  if (taken || event.isComposing || isTypingTarget(event.target)) return;
+  if (taken || event.isComposing) return;
   const found = pressed(event);
-  if (!found || (isCovered() && !found.always) || found.applies?.() === false) return;
+  if (!found || (isTypingTarget(event.target) && !found.typing)) return;
+  if ((isCovered() && !found.always) || found.applies?.() === false) return;
   event.preventDefault();
   if (!event.repeat) found.run();
 }

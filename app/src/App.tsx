@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { CommandPalette } from './components/CommandPalette';
 import { DropOverlay } from './components/DropOverlay';
 import { ElevationBar } from './components/ElevationBar';
 import { EmptyState } from './components/EmptyState';
@@ -82,6 +83,7 @@ export default function App() {
       <ErrorToast />
       <FileActionsHost />
       <ShortcutsDialog />
+      <CommandPalette />
       <ScanAnnouncer />
       <DropOverlay />
     </div>
