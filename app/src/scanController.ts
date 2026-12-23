@@ -70,6 +70,15 @@ export function openLocation(value: string): void {
   else if (!scanning || scanTarget !== target) void runScan(target);
 }
 
+/** Scans the shown location again; on the overview, reads the drives again. */
+export function refresh(): void {
+  const { resultView, resultTarget, resultSource, scanning } = useAppStore.getState();
+  if (resultView === 'overview') void refreshDrives();
+  else if (resultView !== 'settings' && resultTarget !== null && resultSource.kind === 'live' && !scanning) {
+    void runScan(resultTarget);
+  }
+}
+
 /** Asks the back end to stop the running scan; the outcome arrives as a "cancelled" error. */
 export function stopScan(): void {
   cancelScan().catch((e) => useAppStore.setState({ error: String(e), errorTitle: null }));
