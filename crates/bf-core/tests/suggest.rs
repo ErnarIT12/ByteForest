@@ -10,7 +10,7 @@ const DAY: i64 = 864_000_000_000;
 const NOW: i64 = 134_000_000_000_000_000;
 const MIB: u64 = 1 << 20;
 const OPTIONS: SuggestOptions = SuggestOptions {
-    now: NOW,
+    as_of: NOW,
     min_bytes: MIB,
 };
 
@@ -758,6 +758,16 @@ fn files_of_the_system_are_shown_with_a_way_to_free_them() {
         [(Hibernation, "hiberfil.sys".to_owned())]
     );
     assert_eq!(Hibernation.level(), CleanupLevel::Manual);
+}
+
+#[test]
+fn a_unix_time_becomes_the_time_files_are_dated_with() {
+    // 2025-08-20T00:00:00Z
+    let options = SuggestOptions::at_unix_ms(1_755_648_000_000, 5);
+    assert_eq!(options.as_of, 134_001_216_000_000_000);
+    assert_eq!(options.min_bytes, 5);
+    assert_eq!(SuggestOptions::at_unix_ms(i64::MAX, 0).as_of, i64::MAX);
+    assert!(SuggestOptions::at_unix_ms(i64::MIN, 0).as_of < 0);
 }
 
 #[test]
