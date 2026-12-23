@@ -10,7 +10,7 @@ describe('ScanViews', () => {
     expect(buttons.map(named)).toEqual(
       ['Overview', 'Disk map', 'Largest files', 'Duplicates', 'Scan history', 'Cleanup']);
     const off = buttons.filter((html) => html.includes(' disabled=""'));
-    expect(off.map(named)).toEqual(['Largest files', 'Duplicates', 'Scan history', 'Cleanup']);
+    expect(off.map(named)).toEqual(['Largest files', 'Duplicates', 'Cleanup']);
     for (const html of off) expect(html).toContain(`title="${named(html)}: scan a location first"`);
   });
 });

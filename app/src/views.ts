@@ -7,7 +7,7 @@ export interface View {
   id: Exclude<AppStore['resultView'], 'settings'>;
   label: string;
   icon: LucideIcon;
-  /** Shows something of a scan, so there is nothing to see before the first one. */
+  /** Shows something of the result, so there is nothing to see before the first one. */
   ofScan: boolean;
 }
 
@@ -17,7 +17,7 @@ export const VIEWS: readonly View[] = [
   { id: 'map', label: strings.mapTitle, icon: LayoutGrid, ofScan: false },
   { id: 'files', label: strings.filesTitle, icon: FileText, ofScan: true },
   { id: 'dupes', label: strings.dupesTitle, icon: Copy, ofScan: true },
-  { id: 'history', label: strings.historyTitle, icon: History, ofScan: true },
+  { id: 'history', label: strings.historyTitle, icon: History, ofScan: false },
   { id: 'cleanup', label: strings.cleanupTitle, icon: Trash2, ofScan: true },
 ];
 

@@ -465,7 +465,7 @@ export const strings = {
   userFolderNames: { desktop: 'Desktop', downloads: 'Downloads', documents: 'Documents' },
   viewsLabel: 'Views',
   viewNeedsScan: (view: string) => `${view}: scan a location first`,
-  recentTitle: 'Scan history',
+  recentTitle: 'Saved scans by location',
   recentEmpty: 'Scans you run will show up here.',
   recentRescan: (label: string) => `Scan ${label} again`,
   snapshotRowsLabel: 'Saved snapshots',

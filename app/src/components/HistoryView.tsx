@@ -1,23 +1,17 @@
-import { useEffect, useRef } from 'react';
-import type { ChangeEntry } from '../api';
+import { useEffect, useRef, type ReactNode } from 'react';
 import { comparisonText } from '../diffView';
 import { stopComparing } from '../snapshots';
 import { useAppStore } from '../store';
 import { strings } from '../strings';
-import { ChangesList } from './ChangesList';
 import { RecentScans } from './RecentScans';
 import { SnapshotsMenu } from './SnapshotsMenu';
 
-/** Changes listed above the saved scans before "Show all". */
-const FIRST_CHANGES = 10;
-
-/** The Scan history screen: the comparison, if there is one, above the saved scans. */
-export function HistoryView({ scanId, opening, navigationError, onOpen }: {
-  scanId: number;
-  opening: boolean;
-  navigationError: string | null;
-  onOpen: (change: ChangeEntry) => void;
-}) {
+/**
+ * The Scan history screen: the saved scans, for which nothing has to be scanned first, and
+ * above them the comparison, if there is one, with `changes` as its list.
+ */
+export function HistoryView({ changes }: { changes?: ReactNode }) {
+  const hasResult = useAppStore((s) => s.root !== null);
   const baseline = useAppStore((s) => s.baseline);
   const target = useAppStore((s) => s.resultTarget);
   const seq = useAppStore((s) => s.baselineSeq);
@@ -37,7 +31,7 @@ export function HistoryView({ scanId, opening, navigationError, onOpen }: {
     <main className="explorer cleanup-view">
       <header className="scan-heading">
         <h1 ref={title} tabIndex={-1}>{strings.historyTitle}</h1>
-        <SnapshotsMenu />
+        {hasResult && <SnapshotsMenu />}
       </header>
       <div className="cleanup-content">
         {baseline && (
@@ -46,12 +40,11 @@ export function HistoryView({ scanId, opening, navigationError, onOpen }: {
               <h2 id="comparison" ref={result} tabIndex={-1}>{comparisonText(baseline, target)}</h2>
               <button type="button" className="btn" onClick={stopComparing}>{strings.snapshotStop}</button>
             </header>
-            <ChangesList scanId={scanId} active first={FIRST_CHANGES} opening={opening}
-              navigationError={navigationError} onOpen={onOpen} />
+            {changes}
           </section>
         )}
         <div className="cleanup-card history-content">
-          <RecentScans rail={false} detailed />
+          <RecentScans />
         </div>
       </div>
     </main>

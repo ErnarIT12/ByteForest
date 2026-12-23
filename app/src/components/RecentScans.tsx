@@ -30,15 +30,8 @@ import { Clock, Ellipsis, History, Icon } from './Icon';
 /** Snapshot rows shown before "Show all". */
 export const VISIBLE_SNAPSHOT_ROWS = 10;
 
-interface Props {
-  /** Icon rail: only the recent scans, no snapshot rows. */
-  rail: boolean;
-  /** Show absolute dates and inline comparison controls on the history screen. */
-  detailed?: boolean;
-}
-
-/** Sidebar section: recent scans (one click rescans) with their saved snapshots below. */
-export function RecentScans({ rail, detailed }: Props) {
+/** Recent scans (one click rescans) with their saved snapshots below. */
+export function RecentScans() {
   const recent = useAppStore((s) => s.recentScans);
   const snapshots = useAutoSnapshots((s) => s.list);
   const groups = groupSnapshots(recent, snapshots);
@@ -61,11 +54,7 @@ export function RecentScans({ rail, detailed }: Props) {
   const resultSource = useAppStore((s) => s.resultSource);
 
   const total = countSnapshots(groups);
-  const shown = rail
-    ? groups.filter((g) => g.recent)
-    : showAll
-      ? groups
-      : limitSnapshotRows(groups, VISIBLE_SNAPSHOT_ROWS);
+  const shown = showAll ? groups : limitSnapshotRows(groups, VISIBLE_SNAPSHOT_ROWS);
   const canOpen = canOpenSnapshot({ scanning });
 
   const compareReason = (snap: AutoSnapshot) =>
@@ -73,7 +62,7 @@ export function RecentScans({ rail, detailed }: Props) {
 
   return (
     <section className="sidebar-section" aria-labelledby="sidebar-recent">
-      <h2 id="sidebar-recent" className="sidebar-heading">{detailed ? 'Saved scans by location' : strings.recentTitle}</h2>
+      <h2 id="sidebar-recent" className="sidebar-heading">{strings.recentTitle}</h2>
       {shown.length === 0 ? (
         <p className="sidebar-note">{strings.recentEmpty}</p>
       ) : (
@@ -99,7 +88,7 @@ export function RecentScans({ rail, detailed }: Props) {
                   </span>
                 </div>
               )}
-              {!rail && group.snapshots.length > 0 && (
+              {group.snapshots.length > 0 && (
                 <ul className="snapshot-list" aria-label={`${strings.snapshotRowsLabel}: ${group.label}`}>
                   {group.snapshots.map((snap) => {
                     const when = formatUnixMsFull(snap.created_unix_ms);
@@ -109,15 +98,15 @@ export function RecentScans({ rail, detailed }: Props) {
                           title={`${when}\n${group.target}\n${strings.itemCount(formatInt(snap.node_count), snap.node_count === 1)}`}
                           aria-label={strings.snapshotOpenAria(group.label, when)}
                           onClick={() => void openAutoSnapshot(snap.id)}>
-                          <span className="snapshot-when">{detailed ? when : formatRelativeTime(snap.created_unix_ms, now)}</span>
+                          <span className="snapshot-when">{when}</span>
                           <span className="snapshot-size">{snapshotSize(snap)}</span>
                         </button>
-                        {detailed && (isOnScreen({ resultSource, resultTarget }, snap)
+                        {isOnScreen({ resultSource, resultTarget }, snap)
                           ? <span className="snapshot-shown">{strings.snapshotOnScreen}</span>
                           : <button type="button" className="btn" disabled={compareReason(snap) !== null}
                               title={compareReason(snap) ?? strings.compareHint}
                               aria-label={strings.snapshotCompareAria(group.label, when)}
-                              onClick={() => void compareWithAutoSnapshotId(snap.id)}>{strings.compare}</button>)}
+                              onClick={() => void compareWithAutoSnapshotId(snap.id)}>{strings.compare}</button>}
                         <button type="button" className="icon-btn snapshot-more" aria-haspopup="menu"
                           aria-label={strings.snapshotMoreActions} title={strings.snapshotMoreActions}
                           onClick={(e) => {
@@ -135,7 +124,7 @@ export function RecentScans({ rail, detailed }: Props) {
           ))}
         </ul>
       )}
-      {!rail && total > VISIBLE_SNAPSHOT_ROWS && (
+      {total > VISIBLE_SNAPSHOT_ROWS && (
         <button type="button" className="sidebar-item sidebar-action" onClick={() => setShowAll(!showAll)}>
           <span className="sidebar-text">
             <span className="sidebar-name">

@@ -46,7 +46,7 @@ beforeEach(() => {
 describe('the commands of the palette', () => {
   it('leave out what needs a scan before there is one', () => {
     app().reset();
-    expect(labels('views')).toEqual(['Overview', 'Disk map', 'Settings',
+    expect(labels('views')).toEqual(['Overview', 'Disk map', 'Scan history', 'Settings',
       'Settings: Appearance', 'Settings: Scanning', 'Settings: Snapshots', 'Settings: Overview',
       'Settings: Cleanup', 'Settings: About']);
     expect(labels('actions')).toEqual(['Choose folder…', 'Open Recycle Bin', 'Keyboard shortcuts',
