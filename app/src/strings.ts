@@ -492,13 +492,18 @@ export const strings = {
     `Compare the current result with the snapshot of ${label} from ${when}`,
   moreActions: 'More actions',
   snapshotMoreActions: (label: string, when: string) => `More actions for the scan of ${label} from ${when}`,
-  snapshotDelete: 'Delete…',
+  scanDelete: 'Delete…',
   snapshotOpenFailed: 'Could not open the snapshot',
-  snapshotDeleteFailed: 'Could not delete the snapshot',
-  snapshotDeleteTitle: 'Delete this snapshot?',
-  snapshotDeleteBody: (label: string, when: string) =>
-    `The saved snapshot of ${label} from ${when} will be deleted from this computer. Your files are not touched.`,
-  snapshotDeleteConfirm: 'Delete',
+  scanDeleteFailed: 'Could not delete it from the history',
+  scanDeleteTitle: 'Delete this scan from the history?',
+  scanDeleteBody: (label: string, when: string) =>
+    `The size and the snapshot of the scan of ${label} from ${when} are deleted. Your files are not touched.`,
+  historyDelete: 'Delete history…',
+  historyDeleteAria: (label: string) => `Delete the history of ${label}…`,
+  historyDeleteTitle: (label: string) => `Delete the history of ${label}?`,
+  historyDeleteBody: (count: string, one: boolean) =>
+    `The ${one ? 'size and the snapshot' : 'sizes and snapshots'} of ${one ? 'its only scan' : `all ${count} scans`} are deleted. Your files are not touched.`,
+  deleteConfirm: 'Delete',
   snapshotBannerLabel: 'Snapshot view',
   snapshotBanner: (target: string, date: string) =>
     `Viewing snapshot of ${target} from ${date} — read-only`,
@@ -752,6 +757,7 @@ export const strings = {
   mapViewLabel: 'Disk map',
   mapViewTreemap: 'Treemap',
   mapViewSunburst: 'Sunburst',
+  scannedAt: (time: string) => `Scanned ${time}`,
   topbarTargetLabel: (target: string) => `Scan target: ${target}`,
 
   // Overview dashboard

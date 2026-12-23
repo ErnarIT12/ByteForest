@@ -144,7 +144,7 @@ export function buildSnapshotRowEntries(opts: { openReason: string | null; compa
     item('snapshotRowOpen', strings.snapshotOpen, opts.openReason),
     item('snapshotRowCompare', strings.compareHint, opts.compareReason),
     { type: 'separator' },
-    { type: 'item', action: 'snapshotRowDelete', label: strings.snapshotDelete, disabled: false, danger: true },
+    { type: 'item', action: 'snapshotRowDelete', label: strings.scanDelete, disabled: false, danger: true },
   ];
 }
 

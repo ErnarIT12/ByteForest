@@ -3,7 +3,7 @@ import {
   clearBaseline,
   compareWithAutoSnapshot,
   compareWithSnapshot,
-  deleteAutoSnapshot,
+  forgetPastScans,
   openSnapshot,
   saveSnapshot,
 } from './api';
@@ -74,12 +74,16 @@ export async function compareWithAutoSnapshotId(id: string): Promise<void> {
   }
 }
 
-/** Deletes a saved automatic snapshot. Afterwards the list is up to date. */
-export async function removeAutoSnapshot(id: string): Promise<void> {
+/**
+ * Deletes the scans of `target` that are remembered, or only the one that finished at `time`.
+ * Afterwards the list is up to date.
+ */
+export async function deletePastScans(target: string, time: number | null): Promise<void> {
   try {
-    await deleteAutoSnapshot(id);
+    await forgetPastScans(target, time);
+    useAppStore.getState().forgetRecentScan(target, time);
   } catch (error) {
-    fail(strings.snapshotDeleteFailed, error);
+    fail(strings.scanDeleteFailed, error);
   }
   await usePastScans.getState().refresh();
 }

@@ -1,6 +1,6 @@
 /** The scans that are remembered, by location, and what changed from one to the next. */
 import type { PastScan } from './api';
-import type { RecentScan } from './recentScans';
+import { isSameMoment, type RecentScan } from './recentScans';
 import { formatDelta } from './format';
 import { sameScanTarget } from './snapshotsModel';
 import { strings } from './strings';
@@ -13,9 +13,6 @@ export interface ScanGroup {
 
 /** A scan whose size is known. */
 export type SizedScan = PastScan & { bytes: number };
-
-/** The clocks that two records of the same scan were read from may be this far apart. */
-const SAME_SCAN_MS = 60_000;
 
 /**
  * The scans by location: first the location `shown` on the screen, then the one scanned last.
@@ -37,7 +34,7 @@ export function groupScans(
   past.forEach(add);
   for (const { target, finishedAt, bytes } of recent) {
     const scans = groups.get(target.toLowerCase()) ?? [];
-    if (scans.some((scan) => Math.abs(scan.finished_unix_ms - finishedAt) < SAME_SCAN_MS)) continue;
+    if (scans.some((scan) => isSameMoment(scan.finished_unix_ms, finishedAt))) continue;
     add({ target, finished_unix_ms: finishedAt, bytes, method: null, snapshot: null });
   }
   const isShown = ({ target }: ScanGroup) => Number(shown !== null && sameScanTarget(shown, target));
