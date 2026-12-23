@@ -99,7 +99,15 @@ pub fn add(
     new.retain(|record| is_there(&record.snapshot));
     records.retain(|old| new.iter().all(|record| record.snapshot != old.snapshot));
     records.extend(new);
-    store(path, &newest(records, MAX_PER_TARGET, MAX_RECORDS))
+    records.sort_by_key(|record| std::cmp::Reverse(record.finished_unix_ms));
+    let (mut kept, _) = newest_of_each(
+        records,
+        |record| &record.target,
+        MAX_PER_TARGET,
+        MAX_RECORDS,
+    );
+    kept.reverse();
+    store(path, &kept)
 }
 
 /// Drops the record of a snapshot that the user has deleted.
@@ -114,20 +122,25 @@ pub fn forget(path: &Path, snapshot: &str) -> io::Result<()> {
     store(path, &records)
 }
 
-/// The newest `per_target` records of every location and at most `max` in all, oldest first.
-fn newest(mut records: Vec<ScanRecord>, per_target: usize, max: usize) -> Vec<ScanRecord> {
-    records.sort_by_key(|record| std::cmp::Reverse(record.finished_unix_ms));
-    let mut kept: HashMap<String, usize> = HashMap::new();
-    records.retain(|record| {
-        let count = kept
-            .entry(place_of(&record.target).into_owned())
+/// Parts `items`, given newest first, into the newest `per_target` of every location, at most
+/// `max` in all, and the rest.
+pub fn newest_of_each<T>(
+    items: Vec<T>,
+    target: impl Fn(&T) -> &str,
+    per_target: usize,
+    max: usize,
+) -> (Vec<T>, Vec<T>) {
+    let mut of_place: HashMap<String, usize> = HashMap::new();
+    let mut kept = 0;
+    items.into_iter().partition(|item| {
+        let count = of_place
+            .entry(place_of(target(item)).into_owned())
             .or_default();
         *count += 1;
-        *count <= per_target
-    });
-    records.truncate(max);
-    records.reverse();
-    records
+        let keep = *count <= per_target && kept < max;
+        kept += usize::from(keep);
+        keep
+    })
 }
 
 fn store(path: &Path, records: &[ScanRecord]) -> io::Result<()> {
@@ -237,19 +250,23 @@ mod tests {
 
     #[test]
     fn one_busy_location_does_not_push_out_the_others() {
-        let mut records: Vec<_> = (0..10).map(|time| record("C:", 100 + time)).collect();
+        let mut records: Vec<_> = (0..10).rev().map(|time| record("C:", 100 + time)).collect();
         records.push(record("D:", 1));
-        let left = newest(records.clone(), 3, 100);
+        let newest = |per_target, max| {
+            newest_of_each(records.clone(), |record| &record.target, per_target, max)
+        };
+        let (left, gone) = newest(3, 100);
         assert_eq!(
             left,
             [
-                record("D:", 1),
-                record("C:", 107),
+                record("C:", 109),
                 record("C:", 108),
-                record("C:", 109)
+                record("C:", 107),
+                record("D:", 1)
             ]
         );
-        assert_eq!(newest(records, 100, 2), left[2..]);
+        assert_eq!((gone.len(), &gone[0]), (7, &record("C:", 106)));
+        assert_eq!(newest(100, 2).0, left[..2]);
     }
 
     #[test]

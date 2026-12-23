@@ -20,7 +20,7 @@ use crate::commands::{
     read_snapshot_file, read_snapshot_file_total, replace_result, utc_stamp, write_snapshot_file,
 };
 use crate::dto::{BaselineInfo, SourceDto};
-use crate::scan_log::{self, ScanRecord};
+use crate::scan_log::{self, ScanRecord, newest_of_each};
 use crate::state::{AppState, CompletedScan, Source};
 
 /// Event sent after the list of automatic snapshots changed.
@@ -29,6 +29,8 @@ pub const SNAPSHOTS_CHANGED: &str = "snapshots-changed";
 const EXTENSION: &str = ".bfsnap";
 /// Longest id stem (the file name without `.bfsnap`).
 const MAX_STEM_LEN: usize = 200;
+/// All snapshots together are no more than this many locations with a full set would have.
+const MAX_FULL_LOCATIONS: usize = 10;
 
 /// Serialises automatic saves so two finishing scans cannot prune each other's file.
 static AUTO_LOCK: Mutex<()> = Mutex::new(());
@@ -103,19 +105,6 @@ pub fn auto_snapshot_name(target: &str, unix_ms: i64) -> String {
         file_name_part_ascii(target),
         utc_stamp(unix_ms)
     )
-}
-
-/// Ids to delete so that only the newest `keep` remain. Entries are `(id, created_unix_ms)`;
-/// ties on the time are broken by id (the greater id counts as newer), so the result does
-/// not depend on the input order.
-pub fn snapshots_to_delete<I: Ord + Clone>(entries: &[(I, i64)], keep: usize) -> Vec<I> {
-    let mut sorted: Vec<&(I, i64)> = entries.iter().collect();
-    sorted.sort_by(|a, b| (b.1, &b.0).cmp(&(a.1, &a.0)));
-    sorted
-        .into_iter()
-        .skip(keep)
-        .map(|(id, _)| id.clone())
-        .collect()
 }
 
 // ---------------------------------------------------------------- files
@@ -245,21 +234,19 @@ pub fn items_of_last_scan(app: &AppHandle, target: &str) -> Option<u64> {
     scan_log::latest(&records, target).map(ScanRecord::items)
 }
 
-/// Deletes all but the newest `keep` snapshots of `dir` (across every target) and returns
-/// the ids removed. Only files [`list_dir`] accepts are ever touched.
+/// Deletes all but the newest `keep` snapshots of every location in `dir` and returns the ids
+/// removed. Only files [`list_dir`] accepts are ever touched.
 pub fn apply_retention(dir: &Path, keep: usize) -> Vec<String> {
-    let entries: Vec<(String, i64)> = list_dir(dir)
-        .into_iter()
-        .map(|s| (s.id, s.created_unix_ms))
-        .collect();
-    let mut removed = Vec::new();
-    for id in snapshots_to_delete(&entries, keep) {
-        match std::fs::remove_file(dir.join(&id)) {
-            Ok(()) => removed.push(id),
-            Err(e) => tracing::warn!("cannot remove old snapshot {id}: {e}"),
-        }
-    }
-    removed
+    let all = keep.saturating_mul(MAX_FULL_LOCATIONS);
+    let (_, old) = newest_of_each(list_dir(dir), |s| &s.label, keep, all);
+    old.into_iter()
+        .map(|snapshot| snapshot.id)
+        .filter(|id| {
+            std::fs::remove_file(dir.join(id))
+                .inspect_err(|e| tracing::warn!("cannot remove old snapshot {id}: {e}"))
+                .is_ok()
+        })
+        .collect()
 }
 
 /// A finished scan that is to be saved.
@@ -466,7 +453,15 @@ mod tests {
     }
 
     fn write_at(dir: &Path, name: &str, created: i64) {
-        write_snapshot_file(&tiny_tree(), "C:", created, &dir.join(name)).unwrap();
+        write_of(dir, name, "C:", created);
+    }
+
+    fn write_of(dir: &Path, name: &str, target: &str, created: i64) {
+        write_snapshot_file(&tiny_tree(), target, created, &dir.join(name)).unwrap();
+    }
+
+    fn ids_in(dir: &Path) -> Vec<String> {
+        list_dir(dir).into_iter().map(|s| s.id).collect()
     }
 
     #[test]
@@ -535,29 +530,6 @@ mod tests {
     }
 
     #[test]
-    fn retention_keeps_the_newest_and_breaks_ties_by_id() {
-        let entries = [
-            ("a".to_string(), 10),
-            ("b".to_string(), 30),
-            ("c".to_string(), 20),
-            ("d".to_string(), 30),
-        ];
-        let mut gone = snapshots_to_delete(&entries, 2);
-        gone.sort();
-        // Newest are d and b (tie on 30, greater id first); a and c go.
-        assert_eq!(gone, ["a", "c"]);
-        assert!(snapshots_to_delete(&entries, 4).is_empty());
-        assert!(snapshots_to_delete(&entries, 99).is_empty());
-        assert_eq!(snapshots_to_delete(&entries, 0).len(), 4);
-        // Tie at the cut: the smaller id is dropped, whatever the input order.
-        let tied = [("x".to_string(), 5), ("y".to_string(), 5)];
-        let reversed = [("y".to_string(), 5), ("x".to_string(), 5)];
-        assert_eq!(snapshots_to_delete(&tied, 1), ["x"]);
-        assert_eq!(snapshots_to_delete(&reversed, 1), ["x"]);
-        assert!(snapshots_to_delete::<String>(&[], 3).is_empty());
-    }
-
-    #[test]
     fn listing_is_newest_first_and_skips_foreign_and_broken_files() {
         let dir = temp_dir();
         write_at(dir.path(), "old-1.bfsnap", 100);
@@ -584,12 +556,49 @@ mod tests {
         }
         std::fs::write(dir.path().join("broken.bfsnap"), b"x").unwrap();
         std::fs::write(dir.path().join("keep.txt"), b"x").unwrap();
+        assert_eq!(apply_retention(dir.path(), 4), [""; 0]);
         let removed = apply_retention(dir.path(), 2);
         assert_eq!(removed.len(), 2);
-        let left: Vec<String> = list_dir(dir.path()).into_iter().map(|s| s.id).collect();
-        assert_eq!(left, ["d-4.bfsnap", "c-3.bfsnap"]);
+        assert_eq!(ids_in(dir.path()), ["d-4.bfsnap", "c-3.bfsnap"]);
         assert!(dir.path().join("broken.bfsnap").exists());
         assert!(dir.path().join("keep.txt").exists());
+    }
+
+    #[test]
+    fn of_two_snapshots_from_the_same_moment_the_greater_name_stays() {
+        let dir = temp_dir();
+        write_at(dir.path(), "y.bfsnap", 5);
+        write_at(dir.path(), "x.bfsnap", 5);
+        assert_eq!(apply_retention(dir.path(), 1), ["x.bfsnap"]);
+    }
+
+    #[test]
+    fn many_scans_of_one_location_leave_the_snapshots_of_another() {
+        let dir = temp_dir();
+        write_of(dir.path(), "d-1.bfsnap", "D:", 1);
+        write_of(dir.path(), "d-2.bfsnap", "D:", 2);
+        for time in 3..8 {
+            write_at(dir.path(), &format!("c-{time}.bfsnap"), time);
+        }
+        let removed = apply_retention(dir.path(), 2);
+        assert_eq!(removed, ["c-5.bfsnap", "c-4.bfsnap", "c-3.bfsnap"]);
+        assert_eq!(
+            ids_in(dir.path()),
+            ["c-7.bfsnap", "c-6.bfsnap", "d-2.bfsnap", "d-1.bfsnap"]
+        );
+    }
+
+    #[test]
+    fn a_great_many_locations_do_not_fill_the_disk() {
+        let dir = temp_dir();
+        let places = MAX_FULL_LOCATIONS as i64 + 3;
+        for time in 0..places {
+            let name = format!("f-{time}.bfsnap");
+            write_of(dir.path(), &name, &format!("/folder {time}"), time);
+        }
+        let removed = apply_retention(dir.path(), 1);
+        assert_eq!(removed, ["f-2.bfsnap", "f-1.bfsnap", "f-0.bfsnap"]);
+        assert_eq!(ids_in(dir.path()).len(), MAX_FULL_LOCATIONS);
     }
 
     #[test]
