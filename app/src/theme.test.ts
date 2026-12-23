@@ -10,6 +10,7 @@ import {
   MAP_PALETTES,
   ageColor,
   categoryColor,
+  fadedColor,
   labelColors,
   treemapColor,
   type Role,
@@ -265,6 +266,34 @@ describe('steps of age across all palettes and backgrounds', () => {
             const least = i === 0 ? 1.1 : 1.2;
             expect(contrast / ladder[i], `${bg} ${i}`).toBeGreaterThanOrEqual(least);
           });
+        }
+      });
+    }
+  }
+});
+
+describe('what the legend singles out across all palettes and backgrounds', () => {
+  for (const palette of MAP_PALETTES) {
+    for (const theme of THEMES) {
+      it(`${palette} ${theme} stands out from all that fades, whose labels still meet AA`, () => {
+        for (const bg of BACKGROUNDS) {
+          const map = tok(theme, 'tm-bg', undefined, bg);
+          const faded = (role: Role) => fadedColor(theme, role, palette, map);
+          for (const category of CATEGORIES) {
+            const fill = categoryColor(theme, category, 'file', palette);
+            for (const role of ['file', 'dirFill', 'header'] as const) {
+              // The least, on light Monochrome, is small, but only what is singled out is named as well.
+              expect(contrastRatio(fill, faded(role)), `${bg} ${category} ${role}`).toBeGreaterThanOrEqual(1.13);
+            }
+          }
+          for (let step = 0; step <= AGE_LIMITS.length; step += 1) {
+            expect(contrastRatio(ageColor(theme, step, 'file', palette), faded('file')), `${bg} ${step}`).toBeGreaterThanOrEqual(1.4);
+          }
+          // A folder keeps its name, and what is selected its marks.
+          const name = labelColors(faded('header'));
+          expect(contrastRatio(faded('header'), name.main)).toBeGreaterThanOrEqual(4.5);
+          expect(contrastRatio(faded('header'), name.sub)).toBeGreaterThanOrEqual(4.5);
+          expect(contrastRatio(faded('file'), tok(theme, 'tm-discard', undefined, bg))).toBeGreaterThanOrEqual(3);
         }
       });
     }

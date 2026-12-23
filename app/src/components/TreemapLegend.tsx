@@ -1,35 +1,54 @@
+import { formatBytes } from '../format';
+import { useLegendSizes, type LegendSizes } from '../hooks/useLegendSizes';
 import { useMapLook } from '../hooks/useMapLook';
-import type { MapLook } from '../mapColors';
+import { AGE_UNKNOWN, type MapLook } from '../mapColors';
+import { toggleHighlight } from '../mapHighlight';
 import { CATEGORIES, ageColor, categoryColor } from '../metals';
 import { strings } from '../strings';
 
-/** Key of the colors in `look`. Those that only tell folders apart mean nothing by themselves. */
-export function ColorLegend({ look: { theme, palette, mode } }: { look: MapLook }) {
+/**
+ * Key of the colors in `look`, whose entries single out on the map what they stand for. Colors
+ * that only tell folders apart mean nothing by themselves.
+ */
+export function ColorLegend({ look: { theme, palette, mode, only }, sizes, onToggle }: {
+  look: MapLook;
+  sizes: LegendSizes;
+  onToggle: (entry: string) => void;
+}) {
   if (mode === 'depth') return null;
-  const entry = (name: string, color: string) => (
-    <li key={name}>
-      <span className="legend-swatch" aria-hidden="true" style={{ background: color }} />
-      {name}
-    </li>
-  );
+  const row = (entry: string, name: string, color: string) => {
+    const size = entry in sizes ? formatBytes(sizes[entry]) : null;
+    return (
+      <li key={entry}>
+        <button type="button" className="legend-key" aria-pressed={only.has(entry)}
+          title={strings.legendHighlight(size)} onClick={() => onToggle(entry)}>
+          <span className="legend-swatch" aria-hidden="true" style={{ background: color }} />
+          {name}
+          <small>{size}</small>
+        </button>
+      </li>
+    );
+  };
   if (mode === 'category') return (
-    <ul className="treemap-legend" aria-label={strings.legendLabel}>
-      {CATEGORIES.map((category) => entry(strings.categoryNames[category], categoryColor(theme, category, 'file', palette)))}
+    <ul className="treemap-legend color-legend" aria-label={strings.legendLabel}>
+      {CATEGORIES.map((type) => row(type, strings.categoryNames[type], categoryColor(theme, type, 'file', palette)))}
     </ul>
   );
   return (
-    <div className="treemap-legend">
+    <div className="treemap-legend color-legend">
       <span id="age-legend">{strings.legendAge}</span>
       <ol aria-labelledby="age-legend">
-        {strings.ageSteps.map((name, step) => entry(name, ageColor(theme, step, 'file', palette)))}
-        {entry(strings.ageUnknown, ageColor(theme, null, 'file', palette))}
+        {strings.ageSteps.map((name, step) => row(String(step), name, ageColor(theme, step, 'file', palette)))}
+        {row(AGE_UNKNOWN, strings.ageUnknown, ageColor(theme, null, 'file', palette))}
       </ol>
     </div>
   );
 }
 
 export function TreemapLegend() {
-  return <ColorLegend look={useMapLook()} />;
+  const look = useMapLook();
+  const sizes = useLegendSizes(look.mode);
+  return <ColorLegend look={look} sizes={sizes} onToggle={(entry) => toggleHighlight(look.mode, entry)} />;
 }
 
 /** Key of the change marks of the map, shown while comparing with a snapshot. */

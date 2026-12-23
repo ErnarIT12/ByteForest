@@ -361,6 +361,8 @@ export const strings = {
   colorModeTypes: 'File types',
   colorModeAge: 'Age',
   legendLabel: 'File type colors',
+  legendHighlight: (size: string | null) =>
+    (size ? `Highlight on the map (${size} in this folder)` : 'Highlight on the map'),
   legendAge: 'Unchanged for',
   /** Between the limits of `AGE_LIMITS`. */
   ageSteps: ['under 6 months', '6–12 months', '1–2 years', '2–5 years', 'over 5 years'],

@@ -1,6 +1,7 @@
 import { useMemo } from 'react';
 import { takenAt } from '../age';
 import type { MapLook } from '../mapColors';
+import { useMapHighlight } from '../mapHighlight';
 import { useAppStore } from '../store';
 import { useEffectiveTheme, useMapPalette } from './useSettings';
 import { useTreemapColorMode } from './useTreemapColorMode';
@@ -11,5 +12,6 @@ export function useMapLook(): MapLook {
   const palette = useMapPalette();
   const mode = useTreemapColorMode();
   const taken = useAppStore((s) => takenAt(s.resultSource));
-  return useMemo(() => ({ theme, palette, mode, taken }), [theme, palette, mode, taken]);
+  const only = useMapHighlight((s) => s[mode]);
+  return useMemo(() => ({ theme, palette, mode, taken, only }), [theme, palette, mode, taken, only]);
 }
