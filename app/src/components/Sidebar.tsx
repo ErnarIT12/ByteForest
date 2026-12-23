@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { type UserFolder, type VolumeSummary } from '../api';
 import { formatBytes } from '../format';
+import { useDiscardSync } from '../hooks/useDiscardSync';
 import { setSidebarCollapsed, useSidebarCollapsed } from '../hooks/useSidebarCollapsed';
 import { useMediaQuery } from '../hooks/useMediaQuery';
 import { watchAutoSnapshots } from '../autoSnapshots';
@@ -9,7 +10,6 @@ import { folderLabel, scanTargetFor } from '../scanTargets';
 import { DRIVE_WARN_PCT } from '../overviewModel';
 import { useAppStore } from '../store';
 import { strings } from '../strings';
-import { useDiscardSync } from './DiscardPileDock';
 import {
   Activity,
   ChevronsLeft,

@@ -1,5 +1,6 @@
 import { useEffect, useRef } from 'react';
 import { buildMenuEntries } from '../contextMenu';
+import { outcomeText } from '../discardModel';
 import { useDiscardPile } from '../discardPile';
 import { useFileActions } from '../fileActions';
 import { formatBytes, formatInt } from '../format';
@@ -20,7 +21,7 @@ export function FileActionsHost() {
   const rootId = useAppStore((s) => s.rootId);
   const readOnly = useAppStore((s) => !canChangeDisk(s.resultSource));
   const menuQueued = useDiscardPile((s) => (menu ? s.idSet.has(menu.details.node.id) : false));
-  const confirmingBatch = useDiscardPile((s) => s.confirming);
+  const confirmingBatch = useDiscardPile((s) => s.confirming !== null);
   const outcome = useDiscardPile((s) => s.outcome);
   const refusal = useDiscardPile((s) => s.refusal);
 
@@ -36,19 +37,10 @@ export function FileActionsHost() {
     return () => window.clearTimeout(timer);
   }, [notice]);
 
-  // The result of a batch also goes to the notice line: the dock may be an icon rail.
+  // The Cleanup view shows the result of a batch itself; elsewhere the notice line does.
   useEffect(() => {
-    if (!outcome) return;
-    useFileActions.getState().setNotice(
-      outcome.error
-        ? strings.discardBatchFailed(outcome.error)
-        : strings.discardResult(
-            formatInt(outcome.moved),
-            formatBytes(outcome.bytes),
-            formatInt(outcome.failed.length),
-            outcome.moved === 1,
-          ),
-    );
+    if (!outcome || useAppStore.getState().resultView === 'cleanup') return;
+    useFileActions.getState().setNotice(outcomeText(outcome));
   }, [outcome]);
 
   return (
@@ -167,21 +159,19 @@ function ConfirmTrashDialog() {
 
 /** Asks before the whole Discard Pile is moved to the Recycle Bin / Trash. */
 function ConfirmDiscardDialog() {
-  const summary = useDiscardPile((s) => s.summary);
-  const busy = useDiscardPile((s) => s.busy);
+  const { count, bytes } = useDiscardPile((s) => s.confirming)!;
   const isMac = useAppStore((s) => s.isMac);
   const bin = strings.trashBinName(isMac);
-  const count = summary?.count ?? 0;
   return (
     <ConfirmDialog
       idBase="discard"
       title={strings.discardConfirmTitle(formatInt(count), bin, count === 1)}
-      busy={busy}
+      busy={false}
       confirmLabel={isMac ? strings.moveToTrash : strings.moveToRecycleBin}
       onCancel={() => useDiscardPile.getState().cancelMoveAll()}
       onConfirm={() => void useDiscardPile.getState().confirmMoveAll()}
     >
-      <p className="modal-name">{strings.discardSummary(formatInt(count), formatBytes(summary?.bytes ?? 0), count === 1)}</p>
+      <p className="modal-name">{strings.discardSummary(formatInt(count), formatBytes(bytes), count === 1)}</p>
       <p>{strings.discardConfirmBody(bin)}</p>
     </ConfirmDialog>
   );

@@ -205,7 +205,7 @@ describe('store applyBatchRemoval', () => {
   beforeEach(() => useAppStore.getState().reset());
   const batch = (moved: { id: number; parent: number; bytes: number }[]) => ({
     moved: moved.map((m) => ({ ...m, files: 1, dirs: 0 })),
-    failed: [],
+    failed: [], stopped: false,
     bytes: moved.reduce((n, m) => n + m.bytes, 0),
     files: moved.length,
     dirs: 0,

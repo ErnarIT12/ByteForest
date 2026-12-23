@@ -9,7 +9,7 @@ import { CompareBanner } from './CompareBanner';
 import { SnapshotBanner } from './SnapshotBanner';
 import { RecentScans } from './RecentScans';
 import { SnapshotsMenu } from './SnapshotsMenu';
-import { CleanupQueue } from './DiscardPileDock';
+import { CleanupQueue } from './CleanupQueue';
 import { DuplicatesView } from './DuplicatesView';
 import { FileSearch } from './FileSearch';
 import { NodeDetailsPanel } from './NodeDetailsPanel';
