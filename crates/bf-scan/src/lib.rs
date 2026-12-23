@@ -58,8 +58,9 @@ use serde::Serialize;
 pub use auto::scan_auto;
 pub use cancel::CancelToken;
 pub use dupes::{
-    DuplicateOutcome, HashOptions, HashPhase, HashProgress, HashProgressFn, MAX_HASH_THREADS,
-    MIN_HASH_THREADS, PARTIAL_CHUNK, default_hash_threads, find_duplicates, native_path_of,
+    DuplicateOutcome, FileStamp, HashOptions, HashPhase, HashProgress, HashProgressFn,
+    MAX_HASH_THREADS, MIN_HASH_THREADS, PARTIAL_CHUNK, default_hash_threads, find_duplicates,
+    native_path_of,
 };
 #[cfg(windows)]
 pub use elevation::is_elevated;

@@ -289,6 +289,7 @@ pub async fn open_snapshot(
         tree,
         target: target.clone(),
         source: Source::Snapshot { created_unix_ms },
+        real_root: None,
     });
     drop_baseline(&state);
     drop_dupes(&state);
@@ -569,6 +570,7 @@ mod tests {
                 tree: Arc::new(tiny_tree()),
                 target: "C:".into(),
                 source,
+                real_root: None,
             });
             state.scan.lock().unwrap().id = 3;
         };

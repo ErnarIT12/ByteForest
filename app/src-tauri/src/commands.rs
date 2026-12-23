@@ -2,7 +2,7 @@
 
 use std::collections::HashMap;
 use std::panic::{AssertUnwindSafe, catch_unwind};
-use std::path::{Component, Path, PathBuf};
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use bf_core::{
@@ -255,6 +255,16 @@ fn scan_label(root: &ScanRoot) -> String {
     }
 }
 
+/// Where the scan root leads before the scan starts; a later move to the trash is refused when
+/// it leads elsewhere by then.
+fn real_root(root: &ScanRoot) -> Option<PathBuf> {
+    match root {
+        #[cfg(windows)]
+        ScanRoot::Volume(letter) => std::fs::canonicalize(format!("{letter}:\\")).ok(),
+        ScanRoot::Folder(path) => std::fs::canonicalize(path).ok(),
+    }
+}
+
 /// Lists the mounted volumes.
 #[tauri::command(async)]
 pub fn list_drives() -> Vec<VolumeSummary> {
@@ -438,8 +448,9 @@ fn run_scan(app: AppHandle, scan_id: u64, root: ScanRoot, token: CancelToken) {
     };
     let label = scan_label(&root);
     let outcome = catch_unwind(AssertUnwindSafe(|| {
+        let real_root = real_root(&root);
         let result = bf_scan::scan_auto(&root, &progress, &token);
-        finish_scan(&app, scan_id, &token, label, result)
+        finish_scan(&app, scan_id, &token, label, real_root, result)
     }));
     if outcome.is_err() {
         tracing::error!("scan {scan_id} panicked");
@@ -477,6 +488,7 @@ fn finish_scan(
     scan_id: u64,
     token: &CancelToken,
     label: String,
+    real_root: Option<PathBuf>,
     result: Result<(Tree, bf_scan::ScanStats), ScanError>,
 ) {
     match result {
@@ -501,6 +513,7 @@ fn finish_scan(
                             tree,
                             target: label,
                             source: Source::Live,
+                            real_root,
                         });
                         stored = true;
                     }
@@ -638,34 +651,7 @@ pub(crate) fn display_path(tree: &Tree, id: NodeId) -> String {
 }
 
 pub(crate) fn native_path(tree: &Tree, id: NodeId) -> Result<PathBuf, String> {
-    for item in lineage(tree, id) {
-        let name = tree.name(item);
-        if tree.flags(item).contains(NodeFlags::SYNTHETIC)
-            || name.contains('\u{fffd}')
-            || (item != tree.root() && {
-                let mut components = Path::new(name).components();
-                !matches!(components.next(), Some(Component::Normal(part)) if part == name)
-                    || components.next().is_some()
-            })
-            || (cfg!(windows) && item != tree.root() && name.contains(':'))
-        {
-            return Err("This entry has no usable filesystem path.".to_owned());
-        }
-    }
-
-    let path = PathBuf::from(display_path(tree, id));
-    #[cfg(windows)]
-    let path = if id == tree.root() && matches!(tree.name(id).as_bytes(), [_, b':']) {
-        PathBuf::from(format!("{}\\", tree.name(id)))
-    } else {
-        path
-    };
-
-    if path.is_absolute() {
-        Ok(path)
-    } else {
-        Err("This entry has no usable filesystem path.".to_owned())
-    }
+    native_path_of(tree, id).ok_or_else(|| "This entry has no usable filesystem path.".to_owned())
 }
 
 #[derive(Serialize)]
@@ -1892,6 +1878,7 @@ mod tests {
             tree,
             target: String::new(),
             source: Source::Live,
+            real_root: None,
         });
         assert_eq!(existing_node_path(&state, 7, id.0), Ok(file.clone()));
         assert!(existing_node_path(&state, 6, id.0).is_err());
@@ -2110,6 +2097,7 @@ mod tests {
             ],
             skipped: 2,
             bytes_read: 4000,
+            ..DuplicateOutcome::default()
         };
 
         let initial = build_duplicate_result(&tree, &outcome);
@@ -2155,6 +2143,7 @@ mod tests {
             source: Source::Snapshot {
                 created_unix_ms: 123,
             },
+            real_root: None,
         });
         assert_eq!(
             live_tree(&state, 5).err().as_deref(),
@@ -2170,6 +2159,7 @@ mod tests {
             tree: Arc::new(tiny_tree()),
             target: "C:".into(),
             source: Source::Live,
+            real_root: None,
         });
         assert!(live_tree(&state, 5).is_ok());
     }

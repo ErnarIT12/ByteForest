@@ -12,12 +12,12 @@
 //! or are cloud placeholders whose contents are not on the disk are skipped and counted; they
 //! never fail the search.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::fs::{File, Metadata};
 use std::io::{self, Read, Seek, SeekFrom};
 use std::path::{Component, Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
-use std::time::Instant;
+use std::time::{Instant, SystemTime};
 
 use bf_core::{
     DuplicateCandidates, DuplicateGroup, NodeFlags, NodeId, Tree, sort_duplicate_groups,
@@ -87,11 +87,30 @@ pub struct HashProgress {
 /// Callback that receives progress; it is called from the reader threads.
 pub type HashProgressFn<'a> = &'a (dyn Fn(HashProgress) + Sync);
 
+/// Size and modification time of a file. While both stay the same, the contents that were
+/// compared are taken to be the contents that are still there.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct FileStamp {
+    size: u64,
+    modified: Option<SystemTime>,
+}
+
+impl FileStamp {
+    pub fn of(meta: &Metadata) -> Self {
+        Self {
+            size: meta.len(),
+            modified: meta.modified().ok(),
+        }
+    }
+}
+
 /// Result of [`find_duplicates`].
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct DuplicateOutcome {
     /// Confirmed groups, most reclaimable space first.
     pub groups: Vec<DuplicateGroup>,
+    /// What every file in `groups` looked like when its contents were compared.
+    pub seen: HashMap<NodeId, FileStamp>,
     /// Candidates that were skipped: unreadable, changed since the scan, links, or cloud files
     /// whose contents are not on the disk.
     pub skipped: u64,
@@ -109,8 +128,8 @@ struct Item {
 
 /// What reading one file gave.
 enum Read1 {
-    /// The hash, and whether it covers the whole file.
-    Hashed([u8; 32], bool),
+    /// The hash, whether it covers the whole file, and the file it was read from.
+    Hashed([u8; 32], bool, FileStamp),
     Skipped,
     Cancelled,
 }
@@ -199,9 +218,32 @@ impl<'a> Meter<'a> {
     }
 }
 
+/// Whether Windows opens a file with exactly this name. It drops dots and spaces at the end
+/// (`report.` opens `report`) and reserves a few names for devices, so a path with such a name
+/// can lead to another file than the one the scan saw.
+fn windows_keeps_name(name: &str) -> bool {
+    if name.ends_with(['.', ' ']) {
+        return false;
+    }
+    let stem = name.split('.').next().unwrap_or(name).trim_end_matches(' ');
+    let stem = stem.to_ascii_uppercase();
+    let numbered = stem
+        .strip_prefix("COM")
+        .or_else(|| stem.strip_prefix("LPT"))
+        .is_some_and(|rest| {
+            let mut chars = rest.chars();
+            matches!(chars.next(), Some('0'..='9' | '¹' | '²' | '³')) && chars.next().is_none()
+        });
+    !numbered
+        && !matches!(
+            stem.as_str(),
+            "CON" | "PRN" | "AUX" | "NUL" | "CONIN$" | "CONOUT$"
+        )
+}
+
 /// The native path of a node, built only from the tree; `None` for entries that have no usable
-/// path (synthetic nodes, names that are not valid on the file system or lost characters
-/// while decoding).
+/// path (synthetic nodes, names that are not valid on the file system, that the system would
+/// change, or that lost characters while decoding).
 pub fn native_path_of(tree: &Tree, id: NodeId) -> Option<PathBuf> {
     let mut chain: Vec<NodeId> = std::iter::successors(Some(id), |&n| tree.parent(n)).collect();
     chain.reverse();
@@ -226,7 +268,7 @@ pub fn native_path_of(tree: &Tree, id: NodeId) -> Option<PathBuf> {
         let name = tree.name(node);
         if tree.flags(node).contains(NodeFlags::SYNTHETIC)
             || name.contains('\u{fffd}')
-            || (cfg!(windows) && name.contains(':'))
+            || (cfg!(windows) && (name.contains(':') || !windows_keeps_name(name)))
         {
             return None;
         }
@@ -279,9 +321,8 @@ pub fn find_duplicates(
     let items = keep_shared_sizes(items);
     if items.is_empty() {
         return Ok(DuplicateOutcome {
-            groups: Vec::new(),
             skipped,
-            bytes_read: 0,
+            ..DuplicateOutcome::default()
         });
     }
     let planned = |item: &Item| item.size.min(2 * PARTIAL_CHUNK);
@@ -306,16 +347,20 @@ pub fn find_duplicates(
         return Err(ScanError::Cancelled);
     }
 
+    let mut seen: HashMap<NodeId, FileStamp> = HashMap::new();
     let mut confirmed: HashMap<(u64, [u8; 32]), Vec<NodeId>> = HashMap::new();
     let mut by_partial: HashMap<(u64, [u8; 32]), Vec<Item>> = HashMap::new();
     for (item, result) in partial {
         match result {
             // Small files are hashed whole already; they skip step 3.
-            Read1::Hashed(hash, true) => confirmed
-                .entry((item.size, hash))
-                .or_default()
-                .push(item.id),
-            Read1::Hashed(hash, false) => {
+            Read1::Hashed(hash, true, stamp) => {
+                seen.insert(item.id, stamp);
+                confirmed
+                    .entry((item.size, hash))
+                    .or_default()
+                    .push(item.id);
+            }
+            Read1::Hashed(hash, false, _) => {
                 by_partial.entry((item.size, hash)).or_default().push(item)
             }
             Read1::Skipped => skipped += 1,
@@ -352,10 +397,13 @@ pub fn find_duplicates(
         }
         for (item, result) in full {
             match result {
-                Read1::Hashed(hash, _) => confirmed
-                    .entry((item.size, hash))
-                    .or_default()
-                    .push(item.id),
+                Read1::Hashed(hash, _, stamp) => {
+                    seen.insert(item.id, stamp);
+                    confirmed
+                        .entry((item.size, hash))
+                        .or_default()
+                        .push(item.id);
+                }
                 Read1::Skipped => skipped += 1,
                 Read1::Cancelled => return Err(ScanError::Cancelled),
             }
@@ -371,8 +419,11 @@ pub fn find_duplicates(
         })
         .collect();
     sort_duplicate_groups(&mut groups);
+    let grouped: HashSet<NodeId> = groups.iter().flat_map(|g| g.ids.iter().copied()).collect();
+    seen.retain(|id, _| grouped.contains(id));
     Ok(DuplicateOutcome {
         groups,
+        seen,
         skipped,
         bytes_read: bytes_read.load(Ordering::Relaxed),
     })
@@ -391,7 +442,7 @@ fn keep_shared_sizes(items: Vec<Item>) -> Vec<Item> {
 }
 
 /// Opens a candidate for reading after checking it is still the plain file the scan saw.
-fn open_checked(item: &Item) -> Option<File> {
+fn open_checked(item: &Item) -> Option<(File, FileStamp)> {
     let meta = std::fs::symlink_metadata(&item.path).ok()?;
     if !meta.file_type().is_file() || meta.len() != item.size || not_on_disk(&meta) {
         return None;
@@ -410,7 +461,7 @@ fn open_checked(item: &Item) -> Option<File> {
     }
     // The file may have been swapped between the two calls.
     let opened = file.metadata().ok()?;
-    (opened.is_file() && opened.len() == item.size).then_some(file)
+    (opened.is_file() && opened.len() == item.size).then(|| (file, FileStamp::of(&opened)))
 }
 
 /// Cloud placeholders (OneDrive, iCloud) whose contents would have to be downloaded first.
@@ -473,7 +524,7 @@ fn partial_hash(item: &Item, meter: &Meter<'_>, cancel: &CancelToken) -> Read1 {
     if cancel.is_cancelled() {
         return Read1::Cancelled;
     }
-    let Some(mut file) = open_checked(item) else {
+    let Some((mut file, stamp)) = open_checked(item) else {
         meter.file_done(planned, 0);
         return Read1::Skipped;
     };
@@ -507,7 +558,7 @@ fn partial_hash(item: &Item, meter: &Meter<'_>, cancel: &CancelToken) -> Read1 {
         Ok(read) => {
             meter.add_bytes(read);
             meter.file_done(planned, read);
-            Read1::Hashed(*hasher.finalize().as_bytes(), whole)
+            Read1::Hashed(*hasher.finalize().as_bytes(), whole, stamp)
         }
         Err(_) => {
             meter.file_done(planned, 0);
@@ -521,7 +572,7 @@ fn full_hash(item: &Item, meter: &Meter<'_>, cancel: &CancelToken) -> Read1 {
     if cancel.is_cancelled() {
         return Read1::Cancelled;
     }
-    let Some(mut file) = open_checked(item) else {
+    let Some((mut file, stamp)) = open_checked(item) else {
         meter.file_done(item.size, 0);
         return Read1::Skipped;
     };
@@ -554,5 +605,35 @@ fn full_hash(item: &Item, meter: &Meter<'_>, cancel: &CancelToken) -> Read1 {
     if read != item.size {
         return Read1::Skipped;
     }
-    Read1::Hashed(*hasher.finalize().as_bytes(), true)
+    Read1::Hashed(*hasher.finalize().as_bytes(), true, stamp)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn names_windows_would_change_have_no_path() {
+        for name in [
+            "report.", "report ", "a. .", "con", "NUL", "nul.txt", "Aux .log", "com1", "LPT9.dat",
+            "COM²", "conout$",
+        ] {
+            assert!(!windows_keeps_name(name), "{name:?}");
+        }
+        for name in [
+            "report",
+            ".gitignore",
+            " leading",
+            "a..b",
+            "console",
+            "com",
+            "com10",
+            "comx",
+            "nullable.rs",
+            "aux-data",
+            "отчёт.txt",
+        ] {
+            assert!(windows_keeps_name(name), "{name:?}");
+        }
+    }
 }

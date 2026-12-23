@@ -11,11 +11,11 @@ use tauri::State;
 
 use crate::commands::{
     SNAPSHOT_READ_ONLY, case_insensitive_names, current_tree, display_path, native_path,
-    node_id_checked, with_live_scan,
+    node_id_checked,
 };
 use crate::places;
 use crate::state::{AppState, Source};
-use crate::trash_target::{plan_batch, trash_path, trash_target_live};
+use crate::trash_target::{plan_batch_live, trash_path, trash_target_live};
 
 /// What `move_node_to_trash` removed from the tree.
 #[derive(Serialize, Debug, PartialEq, Eq)]
@@ -308,7 +308,7 @@ pub async fn move_nodes_to_trash(
     nodes: Vec<u32>,
 ) -> Result<BatchTrashResult, String> {
     checked_batch(&nodes)?;
-    let plan = with_live_scan(&state, scan_id, |tree| Ok(plan_batch(tree, &nodes)))?;
+    let plan = plan_batch_live(&state, scan_id, &nodes)?;
 
     let mut moved_ids = Vec::new();
     let mut failed = Vec::new();
