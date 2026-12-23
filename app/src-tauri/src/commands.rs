@@ -1,4 +1,8 @@
 //! IPC commands called by the front end, plus the pure helpers they rely on.
+//!
+//! A command that is neither an `async fn` nor marked `(async)` runs on the main thread, and
+//! the window stands still until it returns. Only commands that touch no disk and wait for no
+//! lock of a large result may do that.
 
 use std::collections::HashMap;
 use std::panic::{AssertUnwindSafe, catch_unwind};
@@ -303,7 +307,7 @@ fn existing_user_folders(
 
 /// Desktop, Downloads and Documents of the current user. The system resolves redirected known
 /// folders (for example a Documents folder moved to OneDrive); missing ones are left out.
-#[tauri::command]
+#[tauri::command(async)]
 pub fn user_folders(app: AppHandle) -> Vec<UserFolder> {
     let paths = app.path();
     existing_user_folders(vec![
@@ -595,7 +599,7 @@ pub fn get_children(
 }
 
 /// Details of one node.
-#[tauri::command]
+#[tauri::command(async)]
 pub fn get_node(state: State<'_, AppState>, node: u32) -> Result<NodeViewDto, String> {
     let (scan_id, tree) = current_scan(&state, None)?;
     let id = node_id_checked(&tree, node)?;
@@ -604,7 +608,7 @@ pub fn get_node(state: State<'_, AppState>, node: u32) -> Result<NodeViewDto, St
 }
 
 /// Full path of a node.
-#[tauri::command]
+#[tauri::command(async)]
 pub fn get_path(state: State<'_, AppState>, node: u32) -> Result<String, String> {
     let tree = current_tree(&state, None)?;
     let id = node_id_checked(&tree, node)?;
@@ -726,7 +730,7 @@ pub struct NodeDetails {
     protected: Option<Protection>,
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn node_details(
     state: State<'_, AppState>,
     scan_id: u64,
@@ -1307,7 +1311,7 @@ pub(crate) fn install_baseline(
 }
 
 /// Stops comparing with a snapshot.
-#[tauri::command]
+#[tauri::command(async)]
 pub fn clear_baseline(state: State<'_, AppState>) {
     drop_baseline(&state);
 }
