@@ -8,6 +8,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Added
 
+- Drop a folder anywhere on the window to scan it. While it hovers, ByteForest says what will happen; files, several items and network folders are refused with a reason. (Windows does not let anything be dropped while ByteForest runs as administrator.)
 - Moving many items to the Recycle Bin / Trash shows how far it is and can be stopped between two items. The rest stays selected.
 - A duplicate search goes on while you use another view. The status bar shows how far it is and leads back to it, and a notice says what it found. Filters and results are still there when you return, and the filters also after a new scan.
 

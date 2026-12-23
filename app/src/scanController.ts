@@ -34,7 +34,7 @@ export async function chooseFolderAndScan(): Promise<void> {
 }
 
 /** Selects the folder or drive at `path` and scans it. */
-async function scanFolder(path: string): Promise<void> {
+export async function scanFolder(path: string): Promise<void> {
   const location = locationOf(path);
   useAppStore.getState().setTarget(location);
   await runScan(scanTargetFor(location));

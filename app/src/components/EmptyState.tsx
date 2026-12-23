@@ -34,6 +34,8 @@ export function EmptyState() {
   const scanning = useAppStore((s) => s.scanning);
   const scanTarget = useAppStore((s) => s.scanTarget);
   const target = useAppStore((s) => s.target);
+  // Windows keeps other programs from dropping anything on an elevated window.
+  const canDrop = useAppStore((s) => s.isMac || s.elevated === false);
   const shownTarget = target === null ? null : scanTargetFor(target);
 
   const drive = useAppStore((s) => s.drives?.find((d) => (d.path ?? d.letter) === s.target));
@@ -65,6 +67,7 @@ export function EmptyState() {
                 <Icon icon={FolderOpen} />{strings.chooseFolder}
               </button>
             </div>
+            {canDrop && <p className="drop-hint">{strings.dropHint}</p>}
             <FastScanButton subtle />
           </>
         )}

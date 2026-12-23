@@ -5,6 +5,7 @@ mod app_folders;
 mod autosnap;
 mod commands;
 mod dialogs;
+mod dropped;
 mod dto;
 mod duplicates;
 #[cfg(windows)]
@@ -71,6 +72,7 @@ fn main() {
             commands::set_settings,
             app_folders::open_app_folder,
             dialogs::pick_folder,
+            dropped::is_local_folder,
             commands::user_folders,
             commands::save_snapshot,
             commands::export_report,
