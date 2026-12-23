@@ -40,34 +40,9 @@
   border-radius: var(--radius-panel);
   background: var(--surface);
 }
-.explorer-modes,
-.map-toolbar {
-  min-height: 44px;
-}
 
-/* Map toolbar and segmented controls */
+/* Segmented controls */
 
-.map-mode {
-  display: inline-flex;
-  align-items: center;
-  flex: none;
-  margin-left: auto;
-  height: 32px;
-  padding: 0 12px;
-  border: 1px solid var(--border);
-  border-radius: var(--radius);
-  background: var(--surface-raised);
-  box-shadow: var(--control-shadow);
-  color: var(--text);
-  font-size: 0.75rem;
-  font-weight: 500;
-  white-space: nowrap;
-  transition: background-color var(--ease-ui), border-color var(--ease-ui);
-}
-.map-mode:hover {
-  background: var(--hover);
-  border-color: var(--border-strong);
-}
 .segmented {
   display: inline-flex;
   flex: none;

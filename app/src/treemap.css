@@ -9,21 +9,19 @@
   min-height: 0;
 }
 .map-toolbar {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
+  display: grid;
   gap: 8px;
   padding: 8px 12px;
   background: var(--surface);
   border-bottom: 1px solid var(--border);
 }
+.map-toolbar > div { display: flex; flex-wrap: wrap; gap: 8px; min-width: 0; }
+.map-toolbar > div:first-child { flex-wrap: nowrap; }
 .breadcrumbs {
   display: flex;
   align-items: center;
   gap: 4px;
-  height: 32px;
-  flex: 1 1 100%;
-  order: -1;
+  flex: 1;
   min-width: 0;
   padding: 0 2px;
 }
@@ -41,7 +39,6 @@
   display: flex;
   align-items: center;
   min-width: 0;
-  flex-shrink: 1;
 }
 .breadcrumbs li:last-child {
   flex-shrink: 0;
@@ -60,7 +57,8 @@
   white-space: nowrap;
   transition: background-color var(--ease-ui), color var(--ease-ui);
 }
-button.crumb:hover {
+.crumb[aria-haspopup] { display: grid; flex: none; }
+button.crumb:is(:hover, [aria-expanded="true"]) {
   background: var(--hover);
   color: var(--text);
 }
