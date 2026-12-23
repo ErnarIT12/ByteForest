@@ -294,9 +294,22 @@ fn node_count_larger_than_payload_allows_is_rejected() {
 }
 
 #[test]
+fn the_header_alone_shows_that_there_is_no_room_for_the_nodes() {
+    // The shortest node takes ten bytes: parent, flags and four varints.
+    let dir = NodeFlags::DIR.bits();
+    let mut raw = Raw::new(&[(u32::MAX, dir, ""), (0, 0, ""), (0, 0, "")]);
+    assert_eq!(raw.payload.len(), 30);
+    assert_eq!(read_snapshot(raw.bytes().as_slice()).unwrap().tree.len(), 3);
+    raw.node_count = 4;
+    let err = read_snapshot_header(raw.bytes().as_slice()).unwrap_err();
+    assert!(matches!(err, SnapshotError::Corrupt(_)), "{err:?}");
+}
+
+#[test]
 fn node_count_larger_than_actual_nodes_is_rejected() {
     let mut raw = Raw::new(&good_nodes());
-    raw.node_count = 6; // plausible for the payload size, but only 3 nodes exist
+    raw.node_count = 4; // plausible for the payload size, but only 3 nodes exist
+    raw.payload.extend_from_slice(&[0; 9]);
     assert!(read_snapshot(raw.bytes().as_slice()).is_err());
 }
 

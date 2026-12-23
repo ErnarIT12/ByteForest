@@ -45,6 +45,8 @@ pub const MAX_NAME_LEN: usize = 32 * 1024;
 pub const MAX_NODE_COUNT: u32 = 100_000_000;
 /// Largest uncompressed payload accepted by default, in bytes.
 pub const MAX_PAYLOAD_LEN: u64 = 8 * 1024 * 1024 * 1024;
+/// Shortest encoded node, in bytes: parent, flags and four varints of one byte each.
+const MIN_NODE_LEN: u64 = 4 + 2 + 4;
 /// Largest uncompressed-to-compressed size ratio [`SnapshotLimits::for_compressed_len`]
 /// accepts. Generated 100k-node trees measure about 1.8x (random names) and 12x (a
 /// maximally repetitive tree, see the `snapshot_compression_ratio` test); 64 leaves about
@@ -366,7 +368,7 @@ fn read_header<R: Read>(
     if node_count > limits.max_nodes {
         return Err(SnapshotError::LimitExceeded("too many nodes"));
     }
-    if u64::from(node_count) > payload_len / 4 {
+    if u64::from(node_count) > payload_len / MIN_NODE_LEN {
         return Err(SnapshotError::Corrupt("node count exceeds payload size"));
     }
     Ok((
