@@ -1,4 +1,4 @@
-/* Context menu and the notice line of file actions. */
+/* Context menu, and what file actions have to say. */
 
 .context-menu {
   position: fixed;
@@ -71,13 +71,15 @@
   line-height: 1.4;
 }
 
+/* Two lines fit between the panels, whose buttons have to stay in reach, and the window's edge. */
 .action-notice {
   position: fixed;
   left: 50%;
-  bottom: 40px;
+  bottom: 4px;
   z-index: 50;
-  max-width: min(560px, calc(100vw - 32px));
-  padding: 8px 16px;
+  width: max-content;
+  max-width: min(880px, calc(100vw - 32px));
+  padding: 4px 16px;
   transform: translateX(-50%);
   border: 1px solid var(--border-strong);
   border-radius: var(--radius-lg);
