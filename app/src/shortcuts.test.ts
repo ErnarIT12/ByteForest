@@ -253,6 +253,15 @@ describe('quitting', () => {
     expect(api.quitApp).not.toHaveBeenCalled();
   });
 
+  it('has to be asked twice in the middle of a move', () => {
+    useDiscardPile.setState({ busy: true });
+    press({ key: 'q', ctrlKey: true });
+    expect(api.quitApp).not.toHaveBeenCalled();
+    expect(useFileActions.getState().notice).toBe(strings.quitWhileMoving);
+    press({ key: 'q', ctrlKey: true });
+    expect(api.quitApp).toHaveBeenCalledOnce();
+  });
+
   it('says so if it fails', async () => {
     api.quitApp.mockRejectedValue('no');
     press({ key: 'q', ctrlKey: true });
