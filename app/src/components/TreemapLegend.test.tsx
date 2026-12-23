@@ -24,15 +24,22 @@ describe('ColorLegend', () => {
     );
   });
 
-  it('names every age from the youngest to the oldest, and what has none', () => {
+  it('names every age from the youngest to the oldest', () => {
     const steps = AGE_LIMITS.length + 1;
     expect(strings.ageSteps).toHaveLength(steps);
     expect(strings.ageLimits).toHaveLength(AGE_LIMITS.length);
-    expect(entries(legend('age'))).toEqual([
-      ...strings.ageSteps.map((name, step) => [ageColor('light', step, 'file'), name]),
-      [ageColor('light', null, 'file'), strings.ageUnknown],
-    ]);
+    expect(entries(legend('age'))).toEqual(
+      strings.ageSteps.map((name, step) => [ageColor('light', step, 'file'), name]),
+    );
     expect(legend('age')).toContain(strings.legendAge);
+  });
+
+  it('names files without a date where there are any, and while they are singled out', () => {
+    const last = (html: string) => entries(html).at(-1);
+    const entry = [ageColor('light', null, 'file'), strings.ageUnknown];
+    expect(last(legend('age', [], { unknown: 1024 }))).toEqual([entry[0], `${entry[1]}1.0 KB`]);
+    expect(last(legend('age', ['unknown']))).toEqual(entry);
+    expect(entries(legend('age', [], { unknown: 0 }))).toHaveLength(strings.ageSteps.length);
   });
 
   it('is left out when the colors only tell folders apart', () => {
