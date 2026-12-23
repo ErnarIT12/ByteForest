@@ -39,10 +39,11 @@ export function OverviewResourcesCard({ data }: { data: SystemOverview | null })
         </div>
         <div className="resource-stat">
           <span>{strings.overviewMemory}</span>
-          <strong>{data ? formatBytes(data.mem_used_bytes) : '—'}
-            {data && <small> of {formatBytes(data.mem_total_bytes).replace('.0 ', ' ')}</small>}
+          <strong>
+            <span>{data ? formatBytes(data.mem_used_bytes) : '—'}</span>{' '}
+            {data && <small>{strings.overviewMemoryOf(formatBytes(data.mem_total_bytes).replace('.0 ', ' '))}</small>}
           </strong>
-          <small>{data ? `${formatWholePercent(memPct)} used` : strings.overviewSampling}</small>
+          <small>{data ? strings.overviewUsed(formatWholePercent(memPct)) : strings.overviewSampling}</small>
         </div>
         {storageDrives.map((drive) => {
           const name = driveName(drive);
@@ -54,7 +55,7 @@ export function OverviewResourcesCard({ data }: { data: SystemOverview | null })
               type="button"
               className="resource-drive"
               disabled={scanning}
-              aria-label={`${strings.overviewScanDrive(name)}, ${formatWholePercent(pct)} used`}
+              aria-label={`${strings.overviewScanDrive(name)}, ${strings.overviewUsed(formatWholePercent(pct))}`}
               title={`${strings.overviewScanDrive(name)} (${capacity})`}
               onClick={() => scanDrive(drive)}
             >
