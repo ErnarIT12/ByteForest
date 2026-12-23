@@ -3,16 +3,26 @@
  * one table; keys of a list, the tree or the map are handled there.
  */
 import { useDupesSearch } from './dupesSearch';
+import { findFiles } from './fileSearch';
 import { heldBy, isCovered } from './interlock';
 import { isPressed, isTypingTarget, type Chord } from './keys';
 import { useNavHistory } from './navHistory';
 import { requestQuit } from './quit';
-import { refresh } from './scanController';
-import { useAppStore } from './store';
+import { chooseFolderAndScan, refresh } from './scanController';
+import { useAppStore, type AppStore } from './store';
 import { strings } from './strings';
+import { VIEWS, openView } from './views';
 import { isReloadKey } from './webviewGuard';
 
-export type ShortcutId = 'back' | 'forward' | 'up' | 'refresh' | 'quit';
+export type ShortcutId =
+  | 'back'
+  | 'forward'
+  | 'up'
+  | 'refresh'
+  | 'folder'
+  | 'find'
+  | 'quit'
+  | AppStore['resultView'];
 
 export interface Shortcut {
   id: ShortcutId;
@@ -27,7 +37,9 @@ export interface Shortcut {
   run(): void;
 }
 
+const everywhere = (...chords: Chord[]) => ({ windows: chords, mac: chords });
 const go = (direction: 'back' | 'forward') => () => void useNavHistory.getState().step(direction);
+const hasResult = () => useAppStore.getState().root !== null;
 
 export const SHORTCUTS: readonly Shortcut[] = [
   {
@@ -52,6 +64,21 @@ export const SHORTCUTS: readonly Shortcut[] = [
     applies: () => useAppStore.getState().resultView === 'map',
     run: () => useAppStore.getState().goUp(),
   },
+  ...VIEWS.map((view, i): Shortcut => ({
+    id: view.id,
+    label: view.label,
+    ...everywhere({ key: String(i + 1), mod: true }),
+    applies: () => !view.ofScan || hasResult(),
+    run: () => openView(view.id),
+  })),
+  {
+    id: 'find',
+    label: strings.findFiles,
+    ...everywhere({ key: 'f', mod: true }),
+    applies: hasResult,
+    run: findFiles,
+  },
+  { id: 'folder', label: strings.chooseFolder, ...everywhere({ key: 'o', mod: true }), run: () => void chooseFolderAndScan() },
   {
     id: 'refresh',
     label: strings.rescan,
@@ -61,14 +88,8 @@ export const SHORTCUTS: readonly Shortcut[] = [
     applies: () => !heldBy() && !useDupesSearch.getState().job,
     run: refresh,
   },
-  {
-    id: 'quit',
-    label: strings.quitApp,
-    windows: [{ key: 'q', mod: true }],
-    mac: [{ key: 'q', mod: true }],
-    always: true,
-    run: requestQuit,
-  },
+  { id: 'settings', label: strings.settings, ...everywhere({ key: ',', mod: true }), run: () => openView('settings') },
+  { id: 'quit', label: strings.quitApp, ...everywhere({ key: 'q', mod: true }), always: true, run: requestQuit },
 ];
 
 export const shortcut = (id: ShortcutId) => SHORTCUTS.find((s) => s.id === id)!;

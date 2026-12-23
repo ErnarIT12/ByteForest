@@ -1,3 +1,4 @@
+import { useShortcutHint } from '../hooks/useShortcutHint';
 import { useAppStore } from '../store';
 import { strings } from '../strings';
 import { ArrowUp, ChevronRight, Icon } from './Icon';
@@ -7,6 +8,7 @@ export function Breadcrumbs() {
   const path = useAppStore((s) => s.focusPath);
   const setFocus = useAppStore((s) => s.setFocus);
   const goUp = useAppStore((s) => s.goUp);
+  const hint = useShortcutHint('up');
 
   return (
     <nav className="breadcrumbs" aria-label={strings.breadcrumbsLabel}>
@@ -14,9 +16,9 @@ export function Breadcrumbs() {
         type="button"
         className="icon-btn"
         aria-label={strings.up}
-        title={strings.up}
-        disabled={path.length <= 1}
+        aria-disabled={path.length <= 1}
         onClick={goUp}
+        {...hint}
       >
         <Icon icon={ArrowUp} />
       </button>

@@ -148,6 +148,19 @@ export const useFileSearch = create<FileSearch>()((set, get) => {
   };
 });
 
+/** The id of the field for a part of the name. */
+export const NAME_FIELD = 'file-name';
+
+/** Opens the screen with the cursor in the field for the name. */
+export function findFiles(): void {
+  useAppStore.setState({ resultView: 'files' });
+  requestAnimationFrame(() => {
+    const field = document.getElementById(NAME_FIELD) as HTMLInputElement | null;
+    field?.focus();
+    field?.select();
+  });
+}
+
 /** Opens the screen for what is in `folder`, which can be the root of the scan. */
 export function openFilesIn(
   folder: { id: number; name: string },

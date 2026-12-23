@@ -835,7 +835,8 @@ async function setThemeViaSettings(cdp, targetTheme) {
 }
 
 async function clickSidebarView(cdp, title) {
-  const sel = `button.sidebar-item[title=${JSON.stringify(title)}]`;
+  // The tooltip goes on with the shortcut.
+  const sel = `button.sidebar-item[title^=${JSON.stringify(title)}]`;
   await cdp.waitFor(`document.querySelector(${JSON.stringify(sel)})`, { label: `sidebar "${title}"` });
   await cdp.evaluate(`document.querySelector(${JSON.stringify(sel)}).click()`);
 }
@@ -1182,23 +1183,23 @@ async function main() {
     let scanStartMethod = '--scan';
     let hasResult = false;
     for (let i = 0; i < 20; i++) {
-      hasResult = await cdp.evaluate(`Boolean(document.querySelector('button[title="Largest files"]'))`);
+      hasResult = await cdp.evaluate(`Boolean(document.querySelector('button[title^="Largest files"]'))`);
       if (hasResult) break;
       await pause(150);
     }
     if (!hasResult) {
       scanStartMethod = 'pick_folder mock via Choose folder…';
-      await cdp.waitFor(`document.querySelector('button[title="Choose folder…"]')`, {
+      await cdp.waitFor(`document.querySelector('button[title^="Choose folder…"]')`, {
         label: 'Choose folder button',
       });
-      await cdp.evaluate(`document.querySelector('button[title="Choose folder…"]').click()`);
+      await cdp.evaluate(`document.querySelector('button[title^="Choose folder…"]').click()`);
     }
     console.log(`Scan started via: ${scanStartMethod}`);
 
     // Wait for scan completion and treemap render.
     try {
       await cdp.waitFor(
-        `Boolean(document.querySelector('button[title="Largest files"]')) && !document.querySelector('button[title="Cancel"]')`,
+        `Boolean(document.querySelector('button[title^="Largest files"]')) && !document.querySelector('button[title="Cancel"]')`,
         { timeoutMs: 15000, label: 'scan finished' },
       );
     } catch (err) {

@@ -301,6 +301,7 @@ export const strings = {
   noExtension: 'No extension',
   otherExtensions: 'Other extensions',
   filesTitle: 'Largest files',
+  findFiles: 'Find files',
   searchKind: 'What to list',
   searchKinds: { files: 'Files', folders: 'Folders' },
   searchName: (folders: boolean) => (folders ? 'Folder name' : 'File name'),
@@ -683,6 +684,7 @@ export const strings = {
   dupesShowInMap: (name: string) => `Show in disk map: ${name}`,
 
   // View switch
+  mapTitle: 'Disk map',
   mapViewLabel: 'Disk map',
   mapViewTreemap: 'Treemap',
   mapViewSunburst: 'Sunburst',

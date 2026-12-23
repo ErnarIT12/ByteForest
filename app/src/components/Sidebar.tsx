@@ -5,19 +5,16 @@ import { formatBytes, formatCount, formatInt } from '../format';
 import { useDiscardSync } from '../hooks/useDiscardSync';
 import { setSidebarCollapsed, useSidebarCollapsed } from '../hooks/useSidebarCollapsed';
 import { useMediaQuery } from '../hooks/useMediaQuery';
+import { useShortcutHint } from '../hooks/useShortcutHint';
 import { watchAutoSnapshots } from '../autoSnapshots';
 import { chooseFolderAndScan, openLocation } from '../scanController';
 import { driveName, folderLabel } from '../scanTargets';
 import { DRIVE_WARN_PCT } from '../overviewModel';
 import { useAppStore } from '../store';
 import { strings } from '../strings';
+import { VIEWS, openView, type View } from '../views';
 import {
-  Activity,
   ChevronsLeft,
-  Copy,
-  Trash2,
-  History,
-  LayoutGrid,
   Download,
   FileText,
   Folder,
@@ -34,14 +31,6 @@ import { TreeGlyph } from './TreeGlyph';
 
 /** Prefer the icon rail on compact windows unless the user expands it. */
 export const SIDEBAR_NARROW_QUERY = '(max-width: 1099px)';
-
-const SCAN_VIEWS = [
-  { label: 'Disk map', icon: LayoutGrid, viewId: 'map' },
-  { label: 'Largest files', icon: FileText, viewId: 'files' },
-  { label: strings.dupesTitle, icon: Copy, viewId: 'dupes' },
-  { label: 'Scan history', icon: History, viewId: 'history' },
-  { label: strings.cleanupTitle, icon: Trash2, viewId: 'cleanup' },
-] as const;
 
 interface Location {
   /** Value stored as the target: a drive letter or a folder path. */
@@ -102,36 +91,24 @@ function QueuedCount() {
   );
 }
 
+function ViewButton({ view: { id, label, icon } }: { view: View }) {
+  const current = useAppStore((s) => s.resultView === id);
+  const hint = useShortcutHint(id);
+  return (
+    <button type="button" className="sidebar-item" aria-current={current ? 'page' : undefined}
+      onClick={() => openView(id)} {...hint}>
+      <Icon icon={icon} className="sidebar-icon" />
+      <span className="sidebar-text">{label}</span>
+      {id === 'cleanup' && <QueuedCount />}
+    </button>
+  );
+}
+
 function ScanViews() {
   const hasScan = useAppStore((s) => s.root !== null);
-  const view = useAppStore((s) => s.resultView);
-  const onOverview = view === 'overview';
   return (
     <section className="sidebar-section" aria-label="Workspace views">
-      <button
-        type="button"
-        className="sidebar-item"
-        title={strings.overviewTitle}
-        aria-current={onOverview ? 'page' : undefined}
-        onClick={() => useAppStore.setState({ resultView: 'overview' })}
-      >
-        <Icon icon={Activity} className="sidebar-icon" />
-        <span className="sidebar-text">{strings.overviewTitle}</span>
-      </button>
-      {SCAN_VIEWS.filter(({ viewId }) => hasScan || viewId === 'map').map(({ label, icon, viewId }) => (
-          <button
-            key={label}
-            type="button"
-            className="sidebar-item"
-            title={label}
-            aria-current={view === viewId ? 'page' : undefined}
-            onClick={() => useAppStore.setState({ resultView: viewId })}
-          >
-            <Icon icon={icon} className="sidebar-icon" />
-            <span className="sidebar-text">{label}</span>
-            {viewId === 'cleanup' && <QueuedCount />}
-          </button>
-        ))}
+      {VIEWS.filter(({ ofScan }) => hasScan || !ofScan).map((view) => <ViewButton key={view.id} view={view} />)}
     </section>
   );
 }
@@ -170,15 +147,16 @@ function LocationList({ locations, target, onChoose }: {
 
 function SettingsNavButton() {
   const onSettings = useAppStore((s) => s.resultView === 'settings');
+  const hint = useShortcutHint('settings');
   return (
     <div className="settings">
       <button
         type="button"
         className="sidebar-item"
-        title={strings.settings}
         aria-label={strings.settings}
         aria-current={onSettings ? 'page' : undefined}
-        onClick={() => useAppStore.setState({ resultView: 'settings' })}
+        onClick={() => openView('settings')}
+        {...hint}
       >
         <Icon icon={SettingsGlyph} className="sidebar-icon" />
         <span className="sidebar-text">{strings.settings}</span>
@@ -196,6 +174,7 @@ export function Sidebar() {
   const isMac = useAppStore((s) => s.isMac);
   const collapsed = useSidebarCollapsed();
   const narrow = useMediaQuery(SIDEBAR_NARROW_QUERY);
+  const folderHint = useShortcutHint('folder');
   const [compactOverride, setCompactOverride] = useState({ narrow, expanded: false });
   const compactExpanded = compactOverride.narrow === narrow ? compactOverride.expanded : false;
   const rail = narrow ? !compactExpanded : collapsed;
@@ -262,8 +241,8 @@ export function Sidebar() {
           ) : (
             <LocationList locations={locations} target={target} onChoose={openLocation} />
           )}
-          <button type="button" className="sidebar-item sidebar-action" title={strings.chooseFolder}
-            onClick={chooseFolderAndScan}>
+          <button type="button" className="sidebar-item sidebar-action"
+            onClick={chooseFolderAndScan} {...folderHint}>
             <Icon icon={FolderOpen} className="sidebar-icon" />
             <span className="sidebar-text">
               <span className="sidebar-name">{strings.chooseFolder}</span>
