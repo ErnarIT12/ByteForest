@@ -242,9 +242,9 @@
 .chevron.open {
   transform: rotate(90deg);
 }
-.kind-icon {
-  flex: none;
-}
+.kind-icon { flex: none; }
+/* The icon of a program lies in a box of its own. */
+span.kind-icon { display: grid; }
 .queued-mark {
   flex: none;
   margin-left: 8px;

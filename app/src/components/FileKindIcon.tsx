@@ -36,7 +36,7 @@ function ApplicationIcon({ node }: { node: number }) {
     observer.observe(ref.current);
     return () => { alive = false; observer.disconnect(); };
   }, [scan, node]);
-  return <span ref={ref} className="kind-icon" aria-hidden="true">{src
+  return <span ref={ref} className="kind-icon file" aria-hidden="true">{src
     ? <img src={src} width="16" height="16" alt="" onError={() => setSrc('')} />
     : <Icon icon={AppWindow} />}</span>;
 }
