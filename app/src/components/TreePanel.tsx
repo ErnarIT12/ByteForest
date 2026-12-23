@@ -8,6 +8,7 @@ import { guardWritable } from '../readOnly';
 import { useDiscardPile } from '../discardPile';
 import { useFileActions } from '../fileActions';
 import { treeRowHeight } from '../settingsModel';
+import { TREE_ID } from '../showNode';
 import { useAppStore } from '../store';
 import { strings } from '../strings';
 import { MoreRow, TreeRow } from './TreeRow';
@@ -64,13 +65,6 @@ export function TreePanel({ root, scanId }: { root: NodeView; scanId: number }) 
       alive = false;
     };
   }, [reveal, revealPath]);
-
-  // The list that asked to show an item here is gone, and the focus with it: go on in the tree.
-  useEffect(() => {
-    if (reveal?.positions && document.activeElement === document.body) {
-      scrollRef.current?.focus({ preventScroll: true });
-    }
-  }, [reveal]);
 
   useEffect(() => {
     if (!scrollTarget || scrolledTo.current === scrollTarget) return;
@@ -217,6 +211,7 @@ export function TreePanel({ root, scanId }: { root: NodeView; scanId: number }) 
       </div>
       <div
         ref={scrollRef}
+        id={TREE_ID}
         className="tree-scroll"
         role="tree"
         aria-label={strings.treeLabel}

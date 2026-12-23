@@ -68,7 +68,7 @@ export interface RevealRequest {
   seq: number;
   positions?: (number | null)[];
   filename?: string;
-  /** Switch the explorer back to the folder tree (the request came from outside it). */
+  /** Brings the folder tree on screen if the map or the list of changes has its place. */
   showTree?: boolean;
 }
 
@@ -157,7 +157,8 @@ interface AppActions {
   goUp(): void;
   /** Selects `path`'s last node and asks the tree to expand the path to it. */
   revealNode(path: number[]): void;
-  revealSearchResult(scanId: number, steps: LocationStep[], opts?: { showTree?: boolean }): void;
+  /** Selects the item at the end of `steps` on the map and in the folder tree. */
+  revealSearchResult(scanId: number, steps: LocationStep[]): void;
   /** Opens the folder at the end of `steps` on the map. Nothing is selected in it. */
   showFolder(scanId: number, steps: LocationStep[]): void;
   /** Applies a successful move to the trash: totals, focus, selection and view refresh. */
@@ -465,7 +466,7 @@ export const useAppStore = create<AppStore>()((set, get) => ({
     }));
   },
 
-  revealSearchResult: (scanId, steps, opts) => {
+  revealSearchResult: (scanId, steps) => {
     const s = get();
     if (s.resultScanId !== scanId || steps.length < 2) return;
     const file = steps[steps.length - 1];
@@ -479,7 +480,7 @@ export const useAppStore = create<AppStore>()((set, get) => ({
         path: steps.map((step) => step.id),
         positions: steps.map((step) => step.position),
         filename: file.name,
-        showTree: opts?.showTree,
+        showTree: true,
         seq: (s.reveal?.seq ?? 0) + 1,
       },
     });

@@ -18,6 +18,7 @@ import { recallQueue, rememberQueue, type QueueLoss } from './discardMemory';
 import { addIds, affectsMore, leftOut, pruneIds, removeIds, type DiscardOutcome } from './discardModel';
 import { refreshDrives } from './drives';
 import { useSettingsStore } from './hooks/useSettings';
+import { showNode } from './showNode';
 import { canChangeDisk, moveBlockedReason } from './snapshotsModel';
 import { useAppStore } from './store';
 
@@ -315,8 +316,7 @@ export async function showInTree(id: number): Promise<void> {
   const scanId = useDiscardPile.getState().scanId;
   if (scanId === null) return;
   try {
-    const steps = await locateNode(scanId, id);
-    useAppStore.getState().revealSearchResult(scanId, steps, { showTree: true });
+    await showNode(scanId, id);
   } catch {
     // The item is gone; the next refresh drops it from the pile.
     void useDiscardPile.getState().refresh();
