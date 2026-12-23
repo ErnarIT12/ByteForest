@@ -2,7 +2,8 @@ use std::io::Write;
 
 use bf_core::{
     EntryRecord, NodeFlags, NodeId, SnapshotError, SnapshotLimits, Tree, TreeBuilder,
-    read_snapshot, read_snapshot_header, read_snapshot_with_limits, write_snapshot,
+    read_snapshot, read_snapshot_header, read_snapshot_total, read_snapshot_with_limits,
+    write_snapshot,
 };
 use flate2::Compression;
 use flate2::write::DeflateEncoder;
@@ -540,6 +541,42 @@ fn header_reports_label_time_and_counts_without_reading_the_payload() {
     let full = read_snapshot(bytes.as_slice()).unwrap();
     assert_eq!(full.label, header.label);
     assert_eq!(full.created_unix_ms, header.created_unix_ms);
+}
+
+#[test]
+fn the_total_is_that_of_the_whole_tree() {
+    let mut tree = sample();
+    let gone = tree.children_ids(tree.root()).next().unwrap();
+    for _ in 0..2 {
+        let bytes = encode(&tree);
+        let (header, total) =
+            read_snapshot_total(bytes.as_slice(), SnapshotLimits::default()).unwrap();
+        assert_eq!(header.label, "C:\\data");
+        assert_eq!(total, tree.total(tree.root()));
+        assert_eq!(total.files + total.dirs + 1, u64::from(header.node_count));
+        // The second time without one of the folders.
+        let _ = tree.remove_subtree(gone);
+    }
+}
+
+#[test]
+fn the_total_of_a_damaged_snapshot_is_an_error() {
+    let bytes = encode(&sample());
+    let total = |bytes: &[u8]| read_snapshot_total(bytes, SnapshotLimits::default());
+    for cut in 0..bytes.len() {
+        assert!(total(&bytes[..cut]).is_err(), "{cut}");
+    }
+    let mut raw = Raw::new(&good_nodes());
+    raw.crc = Some(1);
+    assert!(matches!(
+        total(&raw.bytes()),
+        Err(SnapshotError::ChecksumMismatch)
+    ));
+    let orphan = Raw::new(&[(NONE, DIR, "root"), (0, 0, "file"), (1, 0, "below a file")]);
+    assert!(matches!(
+        total(&orphan.bytes()),
+        Err(SnapshotError::Corrupt(_))
+    ));
 }
 
 #[test]
