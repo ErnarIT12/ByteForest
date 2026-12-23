@@ -1,5 +1,6 @@
 import { useEffect, useLayoutEffect, useRef } from 'react';
 import { clampMenuPosition, nextEnabledIndex, type MenuEntry, type MenuKey } from '../contextMenu';
+import { coverWindow } from '../interlock';
 import './contextMenu.css';
 
 interface Props {
@@ -23,6 +24,8 @@ export function ContextMenu({ x, y, label, entries, onSelect, onClose }: Props) 
     onCloseRef.current = onClose;
   });
   const enabled = entries.flatMap((e) => (e.type === 'item' ? [!e.disabled] : []));
+
+  useLayoutEffect(coverWindow, []);
 
   // Keep the menu inside the window and focus its first usable entry.
   useLayoutEffect(() => {

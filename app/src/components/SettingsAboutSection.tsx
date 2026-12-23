@@ -1,7 +1,9 @@
 import { useState } from 'react';
 import pkg from '../../package.json';
 import { openAppFolder, type AppFolder } from '../api';
-import { requestQuit } from '../quitShortcut';
+import { chordText } from '../keys';
+import { requestQuit } from '../quit';
+import { shortcut } from '../shortcuts';
 import { useAppStore } from '../store';
 import { strings } from '../strings';
 import { FolderOpen, Icon, LogOut } from './Icon';
@@ -67,10 +69,10 @@ export function SettingsAboutSection() {
       )}
 
       <SettingsRow label={strings.quitApp} description={strings.settingsQuitDesc}>
-        <button type="button" className="quit-row" onClick={() => void requestQuit()}>
+        <button type="button" className="quit-row" onClick={requestQuit}>
           <Icon icon={LogOut} />
           <span>{strings.quitApp}</span>
-          <kbd>{isMac ? strings.quitKeys.mac : strings.quitKeys.windows}</kbd>
+          <kbd>{chordText(shortcut('quit')[isMac ? 'mac' : 'windows'][0], isMac)}</kbd>
         </button>
       </SettingsRow>
     </SettingsSection>

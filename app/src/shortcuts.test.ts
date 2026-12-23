@@ -1,50 +1,203 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-vi.mock('./api', async (importOriginal) => ({ ...(await importOriginal<object>()), quitApp: vi.fn() }));
+const api = vi.hoisted(() => ({
+  startScan: vi.fn(), listDrives: vi.fn(), quitApp: vi.fn(),
+}));
+vi.mock('./api', async (importOriginal) => ({ ...(await importOriginal<object>()), ...api }));
 
-import type { NodeDetails } from './api';
+import type { DiscardSummary, NodeView } from './api';
+import { useDiscardPile } from './discardPile';
+import { useDupesSearch } from './dupesSearch';
 import { useFileActions } from './fileActions';
-import { handleShortcut } from './shortcuts';
+import { coverWindow } from './interlock';
+import { chordText } from './keys';
+import { SHORTCUTS, handleShortcut, shortcut } from './shortcuts';
 import { useAppStore } from './store';
+import { strings } from './strings';
 
+const app = () => useAppStore.getState();
 const crumbs = [{ id: 0, name: 'C:' }, { id: 1, name: 'Users' }, { id: 2, name: 'Demo' }];
 
-function press(init: Partial<KeyboardEvent> = {}) {
+/** Presses a key; tells whether the web view is kept from doing something of its own with it. */
+function press(init: Partial<KeyboardEvent>) {
   const event = new Event('keydown', { cancelable: true });
-  const values = { key: 'Backspace', ctrlKey: false, metaKey: false, altKey: false, shiftKey: false, ...init };
+  const values = {
+    key: '', code: '', ctrlKey: false, metaKey: false, altKey: false, shiftKey: false, repeat: false,
+    isComposing: false, target: null, ...init,
+  };
   for (const [name, value] of Object.entries(values)) Object.defineProperty(event, name, { value });
   handleShortcut(event as unknown as KeyboardEvent);
   return event.defaultPrevented;
 }
-const focus = () => useAppStore.getState().focusId;
+
+const inField = { target: { tagName: 'INPUT', type: 'search' } as unknown as EventTarget };
+const onCheckbox = { target: { tagName: 'INPUT', type: 'checkbox' } as unknown as EventTarget };
 
 beforeEach(() => {
-  useAppStore.getState().reset();
-  useAppStore.setState({ resultView: 'map', focusId: 2, focusPath: crumbs });
-  useFileActions.setState({ confirm: null });
+  vi.clearAllMocks();
+  api.startScan.mockResolvedValue(2);
+  api.listDrives.mockResolvedValue([]);
+  api.quitApp.mockResolvedValue(undefined);
+  app().reset();
+  useAppStore.setState({
+    root: { id: 0, name: 'Demo' } as NodeView, rootId: 0, resultScanId: 1, resultTarget: 'C:\\Demo',
+    resultView: 'map', focusId: 2, focusPath: crumbs, isMac: false,
+  });
+  useDiscardPile.setState({ busy: false, confirming: null });
+  useFileActions.setState({ confirm: null, notice: '' });
+  useDupesSearch.setState({ job: null });
+});
+
+describe('the table of shortcuts', () => {
+  it('has a combination for one thing only', () => {
+    for (const isMac of [false, true]) {
+      const all = SHORTCUTS.flatMap((s) => s[isMac ? 'mac' : 'windows'].map((chord) => chordText(chord, isMac)));
+      expect(new Set(all).size).toBe(all.length);
+    }
+  });
+
+  it('names what the window is known by', () => {
+    const hint = (id: Parameters<typeof shortcut>[0]) =>
+      [chordText(shortcut(id).windows[0], false), chordText(shortcut(id).mac[0], true)];
+    expect(hint('refresh')).toEqual(['F5', '⌘R']);
+    expect(hint('quit')).toEqual(['Ctrl+Q', '⌘Q']);
+  });
+});
+
+describe('a shortcut', () => {
+  it('works where nothing is typed, such as on a checkbox', () => {
+    press({ key: 'Backspace', ...onCheckbox });
+    expect(app().focusId).toBe(1);
+  });
+
+  it('is nothing in a text field, while a word is composed, or if a view has taken the key', () => {
+    for (const more of [inField, { isComposing: true }, { defaultPrevented: true }]) {
+      press({ key: 'Backspace', ...more });
+      press({ key: 'q', ctrlKey: true, ...more });
+    }
+    expect(app().focusId).toBe(2);
+    expect(api.quitApp).not.toHaveBeenCalled();
+  });
+
+  it('is nothing while a dialog or a menu is open', () => {
+    const uncover = coverWindow();
+    press({ key: 'Backspace' });
+    press({ key: 'F5' });
+    expect(app().focusId).toBe(2);
+    expect(api.startScan).not.toHaveBeenCalled();
+    uncover();
+    press({ key: 'Backspace' });
+    expect(app().focusId).toBe(1);
+  });
+
+  it('happens once, however long the keys are held', () => {
+    expect(press({ key: 'Backspace', repeat: true })).toBe(true);
+    expect(app().focusId).toBe(2);
+  });
 });
 
 describe('Backspace', () => {
   it('goes up one folder on the map', () => {
-    expect(press()).toBe(true);
-    expect(focus()).toBe(1);
+    expect(press({ key: 'Backspace' })).toBe(true);
+    expect(app().focusId).toBe(1);
   });
 
   it('does nothing where no map is to be seen', () => {
     for (const resultView of ['overview', 'files', 'dupes', 'history', 'cleanup', 'settings'] as const) {
       useAppStore.setState({ resultView });
-      expect(press()).toBe(false);
+      expect(press({ key: 'Backspace' })).toBe(false);
     }
-    expect(focus()).toBe(2);
+    expect(app().focusId).toBe(2);
+  });
+});
+
+describe('the reload keys', () => {
+  it.each([
+    ['F5', { key: 'F5' }],
+    ['Ctrl+F5', { key: 'F5', ctrlKey: true }],
+    ['Ctrl+R', { key: 'r', code: 'KeyR', ctrlKey: true }],
+    ['Ctrl+Shift+R', { key: 'R', code: 'KeyR', ctrlKey: true, shiftKey: true }],
+    ['Cmd+R', { key: 'r', code: 'KeyR', metaKey: true }],
+    ['Ctrl+R on a Russian layout', { key: 'к', code: 'KeyR', ctrlKey: true }],
+    ['the refresh key', { key: 'BrowserRefresh' }],
+  ])('%s scans the shown location again', (_name, init) => {
+    expect(press(init)).toBe(true);
+    expect(api.startScan).toHaveBeenCalledExactlyOnceWith('C:\\Demo');
   });
 
-  it('belongs to text fields, to open questions and to views that took it already', () => {
-    press({ target: { tagName: 'INPUT' } as unknown as EventTarget });
-    press({ ctrlKey: true });
-    press({ metaKey: true });
-    press({ defaultPrevented: true });
-    useFileActions.setState({ confirm: { scanId: 1, details: {} as NodeDetails, busy: false } });
-    press();
-    expect(focus()).toBe(2);
+  it('are not mistaken for others', () => {
+    for (const init of [
+      { key: 'r', code: 'KeyR' },
+      { key: 'r', code: 'KeyR', ctrlKey: true, altKey: true },
+      { key: 't', code: 'KeyT', ctrlKey: true },
+      { key: 'F6' },
+    ]) {
+      expect(press(init)).toBe(false);
+    }
+    expect(api.startScan).not.toHaveBeenCalled();
+  });
+
+  it('never reload the page and never interrupt anything', () => {
+    const quiet = (init: Partial<KeyboardEvent> = {}) => {
+      expect(press({ key: 'F5', ...init })).toBe(true);
+      expect(api.startScan).not.toHaveBeenCalled();
+    };
+    quiet({ repeat: true });
+    quiet({ isComposing: true });
+    quiet(inField);
+    useDiscardPile.setState({ busy: true });
+    quiet();
+    useDiscardPile.setState({ busy: false, confirming: { count: 1 } as DiscardSummary });
+    quiet();
+    useDiscardPile.setState({ confirming: null });
+    useDupesSearch.setState({ job: { id: 1, started: Promise.resolve(), progress: null, cancelling: false } });
+    quiet();
+    useDupesSearch.setState({ job: null });
+    useAppStore.setState({ scanning: true });
+    quiet();
+    useAppStore.setState({ scanning: false, resultView: 'settings' });
+    quiet();
+    useAppStore.setState({ resultView: 'map', resultSource: { kind: 'snapshot', created_unix_ms: 1 } });
+    quiet();
+    useAppStore.setState({ resultSource: { kind: 'live' }, root: null, resultTarget: null });
+    quiet();
+    expect(api.listDrives).not.toHaveBeenCalled();
+  });
+
+  it('read the drives again on the overview', () => {
+    useAppStore.setState({ resultView: 'overview' });
+    press({ key: 'F5' });
+    expect(api.listDrives).toHaveBeenCalledTimes(1);
+    expect(api.startScan).not.toHaveBeenCalled();
+  });
+});
+
+describe('quitting', () => {
+  it.each([false, true])('works on both systems and over a dialog (mac=%s)', (isMac) => {
+    useAppStore.setState({ isMac });
+    const uncover = coverWindow();
+    expect(press({ key: 'q', code: 'KeyQ', ctrlKey: !isMac, metaKey: isMac })).toBe(true);
+    uncover();
+    expect(api.quitApp).toHaveBeenCalledOnce();
+  });
+
+  it('takes the plain combination only', () => {
+    for (const init of [
+      { key: 'q' },
+      { key: 'q', metaKey: true },
+      { key: 'q', ctrlKey: true, shiftKey: true },
+      { key: 'w', ctrlKey: true },
+      { key: 'q', ctrlKey: true, repeat: true },
+    ]) {
+      press(init);
+    }
+    expect(api.quitApp).not.toHaveBeenCalled();
+  });
+
+  it('says so if it fails', async () => {
+    api.quitApp.mockRejectedValue('no');
+    press({ key: 'q', ctrlKey: true });
+    await vi.waitFor(() => expect(app().errorTitle).toBe(strings.quitFailed));
+    expect(app().error).toBe('no');
   });
 });

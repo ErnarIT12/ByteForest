@@ -1,17 +1,74 @@
-/** Keys that work in the whole window. */
-import { heldBy } from './interlock';
-import { isTypingTarget } from './keys';
-import { handleQuitShortcut } from './quitShortcut';
+/**
+ * The keys that work in the whole window. The handler and what is said about them both read
+ * this one table; keys of a list, the tree or the map are handled there.
+ */
+import { useDupesSearch } from './dupesSearch';
+import { heldBy, isCovered } from './interlock';
+import { isPressed, isTypingTarget, type Chord } from './keys';
+import { requestQuit } from './quit';
+import { refresh } from './scanController';
 import { useAppStore } from './store';
-import { handleReloadKeys } from './webviewGuard';
+import { strings } from './strings';
+import { isReloadKey } from './webviewGuard';
+
+export type ShortcutId = 'up' | 'refresh' | 'quit';
+
+export interface Shortcut {
+  id: ShortcutId;
+  label: string;
+  /** All that work; hints name the first one. */
+  windows: readonly Chord[];
+  mac: readonly Chord[];
+  /** Works over a dialog or a menu as well. */
+  always?: boolean;
+  /** Whether there is anything to do for it now. */
+  applies?(): boolean;
+  run(): void;
+}
+
+export const SHORTCUTS: readonly Shortcut[] = [
+  {
+    id: 'up',
+    label: strings.up,
+    windows: [{ key: 'Backspace' }, { key: 'ArrowUp', alt: true }],
+    mac: [{ key: 'ArrowUp', mod: true }, { key: 'Backspace' }],
+    applies: () => useAppStore.getState().resultView === 'map',
+    run: () => useAppStore.getState().goUp(),
+  },
+  {
+    id: 'refresh',
+    label: strings.rescan,
+    windows: [{ key: 'F5' }, { key: 'r', mod: true }],
+    mac: [{ key: 'r', mod: true }, { key: 'F5' }],
+    // A scan would end what runs.
+    applies: () => !heldBy() && !useDupesSearch.getState().job,
+    run: refresh,
+  },
+  {
+    id: 'quit',
+    label: strings.quitApp,
+    windows: [{ key: 'q', mod: true }],
+    mac: [{ key: 'q', mod: true }],
+    always: true,
+    run: requestQuit,
+  },
+];
+
+export const shortcut = (id: ShortcutId) => SHORTCUTS.find((s) => s.id === id)!;
+
+function pressed(event: KeyboardEvent): Shortcut | undefined {
+  if (isReloadKey(event)) return shortcut('refresh');
+  const { isMac } = useAppStore.getState();
+  return SHORTCUTS.find((s) => s[isMac ? 'mac' : 'windows'].some((chord) => isPressed(event, chord, isMac)));
+}
 
 export function handleShortcut(event: KeyboardEvent): void {
-  const { isMac, resultView, goUp } = useAppStore.getState();
-  if (handleReloadKeys(event) || handleQuitShortcut(event, isMac)) return;
-  const plain = !event.ctrlKey && !event.metaKey && !event.altKey && !event.shiftKey;
-  if (event.defaultPrevented || !plain || isTypingTarget(event.target) || heldBy()) return;
-  if (event.key === 'Backspace' && resultView === 'map') {
-    event.preventDefault();
-    goUp();
-  }
+  const taken = event.defaultPrevented;
+  // The web view must not reload the page, whatever else becomes of the key.
+  if (isReloadKey(event)) event.preventDefault();
+  if (taken || event.isComposing || isTypingTarget(event.target)) return;
+  const found = pressed(event);
+  if (!found || (isCovered() && !found.always) || found.applies?.() === false) return;
+  event.preventDefault();
+  if (!event.repeat) found.run();
 }

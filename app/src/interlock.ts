@@ -9,3 +9,17 @@ export function heldBy(): 'moving' | 'asking' | null {
   if (busy || confirm?.busy) return 'moving';
   return confirming || confirm ? 'asking' : null;
 }
+
+/** Dialogs and menus that are open. */
+let covers = 0;
+
+/** Says that a dialog or a menu is open, until the function it returns is called. */
+export function coverWindow(): () => void {
+  covers += 1;
+  return () => {
+    covers -= 1;
+  };
+}
+
+/** Whether a dialog or a menu is open, so that keys are meant for it and not for the window. */
+export const isCovered = () => covers > 0;
