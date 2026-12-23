@@ -22,18 +22,20 @@ pub enum SearchKind {
     Folders,
 }
 
-/// Which matches come first. Equal ones follow by size, the largest first.
+/// Which matches come first. Equal ones follow by size, the largest first, and an unknown
+/// date always comes last.
 #[derive(Deserialize, Clone, Copy, Debug, Default, PartialEq, Eq)]
 #[serde(rename_all = "snake_case")]
 pub enum SearchSort {
     #[default]
     SizeDesc,
-    /// What has not changed for the longest time first, without a known date last.
+    SizeAsc,
+    /// What has not changed for the longest time first.
     ModifiedAsc,
-    /// The latest change first, without a known date last.
     ModifiedDesc,
     /// Case-insensitive name, A to Z.
     NameAsc,
+    NameDesc,
 }
 
 /// Search filters over the entire tree.
@@ -83,13 +85,15 @@ pub struct SearchOutcome {
 /// search are of the same kind.
 #[derive(PartialEq, Eq, PartialOrd, Ord)]
 enum Rank<'a> {
-    /// The size alone decides.
-    Size,
+    /// The size alone decides, which counts in all orders in the end.
+    Largest,
+    Smallest(u64),
     /// `true` for an unknown date, which comes last.
     Oldest(bool, i64),
     /// An unknown date is 0 and comes last by itself.
     Newest(Reverse<i64>),
-    Name(IgnoringCase<'a>),
+    First(IgnoringCase<'a>),
+    Last(Reverse<IgnoringCase<'a>>),
 }
 
 struct IgnoringCase<'a>(&'a str);
@@ -210,11 +214,13 @@ impl Tree {
             (names.is_empty() || names.iter().any(|n| n.eq_ignore_ascii_case(filename)))
                 && contains_lowercase(filename, &name)
         };
-        let rank = |id: NodeId, changed: i64| match filter.sort {
-            SearchSort::SizeDesc => Rank::Size,
+        let rank = |id: NodeId, size: u64, changed: i64| match filter.sort {
+            SearchSort::SizeDesc => Rank::Largest,
+            SearchSort::SizeAsc => Rank::Smallest(size),
             SearchSort::ModifiedAsc => Rank::Oldest(changed == 0, changed),
             SearchSort::ModifiedDesc => Rank::Newest(Reverse(changed)),
-            SearchSort::NameAsc => Rank::Name(IgnoringCase(self.name(id))),
+            SearchSort::NameAsc => Rank::First(IgnoringCase(self.name(id))),
+            SearchSort::NameDesc => Rank::Last(Reverse(IgnoringCase(self.name(id)))),
         };
         let mut out = Collector::new(limit);
         let under = match filter.under {
@@ -225,14 +231,14 @@ impl Tree {
             Some(_) => return out.finish(),
         };
         if filter.kind == SearchKind::Folders {
-            // Looking up the latest change reads the whole folder.
             let needs_dates = filter.changed_before.is_some()
                 || matches!(
                     filter.sort,
                     SearchSort::ModifiedAsc | SearchSort::ModifiedDesc
                 );
+            let dates = needs_dates.then(|| self.latest_changes());
             // Explicit stack: trees can be very deep. A match is not descended into, so only
-            // the outermost match of a nested chain counts, and no folder is read twice.
+            // the outermost match of a nested chain counts.
             let mut stack: Vec<u32> = match under {
                 Some(under) => vec![under],
                 None => self.children_raw(0).collect(),
@@ -244,19 +250,19 @@ impl Tree {
                     continue;
                 }
                 let size = self.total(id).size;
-                if size < filter.min_size || !name_ok(self.name(id)) {
-                    stack.extend(self.children_raw(raw));
+                if size < filter.min_size {
+                    // Nothing in it is larger.
                     continue;
                 }
-                let (changed, all_known) = match needs_dates {
-                    true => self.latest_change(id),
-                    false => (0, true),
-                };
-                if filter
+                let is_wanted = name_ok(self.name(id));
+                let (changed, all_known) = dates.as_ref().map_or((0, true), |all| all[id.idx()]);
+                let is_old = filter
                     .changed_before
-                    .is_none_or(|before| all_known && changed < before)
-                {
-                    out.push(raw, size, rank(id, changed));
+                    .is_none_or(|before| all_known && changed < before);
+                if is_wanted && is_old {
+                    out.push(raw, size, rank(id, size, changed));
+                } else if !is_wanted || names.is_empty() {
+                    stack.extend(self.children_raw(raw));
                 }
             }
             return out.finish();
@@ -293,7 +299,7 @@ impl Tree {
             {
                 return;
             }
-            out.push(raw, size, rank(id, changed));
+            out.push(raw, size, rank(id, size, changed));
         };
         match under {
             None => (1..self.len() as u32).for_each(&mut consider),
