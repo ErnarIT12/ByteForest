@@ -87,11 +87,12 @@ button.crumb:is(:hover, [aria-expanded="true"]) {
   outline: 2px solid var(--focus-ring);
   outline-offset: -2px;
 }
-.treemap-layer {
+.treemap-layers, .treemap-layer {
   position: absolute;
   top: 0;
   left: 0;
   display: block;
+  transform-origin: 0 0;
 }
 .treemap-note {
   position: absolute;

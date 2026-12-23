@@ -27,6 +27,9 @@ export function motionMs(name: '--ease-ui' | '--ease-fade'): number {
   return parseFloat(token(name)) || 0;
 }
 
+/** The one curve that everything moves along. */
+export const curve = () => token('--ease-curve');
+
 /** Leaving is shorter than coming: it was already decided. */
 const LEAVE_MS = 100;
 
@@ -48,6 +51,6 @@ export function leaveFading(element: HTMLElement): void {
     if (scrollTop) copies[i].scrollTop = scrollTop;
   });
   picture.scrollTop = element.scrollTop;
-  const fade = picture.animate({ opacity: [opacity, '0'] }, { duration: LEAVE_MS, easing: token('--ease-curve') });
+  const fade = picture.animate({ opacity: [opacity, '0'] }, { duration: LEAVE_MS, easing: curve() });
   fade.onfinish = () => picture.remove();
 }

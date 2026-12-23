@@ -92,7 +92,7 @@ describe('something that closes', () => {
       getPropertyValue: (name: string) => (name === '--ease-curve' ? 'cubic-bezier(0.22, 1, 0.36, 1)' : fade),
     }));
     leaveFading({
-      scrollTop: 0, querySelectorAll: () => [{ scrollTop: 0 }, { scrollTop: 64 }], cloneNode: () => copy,
+      scrollTop: 12, querySelectorAll: () => [{ scrollTop: 0 }, { scrollTop: 64 }], cloneNode: () => copy,
     } as unknown as HTMLElement);
     return { animation, append, copy, parts };
   };
@@ -105,8 +105,8 @@ describe('something that closes', () => {
     expect(copy.style.transform).toBe('matrix(0.98, 0, 0, 0.98, 0, 0)');
     expect(copy.animate).toHaveBeenCalledWith({ opacity: ['0.4', '0'] },
       { duration: 100, easing: 'cubic-bezier(0.22, 1, 0.36, 1)' });
-    // What was scrolled in it stays where it was.
-    expect(parts.map(({ scrollTop }) => scrollTop)).toEqual([0, 64]);
+    // What was scrolled stays where it was.
+    expect([copy, ...parts].map(({ scrollTop }) => scrollTop)).toEqual([12, 0, 64]);
     expect(copy.remove).not.toHaveBeenCalled();
     animation.onfinish?.();
     expect(copy.remove).toHaveBeenCalledOnce();
