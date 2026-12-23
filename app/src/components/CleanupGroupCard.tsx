@@ -2,9 +2,10 @@ import { memo, useId, useMemo, useState } from 'react';
 import type { CleanupGroup, CleanupItem } from '../api';
 import { idsOf, ruleText } from '../cleanupModel';
 import { useSuggestions } from '../cleanupSuggestions';
-import { showInTree, useDiscardPile } from '../discardPile';
+import { setQueued, showInTree, useDiscardPile } from '../discardPile';
 import { openMenuOn } from '../fileActions';
 import { formatBytes, formatFiletime, formatInt } from '../format';
+import { useRangePick } from '../hooks/useRangePick';
 import { useRowKeys } from '../hooks/useRowKeys';
 import { spellControls } from '../names';
 import { folderAbove, pickedIn, type Picked } from '../selectionModel';
@@ -31,6 +32,12 @@ function usePicked(groups: readonly CleanupGroup[]): Picked {
   ), [groups, ids, folders]);
 }
 
+/** Adds suggested items to the queue, or takes them out. */
+function pickSuggested(ids: readonly number[], on: boolean) {
+  if (on) useDiscardPile.getState().addSuggested(ids);
+  else setQueued(ids, false);
+}
+
 /** Selects everything in `groups` with one click, or nothing of it. */
 export function SelectAll({ groups, title }: { groups: readonly CleanupGroup[]; title: string }) {
   const { total, selected, within } = usePicked(groups);
@@ -40,11 +47,7 @@ export function SelectAll({ groups, title }: { groups: readonly CleanupGroup[]; 
   return (
     <SelectAllBox label={strings.suggestionsSelectAll(title)} selected={selected} total={total}
       title={fixed ? strings.goesWithFolders : undefined} disabled={busy || fixed}
-      onChange={(all) => {
-        const ids = groups.flatMap(idsOf);
-        if (all) useDiscardPile.getState().addSuggested(ids);
-        else useDiscardPile.getState().updateBatch([], ids);
-      }} />
+      onChange={(all) => pickSuggested(groups.flatMap(idsOf), all)} />
   );
 }
 
@@ -65,13 +68,14 @@ function WithCode({ text }: { text: string }) {
   return text.split('`').map((part, i) => (i % 2 === 1 ? <code key={i}>{part}</code> : part));
 }
 
-const SuggestionRow = memo(function SuggestionRow({ item, index, scanId, reachable, canPick }: {
+const SuggestionRow = memo(function SuggestionRow({ item, index, scanId, reachable, canPick, onPick }: {
   item: CleanupItem;
   index: number;
   scanId: number;
   /** Tab leads to this row; the arrow keys lead to the others. */
   reachable: boolean;
   canPick: boolean;
+  onPick: (id: number, on: boolean, extend: boolean) => void;
 }) {
   const queued = useDiscardPile((s) => s.idSet.has(item.id));
   const within = useDiscardPile((s) => folderAbove(item.path, s.folders));
@@ -84,10 +88,8 @@ const SuggestionRow = memo(function SuggestionRow({ item, index, scanId, reachab
         <input type="checkbox" tabIndex={tabIndex} checked={queued || within !== null}
           disabled={busy || within !== null} title={within === null ? undefined : strings.goesWith(within)}
           aria-label={strings.selectForCleanup(item.path)}
-          onChange={() => {
-            if (queued) useDiscardPile.getState().remove(item.id);
-            else useDiscardPile.getState().addSuggested([item.id]);
-          }} />
+          onChange={({ target, nativeEvent }) =>
+            onPick(item.id, target.checked, (nativeEvent as MouseEvent).shiftKey)} />
       )}
       <button type="button" className="suggestion-path" tabIndex={tabIndex} title={spellControls(item.path)}
         aria-label={strings.discardShowItem(item.name, item.path)} onClick={() => void showInTree(item.id)}>
@@ -107,7 +109,8 @@ function SuggestionItems({ id, group, scanId, title, canPick }: {
   canPick: boolean;
 }) {
   const [limit, setLimit] = useState(PAGE_SIZE);
-  const shown = group.items.slice(0, limit);
+  const shown = useMemo(() => group.items.slice(0, limit), [group, limit]);
+  const pick = useRangePick(useMemo(() => shown.map((item) => item.id), [shown]), pickSuggested);
   const remaining = group.items.length - shown.length;
   // The backend describes the largest items only; the others just count.
   const unlisted = group.count - group.items.length;
@@ -117,7 +120,7 @@ function SuggestionItems({ id, group, scanId, title, canPick }: {
       <ul aria-label={title} {...rows.props}>
         {shown.map((item, index) => (
           <SuggestionRow key={item.id} item={item} index={index} scanId={scanId}
-            reachable={index === rows.active} canPick={canPick} />
+            reachable={index === rows.active} canPick={canPick} onPick={pick} />
         ))}
       </ul>
       {remaining > 0 ? (
