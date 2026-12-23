@@ -292,7 +292,7 @@ fn link_children(parent: &[u32]) -> (Vec<u32>, Vec<u32>) {
 }
 
 /// Breadth-first node order starting at the root (node 0).
-fn bfs_order(first_child: &[u32], next_sibling: &[u32]) -> Vec<u32> {
+pub(crate) fn bfs_order(first_child: &[u32], next_sibling: &[u32]) -> Vec<u32> {
     let mut order = Vec::with_capacity(first_child.len());
     order.push(0);
     let mut head = 0;

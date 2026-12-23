@@ -203,8 +203,16 @@ fn matches_come_in_the_wanted_order_and_the_larger_of_two_equal_ones_first() {
         ["B.TXT", "C.txt", "d.txt", "a.txt", "e.txt", "b.txt"]
     );
     assert_eq!(
+        order(SearchSort::SizeAsc),
+        ["b.txt", "e.txt", "a.txt", "d.txt", "C.txt", "B.TXT"]
+    );
+    assert_eq!(
         order(SearchSort::NameAsc),
         ["a.txt", "B.TXT", "b.txt", "C.txt", "d.txt", "e.txt"]
+    );
+    assert_eq!(
+        order(SearchSort::NameDesc),
+        ["e.txt", "d.txt", "C.txt", "B.TXT", "b.txt", "a.txt"]
     );
     assert_eq!(
         order(SearchSort::ModifiedAsc),
@@ -222,6 +230,8 @@ fn the_order_decides_which_matches_fit_into_the_limit() {
     assert_eq!(names_in(&t, SearchSort::ModifiedAsc, 1), ["C.txt"]);
     assert_eq!(names_in(&t, SearchSort::ModifiedDesc, 1), ["b.txt"]);
     assert_eq!(names_in(&t, SearchSort::NameAsc, 1), ["a.txt"]);
+    assert_eq!(names_in(&t, SearchSort::NameDesc, 1), ["e.txt"]);
+    assert_eq!(names_in(&t, SearchSort::SizeAsc, 1), ["b.txt"]);
     let found = t.search(
         &FileFilter {
             sort: SearchSort::NameAsc,
@@ -286,17 +296,62 @@ fn a_folder_is_as_old_as_the_latest_change_inside() {
 }
 
 #[test]
-fn a_folder_that_is_too_new_is_not_searched_for_older_ones() {
-    // Every level would otherwise read all levels below it again.
-    let mut entries = vec![(1, 0, "target", 0, 50, D)];
-    entries.extend((2..=20_000).map(|key| (key, key - 1, "target", 0, 50, D)));
-    entries.push((20_001, 20_000, "x", 1, 500, F));
+fn folders_that_nothing_has_changed_in_are_found_at_any_depth() {
+    let t = dated(&[
+        (1, 0, "projects", 0, 900, D),
+        (2, 1, "current", 0, 900, D),
+        (3, 2, "main.rs", 10, 900, F),
+        (4, 2, "vendor", 0, 50, D),
+        (5, 4, "lib.rs", 20, 40, F),
+        (6, 1, "abandoned", 0, 60, D),
+        (7, 6, "src", 0, 60, D),
+        (8, 7, "main.rs", 70, 50, F),
+        (9, 1, "undated", 0, 60, D),
+        (10, 9, "x", 5, 0, F),
+    ]);
+    let mut filter = FileFilter {
+        changed_before: Some(100),
+        ..folders(&[])
+    };
+    let names = |filter: &FileFilter| -> Vec<&str> {
+        let found = t.search(filter, 10);
+        found.ids.iter().map(|&id| t.name(id)).collect()
+    };
+    // Not `src`: it goes with the folder it is in.
+    assert_eq!(names(&filter), ["abandoned", "vendor"]);
+    filter.min_size = 30;
+    assert_eq!(names(&filter), ["abandoned"]);
+    filter.min_size = 0;
+    filter.name = "vend".to_owned();
+    assert_eq!(names(&filter), ["vendor"]);
+}
+
+#[test]
+fn what_lies_in_a_folder_of_the_wanted_name_belongs_to_it() {
+    // An old `node_modules` in a fresh one is no find of its own.
+    let t = dated(&[
+        (1, 0, "node_modules", 0, 900, D),
+        (2, 1, "node_modules", 0, 50, D),
+        (3, 2, "x", 10, 50, F),
+    ]);
+    let filter = FileFilter {
+        changed_before: Some(100),
+        ..folders(&["node_modules"])
+    };
+    assert_eq!(t.search(&filter, 10).total, 0);
+}
+
+#[test]
+fn a_very_deep_tree_is_searched_by_age() {
+    let mut entries = vec![(1, 0, "deep", 0, 500, D)];
+    entries.extend((2..=100_000).map(|key| (key, key - 1, "deep", 0, 500, D)));
+    entries.push((100_001, 100_000, "old", 0, 50, D));
     let t = dated(&entries);
     let filter = FileFilter {
         changed_before: Some(100),
-        ..folders(&["target"])
+        ..folders(&[])
     };
-    assert_eq!(t.search(&filter, 10).total, 0);
+    assert_eq!(t.search(&filter, 10).ids, [NodeId(100_001)]);
 }
 
 #[test]

@@ -3,6 +3,7 @@
 //! All dates are Windows FILETIMEs: ticks of 100 ns since 1601. Dates come from the disk, so
 //! any number can turn up; one that is not positive counts as unknown.
 
+use crate::builder::bfs_order;
 use crate::tree::{NodeId, Tree};
 
 const TICKS_PER_DAY: i64 = 864_000_000_000;
@@ -35,11 +36,68 @@ impl Tree {
         }
         (newest, all_known)
     }
+
+    /// [`Tree::latest_change`] of all nodes at once, by node id.
+    pub(crate) fn latest_changes(&self) -> Vec<(i64, bool)> {
+        let mut latest: Vec<_> = self
+            .mtime
+            .iter()
+            .map(|&changed| (changed.max(0), changed > 0))
+            .collect();
+        // Backwards every folder comes after what is in it.
+        let order = bfs_order(&self.first_child, &self.next_sibling);
+        for id in order.into_iter().rev().map(NodeId) {
+            if let Some(folder) = self.parent(id) {
+                let (newest, all_known) = latest[id.idx()];
+                let above = &mut latest[folder.idx()];
+                *above = (above.0.max(newest), above.1 && all_known);
+            }
+        }
+        latest
+    }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::{EntryRecord, NodeFlags, TreeBuilder};
+
+    #[test]
+    fn looking_at_all_nodes_at_once_finds_the_same_dates_as_one_by_one() {
+        let mut b = TreeBuilder::new(0, "root");
+        for key in 1..=300u64 {
+            let is_dir = key % 3 != 0;
+            // Now and then a folder comes after what is in it, as on a real disk.
+            let parent_key = match key {
+                1..=9 => 0,
+                _ if key % 7 == 0 => key + 1 + u64::from((key + 1).is_multiple_of(3)),
+                _ => key / 3 * 3 - 2,
+            };
+            b.push(EntryRecord {
+                key,
+                parent_key,
+                name: key.to_string(),
+                flags: if is_dir {
+                    NodeFlags::DIR
+                } else {
+                    NodeFlags::empty()
+                },
+                size: 1,
+                alloc: 1,
+                mtime: match key % 41 {
+                    0 => 0,
+                    1 => -3,
+                    _ => (key * 7919 % 1009) as i64,
+                },
+            });
+        }
+        let mut tree = b.finish();
+        tree.remove_subtree(NodeId(5)).unwrap();
+        let all = tree.latest_changes();
+        for raw in (0..tree.len() as u32).filter(|&raw| !tree.is_removed(NodeId(raw))) {
+            assert_eq!(all[raw as usize], tree.latest_change(NodeId(raw)), "{raw}");
+        }
+    }
 
     #[test]
     fn a_unix_time_becomes_a_filetime() {
