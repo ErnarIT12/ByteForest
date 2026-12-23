@@ -3,7 +3,10 @@
 //! All dates are Windows FILETIMEs: ticks of 100 ns since 1601. Dates come from the disk, so
 //! any number can turn up; one that is not positive counts as unknown.
 
+use serde::Serialize;
+
 use crate::builder::bfs_order;
+use crate::flags::NodeFlags;
 use crate::tree::{NodeId, Tree};
 
 const TICKS_PER_DAY: i64 = 864_000_000_000;
@@ -20,7 +23,45 @@ pub fn days_before(filetime: i64, days: u32) -> i64 {
     filetime.saturating_sub(i64::from(days).saturating_mul(TICKS_PER_DAY))
 }
 
+/// How much of a folder is how old; see [`Tree::bytes_by_age`].
+#[derive(Serialize, Clone, Debug, PartialEq, Eq)]
+pub struct AgeTotals {
+    /// Bytes from one date to the next, the latest first: one entry more than there are dates.
+    pub steps: Vec<u64>,
+    /// Bytes of files without a known date.
+    pub unknown: u64,
+}
+
 impl Tree {
+    /// The sizes of all files in the subtree of `id`, told apart by the FILETIMEs in `dates`, the
+    /// latest first: what changed at the first one or later, before that but at the second one or
+    /// later, and so on. `None` when `id` is out of range or removed.
+    pub fn bytes_by_age(&self, id: NodeId, dates: &[i64]) -> Option<AgeTotals> {
+        if id.idx() >= self.len() || self.is_removed(id) {
+            return None;
+        }
+        let mut totals = AgeTotals {
+            steps: vec![0; dates.len() + 1],
+            unknown: 0,
+        };
+        let mut stack = vec![id];
+        while let Some(id) = stack.pop() {
+            if self.flags(id).contains(NodeFlags::DIR) {
+                stack.extend(self.children_ids(id));
+                continue;
+            }
+            let changed = self.mtime(id);
+            let total = if changed > 0 {
+                let step = dates.iter().take_while(|&&date| changed < date).count();
+                &mut totals.steps[step]
+            } else {
+                &mut totals.unknown
+            };
+            *total = total.saturating_add(self.size[id.idx()]);
+        }
+        Some(totals)
+    }
+
     /// The latest change in the subtree of `id`, 0 when no date is known, and whether every
     /// date in it is known. Folders count too: they change when something is put into them,
     /// even if that keeps an old date.
@@ -97,6 +138,57 @@ mod tests {
         for raw in (0..tree.len() as u32).filter(|&raw| !tree.is_removed(NodeId(raw))) {
             assert_eq!(all[raw as usize], tree.latest_change(NodeId(raw)), "{raw}");
         }
+    }
+
+    #[test]
+    fn sizes_by_age_tell_files_apart_at_the_given_dates_and_leave_folders_out() {
+        let mut b = TreeBuilder::new(0, "root");
+        // (key, parent, bytes, date, is a folder)
+        for (key, parent_key, size, mtime, is_dir) in [
+            (1, 0, 4096, 5, true),
+            (2, 1, 1, 100, false),
+            (3, 1, 2, 80, false), // the first date itself is still the first step
+            (4, 1, 4, 79, false),
+            (5, 0, 8, 50, false),
+            (6, 1, 16, 49, false),
+            (7, 1, 32, 0, false),
+            (8, 1, 64, -7, false),
+        ] {
+            b.push(EntryRecord {
+                key,
+                parent_key,
+                name: key.to_string(),
+                flags: if is_dir {
+                    NodeFlags::DIR
+                } else {
+                    NodeFlags::empty()
+                },
+                size,
+                alloc: size,
+                mtime,
+            });
+        }
+        let mut tree = b.finish();
+        let named = |tree: &Tree, name: &str| {
+            (0..tree.len() as u32)
+                .map(NodeId)
+                .find(|&id| tree.name(id) == name)
+                .unwrap()
+        };
+        let all = tree.bytes_by_age(tree.root(), &[80, 50]).unwrap();
+        assert_eq!((all.steps, all.unknown), (vec![1 + 2, 4 + 8, 16], 32 + 64));
+        let folder = named(&tree, "1");
+        let part = tree.bytes_by_age(folder, &[80, 50]).unwrap();
+        assert_eq!((part.steps, part.unknown), (vec![1 + 2, 4, 16], 32 + 64));
+        // Without a date to tell them apart there is one step.
+        let one = tree.bytes_by_age(tree.root(), &[]).unwrap();
+        assert_eq!((one.steps, one.unknown), (vec![31], 96));
+
+        tree.remove_subtree(folder).unwrap();
+        let rest = tree.bytes_by_age(tree.root(), &[80, 50]).unwrap();
+        assert_eq!((rest.steps, rest.unknown), (vec![0, 8, 0], 0));
+        assert_eq!(tree.bytes_by_age(folder, &[80, 50]), None);
+        assert_eq!(tree.bytes_by_age(NodeId(999), &[]), None);
     }
 
     #[test]

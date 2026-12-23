@@ -291,6 +291,17 @@ export const searchFiles = (scanId: number, filter: FileFilter) =>
 /** File-type breakdown of a folder; `top` (1..50, default 10) limits the extension list. */
 export const folderBreakdown = (scanId: number, node: number, top?: number) =>
   invoke<Breakdown>('folder_breakdown', { scanId, node, top });
+/** Bytes in a folder by how long they had not changed when the result was taken. */
+export interface AgeTotals {
+  /** Within the first of the limits, between it and the next one, and beyond the last. */
+  steps: number[];
+  /** Without a known date. */
+  unknown: number;
+}
+
+/** `days` are the limits between the ages, the shortest first. */
+export const folderAges = (scanId: number, node: number, days: readonly number[]) =>
+  invoke<AgeTotals>('folder_ages', { scanId, node, days });
 export const locateNode = (scanId: number, node: number) =>
   invoke<LocationStep[]>('locate_node', { scanId, node });
 export const nodeDetails = (scanId: number, node: number) =>

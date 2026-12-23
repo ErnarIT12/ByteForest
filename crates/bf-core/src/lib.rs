@@ -24,7 +24,7 @@ mod tree;
 mod treemap;
 mod view;
 
-pub use age::{days_before, filetime_of_unix_ms};
+pub use age::{AgeTotals, days_before, filetime_of_unix_ms};
 pub use builder::TreeBuilder;
 pub use category::{
     Breakdown, CategoryTotal, ExtTotal, FileCategory, MAX_EXT_LEN, OtherExtensions, category_of,
