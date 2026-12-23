@@ -16,11 +16,11 @@ import {
 } from './api';
 import { addIds, pruneIds, removeId, removeIds, type DiscardOutcome } from './discardModel';
 import { useSettingsStore } from './hooks/useSettings';
-import { canChangeDisk } from './snapshotsModel';
+import { canChangeDisk, moveBlockedReason } from './snapshotsModel';
 import { useAppStore } from './store';
 
 interface DiscardState {
-  /** Scan result the queue belongs to; null while there is none (or a scan runs). */
+  /** Scan result the queue belongs to; null while there is none. */
   scanId: number | null;
   ids: readonly number[];
   idSet: ReadonlySet<number>;
@@ -221,7 +221,7 @@ export const useDiscardPile = create<DiscardState>()((set, get) => {
     },
 
     requestMoveAll: async () => {
-      if (get().busy) return;
+      if (get().busy || moveBlockedReason(useAppStore.getState())) return;
       const described = await get().refresh();
       if (!described || described.count === 0 || get().busy) return;
       const { confirm_before_trash } = useSettingsStore.getState().settings;

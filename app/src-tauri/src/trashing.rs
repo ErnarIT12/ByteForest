@@ -501,21 +501,25 @@ pub fn cancel_trash(state: State<'_, AppState>) {
     }
 }
 
-/// Recomputes the comparison for `current` and swaps it in, unless the scan or the baseline
+/// Recomputes the comparison for `current` and swaps it in, unless the tree or the baseline
 /// changed in the meantime. A failure leaves the old diff, whose per-node sizes still follow
 /// the live tree; only the summary and the "removed" counts lag until the next compare.
 async fn refresh_baseline(state: &AppState, scan_id: u64, base: Arc<Tree>, current: Arc<Tree>) {
-    let base_for_diff = Arc::clone(&base);
+    let (base_for_diff, compared) = (Arc::clone(&base), Arc::clone(&current));
     let fresh = tauri::async_runtime::spawn_blocking(move || {
-        diff(&base_for_diff, &current, case_insensitive_names())
+        diff(&base_for_diff, &compared, case_insensitive_names())
     })
     .await;
     let Ok(fresh) = fresh else {
         tracing::warn!("recomputing the snapshot comparison failed");
         return;
     };
-    let slot = state.scan.lock().unwrap_or_else(PoisonError::into_inner);
-    if slot.id != scan_id {
+    // Lock order: tree, baseline.
+    let shown = state.tree.read().unwrap_or_else(PoisonError::into_inner);
+    let unchanged = shown
+        .as_ref()
+        .is_some_and(|scan| scan.id == scan_id && Arc::ptr_eq(&scan.tree, &current));
+    if !unchanged {
         return;
     }
     let mut guard = state

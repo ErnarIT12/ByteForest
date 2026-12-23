@@ -79,6 +79,7 @@ p.last-copies {
 .queue-remove { flex: none; width: 24px; height: 24px; }
 .queue-more { margin-bottom: 12px; }
 .queue-actions { display: flex; justify-content: space-between; gap: 8px; }
+.cleanup-content .queue-blocked { margin: 8px 0 0; }
 .queue-progress { display: grid; gap: 8px; justify-items: start; }
 .queue-progress .progress-track { width: 100%; }
 .cleanup-content .queue-progress p { margin: 0; font-variant-numeric: tabular-nums; }

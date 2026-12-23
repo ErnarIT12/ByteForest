@@ -20,6 +20,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - With the trash confirmation turned off, pressing or holding Shift+Delete again no longer moves the parent folder: a held key does nothing, a second request waits for the first move to finish, and a folder is never selected in place of its last item.
 - Cleanup moves exactly the items its confirmation lists. An item taken out of the list right before is no longer moved, and a change of the list closes an open confirmation.
 - When a new scan interrupts a cleanup, the result still says what was moved and what was not.
+- After a cancelled or failed scan the previous result stays usable: its items can be moved, compared and checked for duplicates again, and a snapshot comparison stays open. Cancelling at the last moment no longer replaces the result after all.
+- While a scan runs, the shown items can still be collected for cleanup. Moving them waits for the end of the scan, and the menu, the inspector and Cleanup say so.
 - A duplicate search that a new scan interrupts ends right away instead of showing its progress forever.
 - Long names no longer push sizes and buttons out of the Cleanup view, and lists with thousands of items open quickly.
 

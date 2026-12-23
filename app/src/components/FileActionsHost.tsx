@@ -21,6 +21,7 @@ export function FileActionsHost() {
   const isMac = useAppStore((s) => s.isMac);
   const rootId = useAppStore((s) => s.rootId);
   const readOnly = useAppStore((s) => !canChangeDisk(s.resultSource));
+  const scanning = useAppStore((s) => s.scanning);
   const menuQueued = useDiscardPile((s) => (menu ? s.idSet.has(menu.details.node.id) : false));
   const confirmingBatch = useDiscardPile((s) => s.confirming !== null);
   const outcome = useDiscardPile((s) => s.outcome);
@@ -56,6 +57,7 @@ export function FileActionsHost() {
             isRoot: menu.details.node.id === rootId,
             queued: menuQueued,
             readOnly,
+            scanning,
           })}
           onSelect={(action) => useFileActions.getState().runMenuAction(action)}
           onClose={() => useFileActions.getState().closeMenu()}

@@ -9,6 +9,7 @@ import {
   formatRelativeTime,
   groupSnapshots,
   limitSnapshotRows,
+  moveBlockedReason,
   sameScanTarget,
   type ResultContext,
 } from './snapshotsModel';
@@ -125,6 +126,14 @@ describe('enable and disable rules', () => {
   it('allows changing the disk only from a live result', () => {
     expect(canChangeDisk({ kind: 'live' })).toBe(true);
     expect(canChangeDisk({ kind: 'snapshot', created_unix_ms: 1 })).toBe(false);
+  });
+
+  it('says why nothing can be moved right now', () => {
+    expect(moveBlockedReason(live)).toBeNull();
+    expect(moveBlockedReason({ ...live, scanning: true })).toMatch(/^A scan is running\./);
+    const snapshot: ResultContext = { ...live, resultSource: { kind: 'snapshot', created_unix_ms: 1 } };
+    expect(moveBlockedReason(snapshot)).toMatch(/snapshot/);
+    expect(moveBlockedReason({ ...snapshot, scanning: true })).toMatch(/snapshot/);
   });
 
   it('compares targets without regard to case', () => {

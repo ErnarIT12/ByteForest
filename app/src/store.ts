@@ -319,8 +319,6 @@ export const useAppStore = create<AppStore>()((set, get) => ({
       error: null,
       errorTitle: null,
       elevationBarDismissed: false,
-      // The back end drops the comparison when a scan starts.
-      baseline: null,
       gate: { ...s.gate, pending: true },
     })),
 

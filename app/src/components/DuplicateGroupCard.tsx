@@ -23,26 +23,23 @@ function GroupBalance({ group }: { group: DuplicateGroup }) {
   );
 }
 
-function DuplicateCopyRow({ copy, writable, onOpen }: {
+function DuplicateCopyRow({ copy, onOpen }: {
   copy: DuplicateCopy;
-  writable: boolean;
   onOpen: (id: number) => void;
 }) {
   const checked = useDiscardPile((s) => s.idSet.has(copy.id));
   const busy = useDiscardPile((s) => s.busy);
   return (
     <tr className={checked ? 'is-queued' : undefined}>
-      {writable && (
-        <td className="dupe-check-cell">
-          <input
-            type="checkbox"
-            checked={checked}
-            disabled={busy}
-            aria-label={strings.dupesSelectCopy(copy.path)}
-            onChange={() => toggleQueued(copy.id)}
-          />
-        </td>
-      )}
+      <td className="dupe-check-cell">
+        <input
+          type="checkbox"
+          checked={checked}
+          disabled={busy}
+          aria-label={strings.dupesSelectCopy(copy.path)}
+          onChange={() => toggleQueued(copy.id)}
+        />
+      </td>
       <td className="dupe-name-cell">
         <button
           type="button"
@@ -60,9 +57,8 @@ function DuplicateCopyRow({ copy, writable, onOpen }: {
   );
 }
 
-export function DuplicateGroupCard({ group, writable, busy, onKeep, onOpen }: {
+export function DuplicateGroupCard({ group, busy, onKeep, onOpen }: {
   group: DuplicateGroup;
-  writable: boolean;
   busy: boolean;
   onKeep: (rule: KeepRule, groups: readonly DuplicateGroup[]) => void;
   onOpen: (id: number) => void;
@@ -78,26 +74,24 @@ export function DuplicateGroupCard({ group, writable, busy, onKeep, onOpen }: {
             {group.hash.slice(0, 12)}
           </code>
         </div>
-        {writable && (
-          <div className="dupe-group-actions" role="group" aria-label={strings.dupesAutoSelectLabel}>
-            {KEEP_RULES.map(({ rule, label }) => (
-              <button
-                key={rule}
-                type="button"
-                className="dupe-mini-btn"
-                disabled={busy}
-                onClick={() => onKeep(rule, [group])}
-              >
-                {label}
-              </button>
-            ))}
-          </div>
-        )}
+        <div className="dupe-group-actions" role="group" aria-label={strings.dupesAutoSelectLabel}>
+          {KEEP_RULES.map(({ rule, label }) => (
+            <button
+              key={rule}
+              type="button"
+              className="dupe-mini-btn"
+              disabled={busy}
+              onClick={() => onKeep(rule, [group])}
+            >
+              {label}
+            </button>
+          ))}
+        </div>
       </div>
       <table className="matches dupe-copies">
         <tbody>
           {group.copies.map((copy) => (
-            <DuplicateCopyRow key={copy.id} copy={copy} writable={writable} onOpen={onOpen} />
+            <DuplicateCopyRow key={copy.id} copy={copy} onOpen={onOpen} />
           ))}
         </tbody>
       </table>

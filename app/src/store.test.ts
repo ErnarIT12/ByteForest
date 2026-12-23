@@ -318,11 +318,17 @@ describe('snapshot comparison', () => {
     expect(useAppStore.getState().baseline?.total_delta).toBe(460);
   });
 
-  it('a new scan stops the comparison', () => {
-    scanned();
-    useAppStore.getState().setBaseline(info);
-    useAppStore.getState().beginScan('C');
-    expect(useAppStore.getState().baseline).toBeNull();
+  it('an interrupted scan leaves the comparison of the shown result alone', () => {
+    for (const message of [SCAN_CANCELLED, 'boom']) {
+      scanned();
+      useAppStore.getState().setBaseline(info);
+      useAppStore.getState().beginScan('C');
+      expect(useAppStore.getState().baseline).toEqual(info);
+      useAppStore.getState().scanResolved(2);
+      useAppStore.getState().handleError({ scan_id: 2, message });
+      expect(useAppStore.getState()).toMatchObject({ scanning: false, baseline: info, resultScanId: 1 });
+      useAppStore.getState().reset();
+    }
   });
 
   it('a new result never keeps the previous comparison', () => {

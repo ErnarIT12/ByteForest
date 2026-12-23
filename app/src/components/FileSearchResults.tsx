@@ -28,11 +28,10 @@ function parentPathOf(fullPath: string, name: string): string {
   return fullPath;
 }
 
-function FileMatchRow({ file, scanId, isLive, writable, revealLabel, onOpen, onError }: {
+function FileMatchRow({ file, scanId, isLive, revealLabel, onOpen, onError }: {
   file: FileMatch;
   scanId: number;
   isLive: boolean;
-  writable: boolean;
   revealLabel: string;
   onOpen: (id: number) => void;
   onError: (message: string | null) => void;
@@ -44,7 +43,7 @@ function FileMatchRow({ file, scanId, isLive, writable, revealLabel, onOpen, onE
     <tr className={isQueued ? 'is-queued' : undefined}>
       <td>
         <div className="match-lead">
-          {writable && (
+          {isLive && (
             <input
               type="checkbox"
               checked={isQueued}
@@ -85,7 +84,7 @@ function FileMatchRow({ file, scanId, isLive, writable, revealLabel, onOpen, onE
               <Icon icon={FolderOpen} />
             </button>
           )}
-          {writable && (
+          {isLive && (
             <button
               type="button"
               className={`icon-btn row-action ${isQueued ? 'active' : ''}`}
@@ -121,12 +120,11 @@ export function SelectionFooter() {
   );
 }
 
-export function FileSearchResults({ files, folders, scanId, isLive, writable, revealLabel, onOpen, onError }: {
+export function FileSearchResults({ files, folders, scanId, isLive, revealLabel, onOpen, onError }: {
   files: FileMatch[];
   folders: boolean;
   scanId: number;
   isLive: boolean;
-  writable: boolean;
   revealLabel: string;
   onOpen: (id: number) => void;
   onError: (message: string | null) => void;
@@ -150,7 +148,6 @@ export function FileSearchResults({ files, folders, scanId, isLive, writable, re
               file={file}
               scanId={scanId}
               isLive={isLive}
-              writable={writable}
               revealLabel={revealLabel}
               onOpen={onOpen}
               onError={onError}

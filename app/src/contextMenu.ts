@@ -71,12 +71,13 @@ export type MenuEntry =
 
 /**
  * The entries for one node. The root cannot be trashed or queued, so it gets neither entry;
- * for a protected place or a snapshot both are disabled and a note says why.
+ * for a protected place or a snapshot both are disabled and a note says why. While a scan
+ * runs only the trash has to wait.
  * `queued` turns "Add to Discard Pile" into "Remove from Discard Pile".
  */
 export function buildMenuEntries(
   details: NodeDetails,
-  opts: { isMac: boolean; isRoot: boolean; queued?: boolean; readOnly?: boolean },
+  opts: { isMac: boolean; isRoot: boolean; queued?: boolean; readOnly?: boolean; scanning?: boolean },
 ): MenuEntry[] {
   const pathBased = !details.has_native_path;
   // A snapshot view never changes the disk.
@@ -84,6 +85,7 @@ export function buildMenuEntries(
   const blocked = readOnly
     ? strings.snapshotReadOnly
     : details.protected && strings.protectedReason[details.protected];
+  const cannotMove = blocked || (opts.scanning ? strings.scanRunning : null);
   const entries: MenuEntry[] = [];
   if (details.node.is_dir) {
     entries.push(
@@ -123,12 +125,12 @@ export function buildMenuEntries(
         type: 'item',
         action: 'trash',
         label: `${opts.isMac ? strings.moveToTrash : strings.moveToRecycleBin}…`,
-        disabled: pathBased || !!blocked,
+        disabled: pathBased || !!cannotMove,
         danger: true,
-        title: blocked || undefined,
+        title: cannotMove || undefined,
       },
     );
-    if (blocked) entries.push({ type: 'note', text: blocked });
+    if (cannotMove) entries.push({ type: 'note', text: cannotMove });
   }
   return entries;
 }

@@ -67,7 +67,7 @@ interface ResultState {
  */
 export function useDuplicates(scanId: number, rootId: number) {
   const isLive = useAppStore((s) => s.resultSource.kind === 'live');
-  const writable = useAppStore((s) => !s.scanning && s.resultSource.kind === 'live');
+  const scanning = useAppStore((s) => s.scanning);
   const generation = useAppStore((s) => s.generation);
   const preset = useAppStore((s) => s.dupesPreset);
 
@@ -268,7 +268,7 @@ export function useDuplicates(scanId: number, rootId: number) {
   };
 
   const start = async () => {
-    if (!isLive) return;
+    if (!isLive || scanning) return;
     const startedGeneration = useAppStore.getState().generation;
     const nextGate = beginDupesJob(jobGateRef.current, filterKey, startedGeneration);
     const attempt = nextGate.attempt;
@@ -306,7 +306,7 @@ export function useDuplicates(scanId: number, rootId: number) {
   };
 
   const applyKeepRule = (rule: KeepRule, groups: readonly DuplicateGroup[]) => {
-    if (!writable || useDiscardPile.getState().busy) return;
+    if (!isLive || useDiscardPile.getState().busy) return;
     const { keepIds, queueIds } = planAutoSelect(groups, rule);
     useDiscardPile.getState().updateBatch(queueIds, keepIds);
   };
@@ -327,7 +327,7 @@ export function useDuplicates(scanId: number, rootId: number) {
   const candidateInfo = currentCandidates?.info;
   return {
     isLive,
-    writable,
+    scanning,
     name,
     setName,
     minSize,
@@ -349,7 +349,7 @@ export function useDuplicates(scanId: number, rootId: number) {
     cancelling,
     progress,
     progressPct: progressPercent(progress),
-    canStart: !running && (candidateInfo === undefined || candidateInfo.files > 0),
+    canStart: !running && !scanning && (candidateInfo === undefined || candidateInfo.files > 0),
     error: runError || currentCandidates?.error || null,
     start,
     cancel,

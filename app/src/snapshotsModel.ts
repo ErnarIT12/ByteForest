@@ -3,6 +3,7 @@ import type { AutoSnapshot, ResultSource } from './api';
 import { formatUnixMs } from './format';
 import type { RecentScan } from './recentScans';
 import { folderLabel } from './scanTargets';
+import { strings } from './strings';
 
 const MINUTE = 60_000;
 const HOUR = 60 * MINUTE;
@@ -126,5 +127,13 @@ export function compareDisabledReason(ctx: ResultContext, snapshotLabel: string)
   return null;
 }
 
-/** Whether items of the shown result may be moved to the trash or queued for it. */
+/** Whether items of the shown result may be queued for the trash, and moved while no scan runs. */
 export const canChangeDisk = (source: ResultSource): boolean => source.kind === 'live';
+
+/** Why nothing of the shown result can be moved to the trash right now, or null when it can. */
+export function moveBlockedReason(
+  ctx: Pick<ResultContext, 'scanning' | 'resultSource'>,
+): string | null {
+  if (!canChangeDisk(ctx.resultSource)) return strings.snapshotReadOnly;
+  return ctx.scanning ? strings.scanRunning : null;
+}

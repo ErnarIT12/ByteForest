@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import type { BatchTrashResult, DiscardSummary, NodeView, ScanDone } from './api';
+import { SCAN_CANCELLED, type BatchTrashResult, type DiscardSummary, type NodeView, type ScanDone } from './api';
 
 const api = vi.hoisted(() => ({
   discardSummary: vi.fn(),
@@ -132,6 +132,20 @@ describe('Discard Pile queue', () => {
     useDiscardPile.getState().bindScan(2);
     expect(useDiscardPile.getState().ids).toEqual([]);
     expect(useDiscardPile.getState().scanId).toBe(2);
+  });
+
+  it('can be filled while a scan runs, but moves nothing', async () => {
+    useAppStore.getState().beginScan('C');
+    useDiscardPile.getState().add([4, 5]);
+    await settle();
+    await useDiscardPile.getState().requestMoveAll();
+    expect(useDiscardPile.getState()).toMatchObject({ ids: [4, 5], confirming: null });
+    expect(api.moveNodesToTrash).not.toHaveBeenCalled();
+    // Cancelled: the shown result is what it was, and so is the queue.
+    useAppStore.getState().scanResolved(2);
+    useAppStore.getState().handleError({ scan_id: 2, message: SCAN_CANCELLED });
+    await useDiscardPile.getState().requestMoveAll();
+    expect(useDiscardPile.getState().confirming?.count).toBe(2);
   });
 
   it('ignores adds while no result is bound', () => {
@@ -324,6 +338,15 @@ describe('Discard Pile batch move', () => {
 });
 
 describe('trash confirmations', () => {
+  it('moves nothing while a scan runs, and says why', async () => {
+    api.nodeDetails.mockResolvedValue({ node: { ...root, id: 4 }, path: 'C:\\demo' });
+    useAppStore.getState().beginScan('C');
+    await useFileActions.getState().requestTrash(1, 4);
+    expect(useFileActions.getState()).toMatchObject({ confirm: null, trashing: false });
+    expect(useFileActions.getState().notice).toMatch(/^A scan is running\./);
+    expect(api.moveNodeToTrash).not.toHaveBeenCalled();
+  });
+
   it('moves a batch immediately when confirmations are disabled', async () => {
     resetSettingsStore({ confirm_before_trash: false });
     api.moveNodesToTrash.mockResolvedValue({
