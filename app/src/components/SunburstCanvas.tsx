@@ -16,6 +16,7 @@ import {
   paintSunburstHighlights,
   type SunburstLayout,
 } from '../sunburstPaint';
+import { sunburstZoom } from '../sunburstZoom';
 import { MapFrame } from './MapFrame';
 import { MapLayers, type Paint } from './MapLayers';
 
@@ -27,6 +28,7 @@ export function SunburstCanvas() {
   const comparing = useAppStore((s) => s.baseline !== null);
   const queuedIds = useDiscardPile((s) => s.idSet);
   const look = useMapLook();
+  const zoom = useMemo(() => sunburstZoom(look), [look]);
   const locationName = useResultName();
   const locationId = useAppStore((s) => s.focusPath[0]?.id);
   const scale = useUiScale() / 100;
@@ -102,7 +104,7 @@ export function SunburstCanvas() {
       failed={failed}
       onRetry={retry}
     >
-      <MapLayers size={layout} paint={paint} marks={marks} />
+      <MapLayers layout={layout} zoom={zoom} paint={paint} marks={marks} />
     </MapFrame>
   );
 }

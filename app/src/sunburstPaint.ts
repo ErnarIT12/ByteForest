@@ -194,10 +194,52 @@ export function isNodeArc(layout: SunburstLayout, i: number): boolean {
   return i >= 0 && i < layout.arcs.length && layout.arcs[i].id !== OTHER_ARC_ID;
 }
 
+/** Radii of a ring, device pixels. */
+function ringRadii({ hole, ring }: Pick<Geometry, 'hole' | 'ring'>, depth: number): { r0: number; r1: number } {
+  return { r0: hole + (depth - 1) * ring, r1: hole + depth * ring };
+}
+
 /** Radii of arc `i`, device pixels. */
 export function arcRadii(layout: SunburstLayout, i: number): { r0: number; r1: number } {
-  const d = layout.arcs[i].depth;
-  return { r0: layout.hole + (d - 1) * layout.ring, r1: layout.hole + d * layout.ring };
+  return ringRadii(layout, layout.arcs[i].depth);
+}
+
+// ---- Folding ----------------------------------------------------------------------------
+
+/** Where the circle of a drawing lies: all around, or folded into the place of its folder in another one. */
+export interface Fan {
+  start: number;
+  end: number;
+  /** Radii of the folder itself. The rings lie around it. */
+  inner: number;
+  hole: number;
+  ring: number;
+}
+
+/** The fan of a drawing as it is when nothing moves. */
+export function openFan({ hole, ring }: SunburstLayout): Fan {
+  return { start: 0, end: TAU, inner: 0, hole, ring };
+}
+
+/** The place of the folder `id` in a drawing whose own circle lies as `fan` says. */
+export function foldedInto({ arcs, index }: SunburstLayout, id: number, fan: Fan): Fan {
+  const arc = arcs[index.get(id) ?? 0];
+  const turn = (fan.end - fan.start) / TAU;
+  const { r0, r1 } = ringRadii(fan, arc.depth);
+  return { start: fan.start + arc.start * turn, end: fan.start + arc.end * turn, inner: r0, hole: r1, ring: fan.ring };
+}
+
+/** The fan after `p` of the way from one to another. */
+export function halfWay(from: Fan, to: Fan, p: number): Fan {
+  const at = (key: keyof Fan) => from[key] + (to[key] - from[key]) * p;
+  return { start: at('start'), end: at('end'), inner: at('inner'), hole: at('hole'), ring: at('ring') };
+}
+
+/** Radii of an arc in a fan and its angles in the canvas frame, as `traceArc` takes them. */
+export function placeIn(fan: Fan, { depth, start, end }: SunburstArc): [r0: number, r1: number, a0: number, a1: number] {
+  const turn = (fan.end - fan.start) / TAU;
+  const { r0, r1 } = ringRadii(fan, depth);
+  return [r0, r1, fan.start + start * turn - Math.PI / 2, fan.start + end * turn - Math.PI / 2];
 }
 
 // ---- Colours ----------------------------------------------------------------------------
@@ -243,11 +285,8 @@ interface ColorGroup {
   stroke: Path2D;
 }
 
-const prepared = new WeakMap<SunburstLayout, { look: MapLook; background: string; groups: ColorGroup[] }>();
-
-function groupsFor(layout: SunburstLayout, look: MapLook, background: string): ColorGroup[] {
-  const hit = prepared.get(layout);
-  if (hit && hit.look === look && hit.background === background) return hit.groups;
+/** The arcs of a drawing by color, with its circle where `fan` says. */
+function traceGroups(layout: SunburstLayout, fan: Fan, look: MapLook, background: string): ColorGroup[] {
   const colorOf = arcColors(look, background);
   const byColor = new Map<string, ColorGroup>();
   const { arcs, slot, cx, cy, dpr } = layout;
@@ -260,15 +299,33 @@ function groupsFor(layout: SunburstLayout, look: MapLook, background: string): C
       g = { color, fill: new Path2D(), stroke: new Path2D() };
       byColor.set(color, g);
     }
-    const { r0, r1 } = arcRadii(layout, i);
-    const [a0, a1] = frameAngles(a);
+    const [r0, r1, a0, a1] = placeIn(fan, a);
     traceArc(g.fill, cx, cy, r0, r1, a0, a1);
     // Separators only where they leave room for the fill.
-    if ((a.end - a.start) * r0 >= 3 * dpr) traceArc(g.stroke, cx, cy, r0, r1, a0, a1);
+    if ((a1 - a0) * r0 >= 3 * dpr) traceArc(g.stroke, cx, cy, r0, r1, a0, a1);
   }
-  const groups = [...byColor.values()];
+  return [...byColor.values()];
+}
+
+const prepared = new WeakMap<SunburstLayout, { look: MapLook; background: string; groups: ColorGroup[] }>();
+
+function groupsFor(layout: SunburstLayout, look: MapLook, background: string): ColorGroup[] {
+  const hit = prepared.get(layout);
+  if (hit && hit.look === look && hit.background === background) return hit.groups;
+  const groups = traceGroups(layout, openFan(layout), look, background);
   prepared.set(layout, { look, background, groups });
   return groups;
+}
+
+function fillGroups(ctx: CanvasRenderingContext2D, groups: ColorGroup[], background: string, dpr: number): void {
+  ctx.strokeStyle = background;
+  ctx.lineWidth = Math.max(1, Math.round(dpr));
+  ctx.lineJoin = 'round';
+  for (const g of groups) {
+    ctx.fillStyle = g.color;
+    ctx.fill(g.fill);
+    ctx.stroke(g.stroke);
+  }
 }
 
 // ---- Labels -----------------------------------------------------------------------------
@@ -326,15 +383,7 @@ export function paintSunburst(
   ctx.fillStyle = colors.background;
   ctx.fillRect(0, 0, layout.width, layout.height);
 
-  const groups = groupsFor(layout, look, colors.background);
-  ctx.strokeStyle = colors.background;
-  ctx.lineWidth = Math.max(1, Math.round(dpr));
-  ctx.lineJoin = 'round';
-  for (const g of groups) {
-    ctx.fillStyle = g.color;
-    ctx.fill(g.fill);
-    ctx.stroke(g.stroke);
-  }
+  fillGroups(ctx, groupsFor(layout, look, colors.background), colors.background, dpr);
 
   // Labels: only arcs with room are measured, so this stays cheap for 20 000 arcs.
   const lineH = Math.round(13 * dpr);
@@ -401,6 +450,25 @@ export function paintSunburst(
     ctx.fillStyle = colors.inkSub;
     ctx.fillText(fitSize(ctx, layout.root.size, maxW), cx, cy + 9 * dpr);
   }
+}
+
+/** Paints the arcs and the middle of a drawing on its way, with its circle where `fan` says; around it is nothing. */
+export function paintFan(
+  ctx: CanvasRenderingContext2D,
+  layout: SunburstLayout,
+  fan: Fan,
+  look: MapLook,
+  { background, centerFill }: Pick<SunburstColors, 'background' | 'centerFill'>,
+): void {
+  const { cx, cy, dpr } = layout;
+  ctx.setTransform(1, 0, 0, 1, 0, 0);
+  ctx.clearRect(0, 0, layout.width, layout.height);
+  fillGroups(ctx, traceGroups(layout, fan, look, background), background, dpr);
+  const middle = new Path2D();
+  const outside = Math.max(fan.inner, fan.hole - Math.max(1, dpr));
+  traceArc(middle, cx, cy, fan.inner, outside, fan.start - Math.PI / 2, fan.end - Math.PI / 2);
+  ctx.fillStyle = centerFill;
+  ctx.fill(middle);
 }
 
 interface Marks {

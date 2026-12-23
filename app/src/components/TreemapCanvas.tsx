@@ -17,6 +17,7 @@ import {
   paintTreemapDiff,
   type TreemapLayout,
 } from '../treemapPaint';
+import { treemapZoom } from '../treemapZoom';
 import { MapFrame } from './MapFrame';
 import { MapLayers, type Paint } from './MapLayers';
 
@@ -82,7 +83,7 @@ export function TreemapCanvas() {
       failed={failed}
       onRetry={retry}
     >
-      <MapLayers size={layout} paint={paint} marks={marks} />
+      <MapLayers layout={layout} zoom={treemapZoom} paint={paint} marks={marks} />
     </MapFrame>
   );
 }

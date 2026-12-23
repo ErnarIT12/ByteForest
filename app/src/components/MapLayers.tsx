@@ -1,6 +1,8 @@
 import { useEffect, useRef } from 'react';
 import { useCanvasFontsReady } from '../hooks/useCanvasFontsReady';
+import { useMapZoom } from '../hooks/useMapZoom';
 import { useAccent, useBackground, useEffectiveTheme } from '../hooks/useSettings';
+import type { MapZoom } from '../mapZoom';
 
 /** Paints on a canvas; `token` reads a color of the theme. */
 export type Paint = (ctx: CanvasRenderingContext2D, token: (name: string) => string) => void;
@@ -31,13 +33,15 @@ function draw(canvas: HTMLCanvasElement | null, size: DrawingSize | null, paint:
 /**
  * The two canvases of a map. `paint` draws everything and `marks`, on the upper one, only what
  * is pointed at, selected or on the cleanup list. Each is drawn again when its function or the
- * look of the app is another one.
+ * look of the app is another one. `zoom` shows the way from one folder to the next.
  */
-export function MapLayers({ size, paint, marks }: {
-  size: DrawingSize | null;
+export function MapLayers<L extends DrawingSize>({ layout, zoom, paint, marks }: {
+  layout: L | null;
+  zoom: MapZoom<L>;
   paint: Paint | null;
   marks: Paint | null;
 }) {
+  const layers = useRef<HTMLDivElement>(null);
   const lower = useRef<HTMLCanvasElement>(null);
   const upper = useRef<HTMLCanvasElement>(null);
   const theme = useEffectiveTheme();
@@ -45,14 +49,16 @@ export function MapLayers({ size, paint, marks }: {
   const accent = useAccent();
   const fontsReady = useCanvasFontsReady();
 
-  useEffect(() => draw(lower.current, size, paint), [size, paint, theme, background, fontsReady]);
-  useEffect(() => draw(upper.current, size, marks), [size, marks, theme, background, accent]);
+  // First, because it needs what is still drawn.
+  useMapZoom(layers, layout, zoom);
+  useEffect(() => draw(lower.current, layout, paint), [layout, paint, theme, background, fontsReady]);
+  useEffect(() => draw(upper.current, layout, marks), [layout, marks, theme, background, accent]);
 
-  const style = { width: size ? size.width / size.dpr : 0, height: size ? size.height / size.dpr : 0 };
+  const style = { width: layout ? layout.width / layout.dpr : 0, height: layout ? layout.height / layout.dpr : 0 };
   return (
-    <>
+    <div ref={layers} className="treemap-layers" style={style}>
       <canvas ref={lower} className="treemap-layer" style={style} />
       <canvas ref={upper} className="treemap-layer" style={style} />
-    </>
+    </div>
   );
 }

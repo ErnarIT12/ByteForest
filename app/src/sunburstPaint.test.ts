@@ -4,10 +4,15 @@ import {
   arcColors as colorsOn,
   arcRadii,
   buildSunburstLayout,
+  foldedInto,
+  halfWay,
   isNodeArc,
   labelRoom,
   normalizeAngle,
+  openFan,
+  paintFan,
   paintSunburst,
+  placeIn,
   paintSunburstHighlights,
   sunburstCrumbsTo,
   sunburstGeometry,
@@ -165,6 +170,50 @@ describe('sunburst hit test', () => {
   });
 });
 
+describe('a folder that folds and unfolds', () => {
+  // Folder 1 holds folder 10, that one folder 20, and that one file 30.
+  const outer = buildSunburstLayout([
+    arc(10, 1, 1, 1, 4), arc(20, 10, 2, 1.5, 3), arc(30, 20, 3, 1.5, 2.5, false),
+  ], root, 1, 400, 400);
+  const turn = (a: number, start: number, end: number) => ((a - start) / (end - start)) * TAU;
+  const middle = buildSunburstLayout([
+    arc(20, 10, 1, turn(1.5, 1, 4), turn(3, 1, 4)), arc(30, 20, 2, turn(1.5, 1, 4), turn(2.5, 1, 4), false),
+  ], { ...root, id: 10 }, 1, 400, 400);
+  const inner = buildSunburstLayout([arc(30, 20, 1, 0, turn(2.5, 1.5, 3), false)], { ...root, id: 20 }, 1, 400, 400);
+  const close = (a: number[], b: number[]) => {
+    expect(a).toHaveLength(b.length);
+    a.forEach((n, i) => expect(n).toBeCloseTo(b[i], 6));
+  };
+
+  it('has everything in it where the wider drawing has it', () => {
+    const fan = foldedInto(outer, 10, openFan(outer));
+    close(placeIn(fan, middle.arcs[0]), placeIn(openFan(outer), outer.arcs[1]));
+    close(placeIn(fan, middle.arcs[1]), placeIn(openFan(outer), outer.arcs[2]));
+    // Itself, too, that is in the middle of its own drawing.
+    const { r0, r1 } = arcRadii(outer, 0);
+    expect([fan.start, fan.end, fan.inner, fan.hole]).toEqual([1, 4, r0, r1]);
+  });
+
+  it('can lie in one that is folded itself', () => {
+    close(Object.values(foldedInto(middle, 20, foldedInto(outer, 10, openFan(outer)))), Object.values(foldedInto(outer, 20, openFan(outer))));
+    close(placeIn(foldedInto(middle, 20, openFan(middle)), inner.arcs[0]), placeIn(openFan(middle), middle.arcs[1]));
+  });
+
+  it('is drawn as always when it is open', () => {
+    const { r0, r1 } = arcRadii(outer, 2);
+    expect(placeIn(openFan(outer), outer.arcs[2])).toEqual([r0, r1, 1.5 - Math.PI / 2, 2.5 - Math.PI / 2]);
+  });
+
+  it('goes straight from one to the other', () => {
+    const fan = foldedInto(outer, 10, openFan(outer));
+    const open = openFan(middle);
+    expect(halfWay(fan, open, 0)).toEqual(fan);
+    expect(halfWay(fan, open, 1)).toEqual(open);
+    expect(halfWay(fan, open, 0.25).start).toBeCloseTo(0.75);
+    expect(halfWay(fan, open, 0.25).inner).toBeCloseTo(0.75 * fan.inner);
+  });
+});
+
 describe('arcColors', () => {
   const dir = arcs[0];
   const file = arcs[3];
@@ -271,6 +320,21 @@ describe('paintSunburst', () => {
       const again = stubContext();
       paintSunburst(again.ctx, l, dark, colors, null);
       expect(again.calls.length).toBeLessThanOrEqual(calls.length);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it('leaves what is around a folded folder clear, and names nothing', () => {
+    vi.stubGlobal('Path2D', FakePath2D);
+    try {
+      const l = layout();
+      const { ctx, calls, texts } = stubContext();
+      paintFan(ctx, l, foldedInto(l, 10, openFan(l)), look('dark', 'depth'), colors);
+      expect(calls[0]).toBe('setTransform(6)');
+      expect(calls).toContain('clearRect(4)');
+      expect(calls).not.toContain('fillRect(4)');
+      expect(texts).toEqual([]);
     } finally {
       vi.unstubAllGlobals();
     }
