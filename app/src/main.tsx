@@ -13,6 +13,7 @@ import './treemap.css';
 import './sidebar.css';
 import './overview.css';
 import './settings.css';
+import './forcedColors.css';
 
 void initializeSettings();
 createRoot(document.getElementById('root')!).render(
