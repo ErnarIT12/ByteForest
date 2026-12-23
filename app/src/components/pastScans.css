@@ -57,6 +57,5 @@
 .past-scans-table tbody td:last-child { padding-block: 4px; font-family: var(--font); }
 .past-scans-table td:last-child > * { vertical-align: middle; }
 .past-scans-table td > .icon-btn { margin-left: 4px; }
-/* What stands for the button ends where buttons end, with or without a menu beside it. */
-.past-scans-table td:last-child > span:last-child { margin-right: 36px; }
-.past-scans-more { margin: 4px 16px 16px; }
+.past-scans-foot { display: flex; gap: 8px; padding: 12px 16px; border-top: 1px solid var(--border); }
+.past-scans-foot > :last-child { margin-left: auto; }

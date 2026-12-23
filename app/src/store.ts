@@ -23,7 +23,9 @@ import {
   type VolumeSummary,
 } from './api';
 import { loadMapView, saveMapView, type MapView } from './mapView';
-import { addRecentScan, loadRecentScans, saveRecentScans, type RecentScan } from './recentScans';
+import {
+  addRecentScan, loadRecentScans, saveRecentScans, withoutRecentScan, type RecentScan,
+} from './recentScans';
 import { locationOf } from './scanTargets';
 import { orderUserFolders } from './sidebarModel';
 import { strings } from './strings';
@@ -77,7 +79,7 @@ interface AppState {
   drivesError: string | null;
   /** Desktop, Downloads and Documents of the user, in display order. */
   userFolders: UserFolder[];
-  /** Finished scans, newest first (persisted). */
+  /** The last scan of every location, newest first (persisted). */
   recentScans: RecentScan[];
   /** Active screen in the main workspace (`overview` is the landing dashboard). */
   resultView: 'overview' | 'map' | 'files' | 'dupes' | 'cleanup' | 'history' | 'settings';
@@ -136,6 +138,8 @@ interface AppActions {
   setDrivesError(message: string): void;
   setTarget(letter: string): void;
   setUserFolders(folders: UserFolder[]): void;
+  /** Drops the last scan of `target`, if it finished at `time` or that does not matter. */
+  forgetRecentScan(target: string, time: number | null): void;
   setMapView(view: MapView): void;
   setElevated(elevated: boolean): void;
 
@@ -289,6 +293,11 @@ export const useAppStore = create<AppStore>()((set, get) => ({
   setDrivesError: (message) => set({ drivesError: message, drives: [] }),
   setTarget: (letter) => set({ target: letter }),
   setUserFolders: (folders) => set({ userFolders: orderUserFolders(folders) }),
+  forgetRecentScan: (target, time) => {
+    const recentScans = withoutRecentScan(get().recentScans, target, time);
+    saveRecentScans(recentScans);
+    set({ recentScans });
+  },
   setMapView: (view) => {
     saveMapView(view);
     set({ mapView: view });

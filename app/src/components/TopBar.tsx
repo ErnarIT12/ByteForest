@@ -1,5 +1,6 @@
 import { WindowControls } from './WindowControls';
 import { scanTargetFor } from '../scanTargets';
+import { formatTime, formatUnixMsFull } from '../snapshotsModel';
 import { useAppStore } from '../store';
 import { strings } from '../strings';
 import { FastScanButton } from './FastScanButton';
@@ -18,7 +19,6 @@ export function TopBar() {
   const scanTarget = useAppStore((s) => s.scanTarget);
   const source = useAppStore((s) => s.resultSource);
   const resultTarget = useAppStore((s) => s.resultTarget);
-  const lastScan = useAppStore((s) => s.recentScans.find((entry) => entry.target === s.resultTarget));
   const isSnapshot = source.kind === 'snapshot';
   const onSettings = view === 'settings';
   const onOverview = !scanning && view === 'overview';
@@ -49,10 +49,10 @@ export function TopBar() {
             </span>
           )}
           {isSnapshot && <span className="badge snapshot-badge">{strings.snapshotBadge}</span>}
-          {!isSnapshot && !scanning && lastScan && shownTarget === resultTarget && (
-            <time className="last-scan" dateTime={new Date(lastScan.finishedAt).toISOString()}
-              title={new Date(lastScan.finishedAt).toLocaleString()}>
-              Scanned {new Date(lastScan.finishedAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
+          {source.kind === 'live' && source.finished_unix_ms && !scanning && shownTarget === resultTarget && (
+            <time className="last-scan" dateTime={new Date(source.finished_unix_ms).toISOString()}
+              title={formatUnixMsFull(source.finished_unix_ms)}>
+              {strings.scannedAt(formatTime(source.finished_unix_ms))}
             </time>
           )}
           <ScanButton compact />

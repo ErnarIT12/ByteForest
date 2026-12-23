@@ -306,6 +306,31 @@ fn save_into(dir: &Path, scan: FinishedScan, keep: usize) -> Result<(), String> 
     Ok(())
 }
 
+/// Deletes what `dir` and the log hold of the scans of `target`, or of the one that finished at
+/// `finished`. `target` is only compared: nothing but files that [`list_dir`] accepts goes.
+fn forget_scans(dir: &Path, target: &str, finished: Option<i64>) -> Result<(), String> {
+    let _guard = AUTO_LOCK
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
+    let goes = |place: &str, time: i64| {
+        scan_log::is_same_place(place, target) && finished.is_none_or(|wanted| wanted == time)
+    };
+    let mut result = Ok(());
+    for snapshot in list_dir(dir) {
+        if goes(&snapshot.label, snapshot.created_unix_ms)
+            && let Err(e) = std::fs::remove_file(dir.join(&snapshot.id))
+        {
+            result = Err(format!(
+                "Could not delete the snapshot {}: {e}",
+                snapshot.id
+            ));
+        }
+    }
+    scan_log::forget(&log_path(dir), |r| goes(&r.target, r.finished_unix_ms))
+        .map_err(|e| format!("Could not write the list of scans: {e}"))?;
+    result
+}
+
 /// Saves `scan` in the background and tells the front end when done. Never blocks the caller
 /// and never reports a failure to the user; it is only logged.
 pub fn spawn_auto_save(app: AppHandle, scan: FinishedScan, keep: usize) {
@@ -431,22 +456,22 @@ pub async fn compare_with_auto_snapshot(
     install_baseline(&state, scan_id, &tree, loaded)
 }
 
-/// Deletes the saved snapshot `id` (that file only).
+/// Deletes the scans of `target` that are remembered, or only the one that finished at
+/// `finished_unix_ms`.
 #[tauri::command]
-pub async fn delete_auto_snapshot(app: AppHandle, id: String) -> Result<(), String> {
+pub async fn forget_past_scans(
+    app: AppHandle,
+    target: String,
+    finished_unix_ms: Option<i64>,
+) -> Result<(), String> {
     let dir = auto_dir(&app)?;
-    tauri::async_runtime::spawn_blocking(move || {
-        let path = resolve_id(&dir, &id)?;
-        std::fs::remove_file(path).map_err(|e| format!("Could not delete the snapshot: {e}"))?;
-        if let Err(e) = scan_log::forget(&log_path(&dir), &id) {
-            tracing::warn!("cannot write the log of scans: {e}");
-        }
-        Ok::<_, String>(())
-    })
-    .await
-    .map_err(|e| e.to_string())??;
+    let result =
+        tauri::async_runtime::spawn_blocking(move || forget_scans(&dir, &target, finished_unix_ms))
+            .await
+            .map_err(|e| e.to_string())?;
+    // Some may be gone even if another one could not be deleted.
     let _ = app.emit(SNAPSHOTS_CHANGED, ());
-    Ok(())
+    result
 }
 
 #[cfg(test)]
@@ -680,6 +705,45 @@ mod tests {
                 known(1_000, None),
             ]
         );
+    }
+
+    #[test]
+    fn a_single_scan_or_the_whole_history_of_a_place_can_be_forgotten() {
+        let dir = temp_dir();
+        let auto = dir.path().join("auto");
+        for time in [1_000, 2_000, 3_000] {
+            save_into(&auto, finished(time), 2).unwrap();
+        }
+        let other = FinishedScan {
+            target: "D:".into(),
+            ..finished(4_000)
+        };
+        save_into(&auto, other, 2).unwrap();
+        std::fs::write(auto.join("notes.txt"), "not a snapshot").unwrap();
+        let known = || -> Vec<_> {
+            let scans = past_scans(&auto).into_iter();
+            scans.map(|s| (s.target, s.finished_unix_ms)).collect()
+        };
+
+        forget_scans(&auto, "C:", Some(3_000)).unwrap();
+        assert_eq!(
+            known(),
+            [
+                ("D:".to_owned(), 4_000),
+                ("C:".to_owned(), 2_000),
+                ("C:".to_owned(), 1_000)
+            ]
+        );
+        // One that has no snapshot any more
+        forget_scans(&auto, "C:", Some(1_000)).unwrap();
+        assert_eq!(known().len(), 2);
+        forget_scans(&auto, "C:", None).unwrap();
+        assert_eq!(known(), [("D:".to_owned(), 4_000)]);
+        assert_eq!(ids_in(&auto), ["D-19700101-000004.bfsnap"]);
+        assert!(auto.join("notes.txt").exists());
+        // A place that nobody has scanned, or whose history is gone
+        forget_scans(&auto, "C:", None).unwrap();
+        forget_scans(&dir.path().join("none"), "C:", None).unwrap();
     }
 
     #[test]

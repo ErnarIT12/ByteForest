@@ -62,6 +62,11 @@ pub fn latest<'a>(records: &'a [ScanRecord], target: &str) -> Option<&'a ScanRec
         .max_by_key(|record| record.finished_unix_ms)
 }
 
+/// Whether two scans were of the same place.
+pub fn is_same_place(a: &str, b: &str) -> bool {
+    place_of(a) == place_of(b)
+}
+
 /// `target` in the spelling that all names of the same place share.
 fn place_of(target: &str) -> Cow<'_, str> {
     if case_insensitive_names() {
@@ -115,12 +120,12 @@ pub fn add(
     store(path, &kept)
 }
 
-/// Drops the record of a snapshot that the user has deleted.
-pub fn forget(path: &Path, snapshot: &str) -> io::Result<()> {
+/// Drops the records of scans that the user has deleted.
+pub fn forget(path: &Path, goes: impl Fn(&ScanRecord) -> bool) -> io::Result<()> {
     let _guard = CHANGING.lock().unwrap_or_else(PoisonError::into_inner);
     let mut records = load(path)?;
     let before = records.len();
-    records.retain(|record| record.snapshot != snapshot);
+    records.retain(|record| !goes(record));
     if records.len() == before {
         return Ok(());
     }
@@ -277,14 +282,14 @@ mod tests {
     }
 
     #[test]
-    fn a_deleted_snapshot_is_forgotten_alone() {
+    fn a_deleted_scan_is_forgotten_alone() {
         let dir = tempfile::tempdir().unwrap();
         let path = dir.path().join("scans.json");
         add(&path, vec![record("C:", 1), record("C:", 2)], |_| true).unwrap();
-        forget(&path, "C-1.bfsnap").unwrap();
-        forget(&path, "missing.bfsnap").unwrap();
+        forget(&path, |record| record.finished_unix_ms == 1).unwrap();
+        forget(&path, |record| record.finished_unix_ms == 7).unwrap();
         assert_eq!(load(&path).unwrap(), [record("C:", 2)]);
-        forget(&dir.path().join("none.json"), "C-1.bfsnap").unwrap();
+        forget(&dir.path().join("none.json"), |_| true).unwrap();
         assert!(!dir.path().join("none.json").exists());
     }
 }

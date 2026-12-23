@@ -613,7 +613,8 @@ export const openSnapshot = (id: string) => invoke<OpenedSnapshot>('open_snapsho
 /** Compares the live result with a saved snapshot. */
 export const compareWithAutoSnapshot = (scanId: number, id: string) =>
   invoke<BaselineInfo>('compare_with_auto_snapshot', { scanId, id });
-export const deleteAutoSnapshot = (id: string) => invoke<void>('delete_auto_snapshot', { id });
+export const forgetPastScans = (target: string, finishedUnixMs: number | null) =>
+  invoke<void>('forget_past_scans', { target, finishedUnixMs });
 /** Fires after a scan was recorded or its snapshot was deleted. */
 export const onSnapshotsChanged = (cb: () => void): Promise<UnlistenFn> =>
   listen('snapshots-changed', () => cb());

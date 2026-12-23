@@ -35,10 +35,13 @@ export function formatUnixMsFull(ms: number): string {
 
 const timeFormat = new Intl.DateTimeFormat('en-US', { hour: '2-digit', minute: '2-digit' });
 
+/** Unix milliseconds → "02:05 PM". */
+export const formatTime = (ms: number): string => timeFormat.format(new Date(ms));
+
 /** When something was, in few words: the time if it was on the day of `now`, else the date. */
 export function formatSince(ms: number, now: number): string {
   const date = new Date(ms);
-  return date.toDateString() === new Date(now).toDateString() ? timeFormat.format(date) : formatUnixMs(ms);
+  return date.toDateString() === new Date(now).toDateString() ? formatTime(ms) : formatUnixMs(ms);
 }
 
 /** Targets are drive roots and paths; they compare without regard to case. */

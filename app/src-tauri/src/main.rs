@@ -92,7 +92,7 @@ fn main() {
             autosnap::list_past_scans,
             autosnap::open_snapshot,
             autosnap::compare_with_auto_snapshot,
-            autosnap::delete_auto_snapshot,
+            autosnap::forget_past_scans,
             system_overview::get_system_overview,
         ])
         .run(tauri::generate_context!());
