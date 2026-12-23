@@ -54,6 +54,35 @@ describe('chooseFolderAndScan', () => {
     expect(api.startScan).toHaveBeenCalledExactlyOnceWith('C:/Demo');
     expect(useAppStore.getState().target).toBe('C:/Demo');
   });
+
+  it('opens one dialog at a time', async () => {
+    let choose: (folder: string | null) => void = () => {};
+    vi.mocked(api.pickFolder).mockReset()
+      .mockImplementation(() => new Promise((resolve) => { choose = resolve; }));
+    const first = chooseFolderAndScan();
+    await chooseFolderAndScan();
+    expect(api.pickFolder).toHaveBeenCalledTimes(1);
+    choose(null);
+    await first;
+    void chooseFolderAndScan();
+    expect(api.pickFolder).toHaveBeenCalledTimes(2);
+    choose(null);
+  });
+
+  it('can be used again after the dialog failed', async () => {
+    vi.mocked(api.pickFolder).mockReset().mockRejectedValue('no dialog');
+    await chooseFolderAndScan();
+    await chooseFolderAndScan();
+    expect(api.pickFolder).toHaveBeenCalledTimes(2);
+    expect(useAppStore.getState().error).toBe('no dialog');
+  });
+
+  it('scans a chosen drive as the drive it is', async () => {
+    vi.mocked(api.pickFolder).mockReset().mockResolvedValue('D:\\');
+    await chooseFolderAndScan();
+    expect(api.startScan).toHaveBeenCalledExactlyOnceWith('D:');
+    expect(useAppStore.getState().target).toBe('D');
+  });
 });
 
 describe('openLocation', () => {

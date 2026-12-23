@@ -13,20 +13,31 @@ import {
   startScan,
 } from './api';
 import { driveLetterOf, isAcceptableStartupTarget, isDeclined } from './elevation';
-import { scanTargetFor } from './scanTargets';
+import { locationOf, scanTargetFor } from './scanTargets';
 import { acceptEvent, useAppStore } from './store';
 import { strings } from './strings';
 
+let choosing = false;
+
+/** Scans a folder the user chooses. Nothing happens while the dialog is open already. */
 export async function chooseFolderAndScan(): Promise<void> {
+  if (choosing) return;
+  choosing = true;
   try {
     const folder = await pickFolder();
-    if (folder) {
-      useAppStore.getState().setTarget(folder);
-      await runScan(folder);
-    }
+    if (folder) void scanFolder(folder);
   } catch (error) {
     useAppStore.setState({ error: String(error), errorTitle: strings.chooseFolderFailed });
+  } finally {
+    choosing = false;
   }
+}
+
+/** Selects the folder or drive at `path` and scans it. */
+async function scanFolder(path: string): Promise<void> {
+  const location = locationOf(path);
+  useAppStore.getState().setTarget(location);
+  await runScan(scanTargetFor(location));
 }
 
 /** Counts `startScan` calls so that only the latest one's id becomes current. */
