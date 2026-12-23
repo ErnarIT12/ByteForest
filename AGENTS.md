@@ -72,7 +72,9 @@ Theme tokens live in `app/src/styles.css`, data-visualization colors in `app/src
 - **Scale & geometry**: font weights `400` and `500` only; sentence case for labels and headings; 4px spacing grid; radii `--radius` (`8px`), `--radius-lg` (`12px`), and `--radius-panel` (`14px`) (plus `--radius-sm` `4px` for small badges/bars).
 - **Icons**: Lucide icons inherit the text-role color (`--text`, `--text-2`, `--text-3`).
 - **Platter ring**: the dashed `.platter-ring` (`app/src/components/PlatterRing.tsx`) is used ONLY for drive capacity (switching to `--warning` at `>= 90%`).
-- **Motion & restraint**: use the single easing curve `--ease-curve: cubic-bezier(0.22, 1, 0.36, 1)` (`--ease-ui: 150ms var(--ease-curve)`), respect `prefers-reduced-motion`, and never add glows or hue gradients.
+- **Motion & restraint**: use the single easing curve `--ease-curve: cubic-bezier(0.22, 1, 0.36, 1)`, and never add glows or hue gradients. `app/src/motion.test.ts` checks the tokens and keyframes in all styles.
+  - `--ease-ui` is for what moves or changes color, `--ease-fade` for opacity alone, `--press` for a pressed button. With reduced motion only opacity changes, and what the keyboard asks for is there at once (`:root[data-keyboard]`, set in `app/src/motion.ts`).
+  - Views, lists, rows and charts do not animate; the way into a folder on the map does (250 ms, the longest there is). A menu or dialog comes in by a transition from `@starting-style`, so it can turn around half way, and goes with `leaveFading`. Keyframes are for the spinner only.
 
 ## 5. Privacy and data-leak rules
 
