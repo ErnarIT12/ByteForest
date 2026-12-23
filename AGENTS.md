@@ -5,9 +5,9 @@ Single source of rules for human contributors and AI agents. `CLAUDE.md` imports
 ## 1. Project map
 
 - `crates/bf-ntfs/` — pure NTFS volume and MFT record parser (no Windows APIs); integration tests in `tests/`.
-- `crates/bf-core/` — file tree, aggregates, treemap/sunburst layout, snapshots, diff, duplicates model, and reports (no Windows APIs); integration tests in `tests/`.
+- `crates/bf-core/` — file tree, aggregates, treemap/sunburst layout, snapshots, diff, duplicates model, cleanup suggestions, and reports (no Windows APIs); integration tests in `tests/`.
 - `crates/bf-scan/` — Windows NTFS MFT scanner (raw blocks + record fallback), parallel directory walker, and BLAKE3 duplicate verification.
-- `crates/bf-cli/` — `byteforest` command-line binary (`drives`, `scan`, `dupes`, `bench`).
+- `crates/bf-cli/` — `byteforest` command-line binary (`drives`, `scan`, `dupes`, `suggest`, `bench`).
 - `app/src/` — React 19 + TypeScript UI, Zustand store, hooks (`hooks/`), CSS tokens, and colocated Vitest tests (`*.test.ts`).
 - `app/src-tauri/` — Tauri 2 desktop shell, IPC commands, `sysinfo` overview sampler, Trash integration, and app icons (`icons/`).
 - `scripts/` — `readme-capture/capture.mjs` (fictional-data README screenshots) and `check-privacy.mjs` (tracked-file personal-data check).

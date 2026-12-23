@@ -40,7 +40,7 @@
 
 Herauszufinden, was ein Laufwerk füllt, dauert lange, wenn ein Werkzeug Hunderttausende Dateien Ordner für Ordner durchsucht. Auf Windows-NTFS-Laufwerken mit Administratorrechten liest ByteForest die Master File Table (MFT) direkt und weicht bei Bedarf auf datensatzweises MFT-Lesen oder einen parallelen Verzeichnisdurchlauf aus.
 
-Interaktive Treemap- und Sunburst-Ansichten bleiben synchron mit dem Ordnerbaum, und eine Cleanup-Warteschlange verschiebt vorgemerkte Einträge erst nach Bestätigung in den Papierkorb. Automatische `.bfsnap`-Snapshots verfolgen Veränderungen über die Zeit, während alles offline auf dem eigenen Rechner läuft.
+Interaktive Treemap- und Sunburst-Ansichten bleiben synchron mit dem Ordnerbaum, und **Cleanup** schlägt Caches, Build-Ausgaben und anderes vor, das weg kann. Was Sie auswählen, wandert erst nach Ihrer Bestätigung in den Papierkorb. Automatische `.bfsnap`-Snapshots verfolgen Veränderungen über die Zeit, während alles offline auf dem eigenen Rechner läuft.
 
 ### Leistung
 
@@ -56,6 +56,7 @@ Dies sind Messwerte einzelner Rechner, kein formaler Benchmark. Messen Sie Ihre 
 
 ### Scannen
 
+- **Laufwerke und Ordner**: Scannen Sie ein Laufwerk über **Overview** oder die Seitenleiste, wählen Sie einen Ordner mit **Choose folder…** oder ziehen Sie ihn auf das Fenster (unter Windows, sofern ByteForest nicht als Administrator läuft). Ein laufender Scan zeigt, wie weit er ist, und bei einem nicht lesbaren Ort steht der Grund dabei.
 - **NTFS-MFT-Scannen (Windows)**: Liest die MFT mit Administratorrechten blockweise direkt und weicht auf datensatzweises Lesen aus, wenn Rohzugriff blockiert ist.
 - **Paralleler Verzeichnisdurchlauf**: Wird ohne Administratorrechte, auf Nicht-NTFS-Laufwerken und unter macOS automatisch genutzt.
 - **Rechteerhöhung (Windows)**: **Fast scan (admin)** startet mit erhöhten Rechten neu und setzt den Scan fort; **Always run as administrator** steht in den Einstellungen bereit.
@@ -63,31 +64,40 @@ Dies sind Messwerte einzelner Rechner, kein formaler Benchmark. Messen Sie Ihre 
 
 ### Visualisieren
 
-- **Treemap und Sunburst**: Wechsel zwischen squarified Treemap und 6-Ring-Sunburst mit Doppelklick-Zoom, Brotkrumen, Tooltips und Tastatursteuerung.
-- **Synchronisierter Baum und Inspektor**: Die Auswahl bleibt zwischen Baum, Karte und Detailbereich synchron (Größe, geschätzte Belegung, Anteil, Dateianzahl, Änderungsdatum, Dateitypen).
-- **Farbmodi und Berichte**: Färbt Karten nach **Folders** oder **File types** mit Legende und exportiert jeden Ordner über **Export report…** als CSV oder JSON.
+- **Treemap und Sunburst**: Wechsel zwischen squarified Treemap und 6-Ring-Sunburst. Das Mausrad zoomt hinein und heraus, ein Doppelklick öffnet Ordner, **Back** und **Forward** führen durch das bisher Gezeigte; dazu kommen Brotkrumen, Tooltips und Tastatursteuerung.
+- **Synchronisierter Baum und Inspektor**: Die Auswahl bleibt zwischen Baum, Karte und Detailbereich synchron (Größe, geschätzte Belegung, Anteil, Anzahl der Dateien und Ordner, Änderungsdatum, Dateitypen).
+- **Farbmodi und Berichte**: Färbt beide Karten nach **Folders**, **File types** oder **Age** (wie lange Dateien unverändert sind); ein Klick auf einen Eintrag der Legende hebt nur diesen Typ oder dieses Alter hervor. Jeder Ordner lässt sich über **Export report…** als CSV oder JSON exportieren.
 
-![ByteForest-Sunburst-Diagramm, Ordnerbaum und Auswahldetails im Silver-Design](docs/screenshots/disk-map-sunburst-silver.png)
+| Alter der Dateien in Graphite | Sunburst in Silver |
+| --- | --- |
+| ![ByteForest-Treemap, nach dem Alter der Dateien gefärbt, mit Legende im Graphite-Design](docs/screenshots/disk-map-age-graphite.png) | ![ByteForest-Sunburst-Diagramm, Ordnerbaum und Auswahldetails im Silver-Design](docs/screenshots/disk-map-sunburst-silver.png) |
 
 ### Finden und bereinigen
 
-- **Größte Dateien und Vorlagen**: Filtert nach Name, Erweiterung, Typ oder Größe oder nutzt einzeilige Vorlagen (`Cache folders`, `node_modules`, `target`, `.venv`, `Disk images`, `Over 1 GB`) mit freigebbarer Summe.
-- **Exakte Duplikatsuche**: Öffnen Sie **Duplicates** oder **Find duplicates here** für einen Ordner, um Treffer per BLAKE3 zu prüfen, zu filtern und **Keep oldest**, **Keep newest** oder **Keep shortest path** anzuwenden.
-- **Gestufte Bereinigung (Cleanup)**: Einträge aus jeder Ansicht vormerken (`Delete` oder Rechtsklick), Pfade und Summe in **Cleanup** prüfen und alles gemeinsam in den Papierkorb verschieben. Standardmäßig ist dafür eine Bestätigung erforderlich.
+- **Suche**: `Ctrl+K` (`⌘K` auf dem Mac) findet Ansichten, Aktionen, Orte sowie Dateien und Ordner des Scans über ein einziges Feld. `F1` listet alle Tastenkürzel auf.
+- **Größte Dateien und Ordner**: Filtert nach Name, Erweiterung, Typ, Größe oder Alter (seit sechs Monaten bis fünf Jahren unverändert) und sortiert alle Treffer nach Name, Datum oder Größe. **Folders** findet außerdem `Cache folders`, `node_modules`, `target` und `.venv`.
+- **Exakte Duplikatsuche**: Öffnen Sie **Duplicates** oder **Find duplicates here** für einen Ordner, um Treffer per BLAKE3 zu prüfen; die Suche läuft weiter, während Sie andere Ansichten nutzen. Wählen Sie **Keep oldest**, **Keep newest** oder **Keep shortest path** für eine Gruppe oder für alle. Die Kopie, die bleibt, ist mit **Kept** markiert.
+- **Vorschläge zum Aufräumen**: **Cleanup** listet Caches, Build-Ausgaben, unvollständige Downloads, alte Installationsdateien, KI-Modelle und mehr auf, von unbedenklich bis überlegenswert. Nichts ist vorab ausgewählt.
+- **Gestufte Bereinigung (Cleanup)**: Einträge aus jeder Ansicht vormerken (`Delete` oder Rechtsklick), in **Cleanup** Pfade, Summe und den frei werdenden Platz prüfen und alles gemeinsam in den Papierkorb verschieben. Standardmäßig ist dafür eine Bestätigung erforderlich. Direkt vor dem Verschieben prüft ByteForest, ob jeder Pfad noch zu dem gescannten Eintrag führt.
 
-| Größte Dateien und Cache-Vorlagen | Per BLAKE3 geprüfte Duplikate |
+![ByteForest-Cleanup mit Vorschlägen, ausgewählten Einträgen und frei werdendem Platz im Graphite-Design](docs/screenshots/cleanup-graphite.png)
+
+| Größte Dateien mit Filtern | Per BLAKE3 geprüfte Duplikate |
 | --- | --- |
-| ![Tabelle der größten Dateien und Vorlagen in Graphite](docs/screenshots/largest-files-graphite.png) | ![Duplikatsuche mit geprüften BLAKE3-Gruppen in Graphite](docs/screenshots/duplicates-graphite.png) |
+| ![Tabelle der größten Dateien mit Filtern und Dateitypen in Graphite](docs/screenshots/largest-files-graphite.png) | ![Duplikatsuche mit geprüften BLAKE3-Gruppen in Graphite](docs/screenshots/duplicates-graphite.png) |
 
 ### Über die Zeit vergleichen
 
-- **Snapshots und Changes**: Speichert Scans als `.bfsnap` und vergleicht spätere Scans für Nettoveränderung, größte Zuwächse (**Changes**) und entfernte Einträge.
+- **Snapshots und Changes**: Speichert Scans als `.bfsnap` und vergleicht sie mit späteren: die Nettoveränderung und alles, was gewachsen, geschrumpft, neu oder verschwunden ist, die größten Änderungen zuerst (**Changes**).
 - **Karten-Vergleichshervorhebung**: Treemap und Sunburst umranden gewachsene (durchgezogen), neue (gepunktet) und geschrumpfte (gestrichelt) Einträge samt Größenänderung.
-- **Automatische Snapshots**: Abgeschlossene Scans werden im Hintergrund gesichert (Standard: letzte 10; 0 bis 50 oder **Off** in den Einstellungen) und schreibgeschützt aus **Scan history** geöffnet.
+- **Scan-Verlauf**: **Scan history** listet die Scans jedes Ortes mit Größe, Veränderung seit dem vorherigen und einem Diagramm über die Zeit auf.
+- **Automatische Snapshots**: Abgeschlossene Scans werden im Hintergrund gesichert (Standard: die letzten 10 je Ort; 0 bis 50 oder **Off** in den Einstellungen) und schreibgeschützt aus **Scan history** geöffnet.
+
+![Scan history in ByteForest mit dem Größenverlauf eines Ordners und seinen Scans im Silver-Design](docs/screenshots/scan-history-silver.png)
 
 ### Systemübersicht
 
-- **Live-Ressourcen**: **Overview** zeigt CPU-Auslastung und Arbeitsspeicher neben einem Kapazitätsring für jedes Laufwerk. Ein Klick auf einen Ring startet den Scan des Volumes; ab 90% Belegung färbt sich der belegte Bogen bernsteinfarben.
+- **Live-Ressourcen**: **Overview** zeigt CPU-Auslastung und Arbeitsspeicher neben einem Kapazitätsring und der Schaltfläche **Scan** für jedes Laufwerk. Ab 90% Belegung färbt sich der belegte Bogen bernsteinfarben.
 - **Load-Diagramm**: Verfolgen Sie die durchgezogene CPU-Linie und die gestrichelte Speicherlinie der letzten 60 Sekunden; die Legende zeigt beide aktuellen Werte.
 - **Gruppierte Top apps**: Fasst Prozesse derselben ausführbaren Datei mit Prozessanzahl (`×24`), summiertem Speicher und CPU % zusammen; Klick zeigt bis zu 10 Prozesse, umschaltbar zwischen **Memory** und **CPU**.
 - **Abfrage nur bei sichtbarem Fenster**: Fragt einen wiederverwendbaren `sysinfo`-Sampler in Rust nur alle 2 Sekunden ab, solange **Overview** geöffnet und das Fenster sichtbar ist.
@@ -98,17 +108,17 @@ Dies sind Messwerte einzelner Rechner, kein formaler Benchmark. Messen Sie Ihre 
 
 ### Kommandozeile
 
-- **Für Skripte geeignet**: Laufwerke auflisten, mit Ausschlüssen scannen, CSV/JSON exportieren, `.bfsnap`-Snapshots speichern und vergleichen, BLAKE3-Duplikate finden und mit `byteforest bench` messen. Siehe [CLI](#cli).
+- **Für Skripte geeignet**: Laufwerke auflisten, mit Ausschlüssen scannen, CSV/JSON exportieren, `.bfsnap`-Snapshots speichern und vergleichen, BLAKE3-Duplikate finden, mit `byteforest suggest` auflisten, was weg kann, und mit `byteforest bench` messen. Siehe [CLI](#cli).
 
 ### Designs und Offline-Datenschutz
 
-- **Graphite- und Silver-Design**: Bietet **Graphite** (dunkel, Standard), **Silver** (hell) und Systemdesign, WCAG-AA-Kontrast, Tabellenziffern und reduzierte Bewegung.
+- **Graphite- und Silver-Design**: Bietet **Graphite** (dunkel, Standard), **Silver** (hell) und Systemdesign, WCAG-AA-Kontrast, Windows-Kontrastdesigns, Tabellenziffern und reduzierte Bewegung.
 - Unter **Einstellungen** lassen sich das Erscheinungsbild, die Scan-Vorgaben, die Anzahl gespeicherter Snapshots, das Aktualisierungsintervall der Übersicht und die Bestätigung vor dem Aufräumen anpassen.
 - **Vollständig offline**: Keine Telemetrie, kein Konto, keine Update-Prüfung; die Content Security Policy erlaubt ausschließlich lokales Rust-IPC.
 - **Lokale Speicherorte**:
   - Einstellungen: `%APPDATA%\ByteForest\settings.json` (Windows) · `~/Library/Application Support/ByteForest/settings.json` (macOS)
   - Logs: `%LOCALAPPDATA%\ByteForest\logs` (Windows) · `~/Library/Logs/ByteForest/logs` (macOS)
-  - Automatische Snapshots: `%LOCALAPPDATA%\dev.byteforest.app\snapshots\auto` (Windows) · `~/Library/Application Support/dev.byteforest.app/snapshots/auto` (macOS)
+  - Automatische Snapshots und Scan-Verlauf: `%LOCALAPPDATA%\dev.byteforest.app\snapshots` (Windows) · `~/Library/Application Support/dev.byteforest.app/snapshots` (macOS)
 
 ## Download
 
@@ -149,9 +159,9 @@ shasum -a 256 <file>
 ## Schnellstart
 
 1. Installieren Sie ByteForest über [GitHub Releases](https://github.com/ErnarIT12/ByteForest/releases) und starten Sie die App.
-2. Prüfen Sie auf **Overview** CPU, Arbeitsspeicher und Laufwerke, und klicken Sie auf einen Laufwerksring oder wählen Sie einen Ort (**Choose folder…**) in der Seitenleiste.
+2. Prüfen Sie auf **Overview** CPU, Arbeitsspeicher und Laufwerke, und klicken Sie bei einem Laufwerk auf **Scan**, wählen Sie einen Ort in der Seitenleiste (**Choose folder…** für jeden anderen Ordner) oder ziehen Sie einen Ordner auf das Fenster.
 3. Klicken Sie bei Windows-NTFS-Laufwerken auf **Fast scan (admin)**, um für direktes MFT-Scannen mit erhöhten Rechten neu zu starten.
-4. Erkunden Sie die Ergebnisse in **Treemap** oder **Sunburst** (Doppelklick zum Hineinzoomen, Brotkrumen oder Mausrad zum Zurückgehen), prüfen Sie **Largest files** oder **Duplicates** und kontrollieren Sie vorgemerkte Einträge in **Cleanup**, bevor Sie sie in den Papierkorb verschieben.
+4. Erkunden Sie die Ergebnisse in **Treemap** oder **Sunburst** (Mausrad nach oben oder Doppelklick zum Hineinzoomen, Mausrad nach unten oder Brotkrumen zum Herauszoomen), prüfen Sie **Largest files** oder **Duplicates** und sehen Sie sich die Vorschläge in **Cleanup** an. Dort kontrollieren Sie auch alles Ausgewählte, bevor es in den Papierkorb wandert.
 
 ## CLI
 
@@ -166,6 +176,7 @@ byteforest scan C: --diff before.bfsnap                               # Scan mit
 byteforest scan C: --exclude node_modules --exclude "C:\Windows\WinSxS"
 byteforest scan D:\Projects --export report.csv --export-depth 3 --export-rows 10000
 byteforest dupes D:\Photos --min-size 10M --top 20                    # exakte BLAKE3-Duplikate (--include-hidden, --exclude, --json)
+byteforest suggest C: --top 5                                         # Caches, Build-Ausgaben und alte Installationsdateien auflisten, die weg können; liest nur (--min-size, --exclude, --json)
 byteforest bench C: --runs 3                                          # mehrere Scans ausführen und Zeit sowie Speicher melden
 ```
 
@@ -182,7 +193,7 @@ Voraussetzungen:
 
 ```powershell
 git clone https://github.com/ErnarIT12/ByteForest.git
-cd byteforest
+cd ByteForest
 npm --prefix app ci
 npm --prefix app run build         # Frontend vor Workspace-weiten Cargo-Befehlen bauen
 cargo test --workspace             # Rust-Tests ausführen
@@ -210,9 +221,9 @@ Hinweise zu Stilprüfungen (`cargo fmt`, `cargo clippy`, `cargo deny check`, `ty
 ByteForest/
 ├── crates/
 │   ├── bf-ntfs/        # Reiner Parser für NTFS-Volumes und MFT-Datensätze (ohne Windows-APIs)
-│   ├── bf-core/        # Dateibaum, Aggregate, Treemap-/Sunburst-Layout, Snapshots, Berichte (ohne Windows-APIs)
+│   ├── bf-core/        # Dateibaum, Aggregate, Treemap-/Sunburst-Layout, Snapshots, Vorschläge zum Aufräumen, Berichte (ohne Windows-APIs)
 │   ├── bf-scan/        # NTFS-MFT-Scanner (Rohblöcke + Datensatz-Fallback), paralleler Verzeichnisdurchlauf, BLAKE3-Prüfung
-│   └── bf-cli/         # Kommandozeilenprogramm `byteforest` (drives, scan, dupes, bench)
+│   └── bf-cli/         # Kommandozeilenprogramm `byteforest` (drives, scan, dupes, suggest, bench)
 └── app/
     ├── src/            # React-19- und TypeScript-Oberfläche, Zustand-Stores, Vitest-Tests
     └── src-tauri/      # Tauri-2-Desktop-Hülle, IPC-Befehle, sysinfo-Sampler für Overview, Papierkorb-Integration

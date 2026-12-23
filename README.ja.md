@@ -40,7 +40,7 @@
 
 何十万ものファイルを含むドライブをフォルダーごとに走査すると、容量の圧迫要因を突き止めるのに時間がかかります。管理者権限のある Windows の NTFS ボリュームでは、ByteForest はマスターファイルテーブル（MFT）を直接読み取り、必要に応じてレコード単位の MFT 読み取りや並列ディレクトリ走査へフォールバックします。
 
-インタラクティブな treemap と sunburst はフォルダーツリーと同期し、段階的な Cleanup キューは確認後のみ項目をごみ箱へ移動します。自動保存の `.bfsnap` スナップショットで時間経過の変化を追跡でき、処理はすべてオフラインで完結します。
+インタラクティブな treemap と sunburst はフォルダーツリーと同期し、**Cleanup** はキャッシュやビルド成果物など、削除できるものを提案します。選んだ項目は確認後にのみごみ箱へ移動します。自動保存の `.bfsnap` スナップショットで時間経過の変化を追跡でき、処理はすべてオフラインで完結します。
 
 ### パフォーマンス
 
@@ -56,6 +56,7 @@
 
 ### スキャン
 
+- **ドライブとフォルダー**：**Overview** またはサイドバーからドライブをスキャンするほか、**Choose folder…** でフォルダーを選んだり、ウィンドウにドロップしたりできます（ドロップは、Windows では ByteForest を管理者として実行していない場合のみ）。スキャン中は進み具合が表示され、読み取れない場所には理由が示されます。
 - **NTFS MFT スキャン（Windows）**：管理者権限時に MFT を生ブロックで直接読み取り、生ボリュームアクセスが制限されている場合はレコード単位へ切り替えます。
 - **並列ディレクトリ走査**：管理者権限がない場合、NTFS 以外のドライブ、および macOS で自動的に使用されます。
 - **昇格操作（Windows）**：**Fast scan (admin)** で管理者権限として再起動しスキャンを再開でき、設定に **Always run as administrator** があります。
@@ -63,31 +64,40 @@
 
 ### 可視化
 
-- **Treemap と Sunburst**：squarified treemap と 6 リングの sunburst を切り替え、ダブルクリックズーム、パンくずリスト、ツールチップ、キーボード操作に対応します。
-- **同期されたツリーとインスペクター**：ツリー、マップ、詳細パネルの選択が同期し、サイズ、割り当て推定値、割合、ファイル数、更新日時、ファイルタイプ内訳を表示します。
-- **カラーモードとレポート**：**Folders** または **File types** で凡例つき着色を切り替え、**Export report…** から任意のフォルダーを CSV または JSON に出力できます。
+- **Treemap と Sunburst**：squarified treemap と 6 リングの sunburst を切り替えられます。マウスホイールで拡大・縮小し、ダブルクリックでフォルダーを開き、**Back** と **Forward** で行き来できます。パンくずリスト、ツールチップ、キーボード操作にも対応します。
+- **同期されたツリーとインスペクター**：ツリー、マップ、詳細パネルの選択が同期し、サイズ、割り当て推定値、割合、ファイル数とフォルダー数、更新日時、ファイルタイプ内訳を表示します。
+- **カラーモードとレポート**：両方のマップを **Folders**、**File types**、**Age**（変更されていない期間）で色分けでき、凡例の項目をクリックするとその種類や期間だけを強調します。**Export report…** から任意のフォルダーを CSV または JSON に出力できます。
 
-![Silver テーマでの ByteForest sunburst チャート、フォルダーツリー、選択項目の詳細](docs/screenshots/disk-map-sunburst-silver.png)
+| Graphite テーマでの期間別の色分け | Silver テーマの Sunburst |
+| --- | --- |
+| ![Graphite テーマで、変更されていない期間ごとに色分けした ByteForest の treemap と凡例](docs/screenshots/disk-map-age-graphite.png) | ![Silver テーマでの ByteForest sunburst チャート、フォルダーツリー、選択項目の詳細](docs/screenshots/disk-map-sunburst-silver.png) |
 
 ### 検索と整理
 
-- **大きなファイルとプリセット**：名前、拡張子、種類、サイズで絞り込むか、解放可能サイズつきの 1 行プリセット（`Cache folders`、`node_modules`、`target`、`.venv`、`Disk images`、`Over 1 GB`）を使えます。
-- **完全一致の重複ファイル検索**：**Duplicates** または任意のフォルダーの **Find duplicates here** で BLAKE3 により重複を検証し、絞り込みや **Keep oldest**、**Keep newest**、**Keep shortest path** を適用できます。
-- **段階的な Cleanup**：任意のビューから項目をキューに追加し（`Delete` または右クリック）、**Cleanup** でパスと合計を確認してまとめてごみ箱へ移動します。既定では移動前に確認を求めます。
+- **検索**：`Ctrl+K`（Mac では `⌘K`）を押すと、1 つの入力欄からビュー、操作、場所、スキャンしたファイルやフォルダーを見つけられます。`F1` ですべてのキーボードショートカットを表示します。
+- **大きなファイルとフォルダー**：名前、拡張子、種類、サイズ、変更されていない期間（6 か月から 5 年）で絞り込み、一致したすべてを名前、日付、サイズで並べ替えられます。**Folders** では `Cache folders`、`node_modules`、`target`、`.venv` も見つかります。
+- **完全一致の重複ファイル検索**：**Duplicates** または任意のフォルダーの **Find duplicates here** で BLAKE3 により重複を検証します。検索は他のビューを使っている間も続きます。**Keep oldest**、**Keep newest**、**Keep shortest path** をグループごと、またはすべてのグループに適用でき、残るコピーには **Kept** と表示されます。
+- **クリーンアップの提案**：**Cleanup** はキャッシュ、ビルド成果物、未完了のダウンロード、古いインストーラー、AI モデルなどを、安全なものから検討が必要なものの順に一覧表示します。あらかじめ選択されているものはありません。
+- **段階的な Cleanup**：任意のビューから項目をキューに追加し（`Delete` または右クリック）、**Cleanup** でパス、合計サイズ、空く容量を確認してまとめてごみ箱へ移動します。既定では移動前に確認を求めます。移動の直前には、各パスがスキャンした項目を指したままかどうかも確かめます。
 
-| 大きなファイルとキャッシュプリセット | BLAKE3 で検証済みの重複ファイル |
+![Graphite テーマの ByteForest Cleanup。提案、選択した項目、空く容量を表示](docs/screenshots/cleanup-graphite.png)
+
+| フィルター付きの大きなファイル一覧 | BLAKE3 で検証済みの重複ファイル |
 | --- | --- |
-| ![Graphite テーマの大きなファイル一覧とプリセット](docs/screenshots/largest-files-graphite.png) | ![Graphite テーマの BLAKE3 重複ファイル検索](docs/screenshots/duplicates-graphite.png) |
+| ![Graphite テーマの、フィルターと種類付きの大きなファイル一覧](docs/screenshots/largest-files-graphite.png) | ![Graphite テーマの BLAKE3 重複ファイル検索](docs/screenshots/duplicates-graphite.png) |
 
 ### 時間経過での比較
 
-- **スナップショットと Changes**：スキャンを `.bfsnap` に保存して後のスキャンと比較し、純増減、最大の増加（**Changes**）、削除項目を確認できます。
+- **スナップショットと Changes**：スキャンを `.bfsnap` に保存して後のスキャンと比較し、純増減に加え、増えたもの、減ったもの、新しいもの、なくなったものを変化の大きい順に確認できます（**Changes**）。
 - **マップの差分ハイライト**：treemap と sunburst で増加（実線）、新規（点線）、減少（破線）をサイズ変化ラベルつきで枠線表示します。
-- **自動スナップショット**：完了したスキャンをバックグラウンド保存し（既定で直近 10 件、設定で 0〜50 または **Off**）、**Scan history** から再スキャンなしで読み取り専用表示できます。
+- **スキャン履歴**：**Scan history** は場所ごとに、各スキャンのサイズ、前回からの変化、推移のグラフを表示します。
+- **自動スナップショット**：完了したスキャンをバックグラウンド保存し（既定で場所ごとに直近 10 件、設定で 0〜50 または **Off**）、**Scan history** から再スキャンなしで読み取り専用表示できます。
+
+![Silver テーマの ByteForest Scan history。フォルダーサイズの推移グラフとスキャンの一覧を表示](docs/screenshots/scan-history-silver.png)
 
 ### システム概要
 
-- **ライブ・リソース**：**Overview** に CPU 使用率とメモリ使用量、そして各ドライブの容量リングを並べて表示します。リングをクリックするとそのボリュームをスキャンでき、使用率が 90% 以上になると使用量の弧がアンバー色に変わります。
+- **ライブ・リソース**：**Overview** に CPU 使用率とメモリ使用量、そして各ドライブの容量リングと **Scan** ボタンを並べて表示します。使用率が 90% 以上になると使用量の弧がアンバー色に変わります。
 - **Load チャート**：直近 60 秒間の CPU（実線）とメモリ（破線）の推移を確認でき、凡例に両方の現在値を表示します。
 - **アプリ単位の Top apps**：同じ実行ファイルのプロセスをプロセス数（`×24`）、合計メモリ、CPU % で集約し、クリックで最大 10 件展開・**Memory** / **CPU** 並べ替えができます。
 - **表示中のみサンプリング**：Rust 側の再利用可能な `sysinfo` サンプラーを、**Overview** が表示されウィンドウが可視のときだけ 2 秒ごとにポーリングします。
@@ -98,17 +108,17 @@
 
 ### コマンドラインインターフェース
 
-- **スクリプトから利用可能**：ドライブ一覧、除外付きスキャン、CSV/JSON 出力、`.bfsnap` 保存と差分比較、BLAKE3 重複検索、`byteforest bench` 計測を実行できます。[CLI](#cli) を参照してください。
+- **スクリプトから利用可能**：ドライブ一覧、除外付きスキャン、CSV/JSON 出力、`.bfsnap` 保存と差分比較、BLAKE3 重複検索、`byteforest suggest` による削除候補の一覧、`byteforest bench` 計測を実行できます。[CLI](#cli) を参照してください。
 
 ### テーマとオフラインプライバシー
 
-- **Graphite と Silver テーマ**：**Graphite**（ダーク、既定）、**Silver**（ライト）、システム追従に対応し、WCAG AA コントラスト、等幅数字、視差効果の軽減をサポートします。
+- **Graphite と Silver テーマ**：**Graphite**（ダーク、既定）、**Silver**（ライト）、システム追従に対応し、WCAG AA コントラスト、Windows のコントラスト テーマ、等幅数字、視差効果の軽減をサポートします。
 - **設定**ページでは、外観、スキャンの既定値、スナップショットの保存数、概要の更新間隔、クリーンアップ時の確認をまとめて変更できます。
 - **完全オフライン**：テレメトリー、アカウント、更新確認はなく、Content Security Policy はローカルの Rust IPC のみを許可します。
 - **ローカル保存先**：
   - 設定：`%APPDATA%\ByteForest\settings.json`（Windows）· `~/Library/Application Support/ByteForest/settings.json`（macOS）
   - ログ：`%LOCALAPPDATA%\ByteForest\logs`（Windows）· `~/Library/Logs/ByteForest/logs`（macOS）
-  - 自動スナップショット：`%LOCALAPPDATA%\dev.byteforest.app\snapshots\auto`（Windows）· `~/Library/Application Support/dev.byteforest.app/snapshots/auto`（macOS）
+  - 自動スナップショットとスキャン履歴：`%LOCALAPPDATA%\dev.byteforest.app\snapshots`（Windows）· `~/Library/Application Support/dev.byteforest.app/snapshots`（macOS）
 
 ## ダウンロード
 
@@ -149,9 +159,9 @@ shasum -a 256 <file>
 ## クイックスタート
 
 1. [GitHub Releases](https://github.com/ErnarIT12/ByteForest/releases) から ByteForest をインストールして起動します。
-2. **Overview** で CPU、メモリ、ドライブ使用状況を確認し、ドライブのリングをクリックするかサイドバーから場所（**Choose folder…**）を選びます。
+2. **Overview** で CPU、メモリ、ドライブ使用状況を確認し、ドライブの **Scan** をクリックするか、サイドバーから場所を選ぶか（その他のフォルダーは **Choose folder…**）、フォルダーをウィンドウにドロップします。
 3. Windows の NTFS ドライブで直接 MFT スキャンを使う場合は、**Fast scan (admin)** をクリックして管理者権限で再起動します。
-4. **Treemap** または **Sunburst** で結果を探索し（ダブルクリックで拡大、パンくずリストやマウスホイールで戻る）、**Largest files** や **Duplicates** を確認したうえ、**Cleanup** でキューを見直してからごみ箱へ移動します。
+4. **Treemap** または **Sunburst** で結果を探索し（マウスホイールを上に回すかダブルクリックで拡大、下に回すかパンくずリストで縮小）、**Largest files** や **Duplicates** を確認して、**Cleanup** の提案を見ます。選んだ項目もそこで見直してからごみ箱へ移動します。
 
 ## CLI
 
@@ -166,6 +176,7 @@ byteforest scan C: --diff before.bfsnap                               # スナ�
 byteforest scan C: --exclude node_modules --exclude "C:\Windows\WinSxS"
 byteforest scan D:\Projects --export report.csv --export-depth 3 --export-rows 10000
 byteforest dupes D:\Photos --min-size 10M --top 20                    # BLAKE3 完全一致重複（--include-hidden、--exclude、--json）
+byteforest suggest C: --top 5                                         # 削除できるキャッシュ、ビルド成果物、古いインストーラーを一覧表示（読み取りのみ。--min-size、--exclude、--json）
 byteforest bench C: --runs 3                                          # 複数回スキャンして時間とメモリ使用量を計測
 ```
 
@@ -182,7 +193,7 @@ byteforest bench C: --runs 3                                          # 複数�
 
 ```powershell
 git clone https://github.com/ErnarIT12/ByteForest.git
-cd byteforest
+cd ByteForest
 npm --prefix app ci
 npm --prefix app run build         # ワークスペース全体の Cargo コマンド前にフロントエンドをビルド
 cargo test --workspace             # Rust のテストを実行
@@ -210,9 +221,9 @@ npm --prefix app run tauri build -- --target universal-apple-darwin --bundles dm
 ByteForest/
 ├── crates/
 │   ├── bf-ntfs/        # 純粋な NTFS ボリューム・MFT レコードパーサー（Windows API 非依存）
-│   ├── bf-core/        # ファイルツリー、集計、treemap/sunburst レイアウト、スナップショット、レポート（Windows API 非依存）
+│   ├── bf-core/        # ファイルツリー、集計、treemap/sunburst レイアウト、スナップショット、クリーンアップの提案、レポート（Windows API 非依存）
 │   ├── bf-scan/        # NTFS MFT スキャナー（生ブロック + レコード単位）、並列ディレクトリ走査、BLAKE3 重複検証
-│   └── bf-cli/         # `byteforest` コマンドラインバイナリ（drives、scan、dupes、bench）
+│   └── bf-cli/         # `byteforest` コマンドラインバイナリ（drives、scan、dupes、suggest、bench）
 └── app/
     ├── src/            # React 19 + TypeScript UI、Zustand ストア、Vitest テスト
     └── src-tauri/      # Tauri 2 デスクトップシェル、IPC コマンド、Overview 用 sysinfo サンプラー、ごみ箱連携
