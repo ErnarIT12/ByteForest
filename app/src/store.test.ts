@@ -196,17 +196,16 @@ describe('the view after a scan', () => {
   };
 
   it('stays where the user works when the same location is scanned again', () => {
-    for (const view of ['map', 'files', 'dupes', 'cleanup'] as const) {
+    for (const view of ['map', 'files', 'dupes', 'history', 'cleanup'] as const) {
       expect(viewAfter(view, 'C')).toBe(view);
     }
   });
 
-  it('opens the map for another location, from Overview and from Scan history', () => {
+  it('opens the map for another location, and always from Overview', () => {
     for (const view of ['map', 'files', 'dupes', 'cleanup', 'overview', 'history'] as const) {
       expect(viewAfter(view, 'D')).toBe('map');
     }
     expect(viewAfter('overview', 'C')).toBe('map');
-    expect(viewAfter('history', 'C')).toBe('map');
   });
 
   it('leaves Settings for a scan started there, but never when one finishes', () => {

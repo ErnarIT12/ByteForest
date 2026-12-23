@@ -9,6 +9,7 @@ use std::path::Path;
 use std::sync::{Mutex, PoisonError};
 
 use bf_core::DirAgg;
+use bf_scan::ScanMethod;
 use serde::{Deserialize, Serialize};
 
 use crate::commands::case_insensitive_names;
@@ -38,6 +39,10 @@ pub struct ScanRecord {
     /// `total`. Records of snapshots that are older than the log have none.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub seen: Option<u64>,
+    /// How it was scanned. Reading the MFT finds what a walk may not enter, and counts files
+    /// with several names once, so the totals of the two do not compare.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub method: Option<ScanMethod>,
 }
 
 impl ScanRecord {
@@ -173,6 +178,7 @@ mod tests {
                 dirs: 1,
             },
             seen: Some(9),
+            method: Some(ScanMethod::Mft),
         }
     }
 
@@ -221,6 +227,7 @@ mod tests {
         let old = r#"{"snapshot":"C-1.bfsnap","target":"C:","finished_unix_ms":1,"size":5,"alloc":8,"files":2,"dirs":1}"#;
         let record: ScanRecord = serde_json::from_str(old).unwrap();
         assert_eq!((record.seen, record.items()), (None, 3));
+        assert_eq!(record.method, None);
         assert_eq!(serde_json::to_string(&record).unwrap(), old);
     }
 

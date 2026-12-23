@@ -18,6 +18,7 @@ import { refreshDrivesOnReturn } from './drives';
 import { listenToDupesEvents } from './dupesSearch';
 import { useViewFocus } from './hooks/useViewFocus';
 import { trackPlaces } from './navHistory';
+import { watchPastScans } from './pastScans';
 import { listenToScanEvents, loadEnvironment } from './scanController';
 import { handleMouseButton, handleShortcut } from './shortcuts';
 import { useAppStore } from './store';
@@ -47,6 +48,7 @@ export default function App() {
   }, []);
 
   useEffect(trackPlaces, []);
+  useEffect(watchPastScans, []);
 
   useEffect(() => {
     const onMenu = (e: MouseEvent) => {

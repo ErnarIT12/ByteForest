@@ -58,7 +58,7 @@ mod walk;
 
 use std::path::PathBuf;
 
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 
 #[cfg(windows)]
 pub use auto::scan_auto;
@@ -102,7 +102,7 @@ pub fn scan_auto(
 pub type ProgressFn<'a> = &'a (dyn Fn(ScanProgress) + Sync);
 
 /// How a tree was produced.
-#[derive(Serialize, Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ScanMethod {
     /// Direct MFT read.
     Mft,

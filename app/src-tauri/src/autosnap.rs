@@ -12,6 +12,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 
 use bf_core::{NodeView, Tree, read_snapshot_header};
+use bf_scan::ScanMethod;
 use serde::Serialize;
 use tauri::{AppHandle, Emitter, Manager, State};
 
@@ -35,17 +36,27 @@ const MAX_FULL_LOCATIONS: usize = 10;
 /// Serialises automatic saves so two finishing scans cannot prune each other's file.
 static AUTO_LOCK: Mutex<()> = Mutex::new(());
 
-/// One saved automatic snapshot as listed in the sidebar.
-#[derive(Serialize, Clone, Debug, PartialEq, Eq)]
+/// A snapshot file in the auto folder.
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub struct AutoSnapshot {
     /// File name inside the auto folder; the handle every command takes.
     pub id: String,
     /// What was scanned (`C:` or a folder path).
     pub label: String,
     pub created_unix_ms: i64,
-    pub node_count: u32,
-    /// Total size of the scan; `None` until the snapshot was read for it.
+}
+
+/// A finished scan as the Scan history screen lists it.
+#[derive(Serialize, Clone, Debug, PartialEq, Eq)]
+pub struct PastScan {
+    /// What was scanned (`C:` or a folder path).
+    pub target: String,
+    pub finished_unix_ms: i64,
+    /// Total size; `None` until the snapshot was read for it.
     pub bytes: Option<u64>,
+    pub method: Option<ScanMethod>,
+    /// The id of its snapshot, as long as there is one.
+    pub snapshot: Option<String>,
 }
 
 /// Result of `open_snapshot`: like `scan://done`, for a result loaded from a file.
@@ -168,8 +179,6 @@ pub fn list_dir(dir: &Path) -> Vec<AutoSnapshot> {
             id,
             label: header.label,
             created_unix_ms: header.created_unix_ms,
-            node_count: header.node_count,
-            bytes: None,
         });
     }
     found.sort_by(|a, b| (b.created_unix_ms, &b.id).cmp(&(a.created_unix_ms, &a.id)));
@@ -181,41 +190,53 @@ fn log_path(dir: &Path) -> PathBuf {
     dir.with_file_name("scans.json")
 }
 
-/// [`list_dir`] with the sizes that the log knows.
-fn list_with_sizes(dir: &Path) -> Vec<AutoSnapshot> {
+/// Every scan of which there is a snapshot in `dir` or a record in the log, newest first.
+fn past_scans(dir: &Path) -> Vec<PastScan> {
     let records = scan_log::load(&log_path(dir)).unwrap_or_else(|e| {
         tracing::warn!("cannot read the log of scans: {e}");
         Vec::new()
     });
-    let sizes: HashMap<&str, u64> = records
-        .iter()
-        .map(|record| (record.snapshot.as_str(), record.total.size))
+    let mut unlogged: HashMap<String, AutoSnapshot> = list_dir(dir)
+        .into_iter()
+        .map(|snapshot| (snapshot.id.clone(), snapshot))
         .collect();
-    let mut list = list_dir(dir);
-    for snapshot in &mut list {
-        snapshot.bytes = sizes.get(snapshot.id.as_str()).copied();
-    }
-    list
+    let mut scans: Vec<PastScan> = records
+        .into_iter()
+        .map(|record| PastScan {
+            bytes: Some(record.total.size),
+            method: record.method,
+            snapshot: unlogged.remove(&record.snapshot).map(|found| found.id),
+            target: record.target,
+            finished_unix_ms: record.finished_unix_ms,
+        })
+        .collect();
+    scans.extend(unlogged.into_values().map(|snapshot| PastScan {
+        target: snapshot.label,
+        finished_unix_ms: snapshot.created_unix_ms,
+        bytes: None,
+        method: None,
+        snapshot: Some(snapshot.id),
+    }));
+    scans.sort_by(|a, b| (b.finished_unix_ms, &b.snapshot).cmp(&(a.finished_unix_ms, &a.snapshot)));
+    scans
 }
 
 /// Reads the snapshots whose size the log does not know: they were saved before there was
 /// one. Returns whether it knows more now.
 fn add_missing_sizes(dir: &Path) -> bool {
     let mut found = Vec::new();
-    for snapshot in list_with_sizes(dir) {
-        if snapshot.bytes.is_some() {
-            continue;
-        }
-        let read = resolve_id(dir, &snapshot.id).and_then(|path| read_snapshot_file_total(&path));
-        match read {
+    let unknown = past_scans(dir).into_iter().filter(|s| s.bytes.is_none());
+    for id in unknown.filter_map(|scan| scan.snapshot) {
+        match resolve_id(dir, &id).and_then(|path| read_snapshot_file_total(&path)) {
             Ok((header, total)) => found.push(ScanRecord {
-                snapshot: snapshot.id,
+                snapshot: id,
                 target: header.label,
                 finished_unix_ms: header.created_unix_ms,
                 total,
                 seen: None,
+                method: None,
             }),
-            Err(e) => tracing::warn!("cannot add up snapshot {}: {e}", snapshot.id),
+            Err(e) => tracing::warn!("cannot add up snapshot {id}: {e}"),
         }
     }
     !found.is_empty() && log_scans(dir, found)
@@ -257,6 +278,7 @@ pub struct FinishedScan {
     pub finished_unix_ms: i64,
     /// Files and folders that the scan came across, with those that the settings leave out.
     pub seen: u64,
+    pub method: ScanMethod,
 }
 
 /// Writes the snapshot of `scan` into `dir` and prunes `dir`.
@@ -266,6 +288,7 @@ fn save_into(dir: &Path, scan: FinishedScan, keep: usize) -> Result<(), String> 
         target,
         finished_unix_ms,
         seen,
+        method,
     } = scan;
     std::fs::create_dir_all(dir).map_err(|e| format!("cannot create {}: {e}", dir.display()))?;
     let id = auto_snapshot_name(&target, finished_unix_ms);
@@ -276,6 +299,7 @@ fn save_into(dir: &Path, scan: FinishedScan, keep: usize) -> Result<(), String> 
         finished_unix_ms,
         total: tree.total(tree.root()),
         seen: Some(seen),
+        method: Some(method),
     };
     log_scans(dir, vec![record]);
     apply_retention(dir, keep);
@@ -304,16 +328,16 @@ pub fn spawn_auto_save(app: AppHandle, scan: FinishedScan, keep: usize) {
 /// Set once this run of the app went through the snapshots without a known size.
 static SIZES_READ: AtomicBool = AtomicBool::new(false);
 
-/// The saved automatic snapshots, newest first. Sizes that are not known yet are read in the
+/// The scans that are remembered, newest first. Sizes that are not known yet are read in the
 /// background, after which the list is announced as changed.
 #[tauri::command]
-pub async fn list_auto_snapshots(app: AppHandle) -> Result<Vec<AutoSnapshot>, String> {
+pub async fn list_past_scans(app: AppHandle) -> Result<Vec<PastScan>, String> {
     let dir = auto_dir(&app)?;
     let listed = dir.clone();
-    let list = tauri::async_runtime::spawn_blocking(move || list_with_sizes(&listed))
+    let list = tauri::async_runtime::spawn_blocking(move || past_scans(&listed))
         .await
         .map_err(|e| e.to_string())?;
-    let unknown = list.iter().any(|snapshot| snapshot.bytes.is_none());
+    let unknown = list.iter().any(|scan| scan.bytes.is_none());
     if unknown && !SIZES_READ.swap(true, Ordering::Relaxed) {
         std::thread::spawn(move || {
             if add_missing_sizes(&dir) {
@@ -460,6 +484,16 @@ mod tests {
         write_snapshot_file(&tiny_tree(), target, created, &dir.join(name)).unwrap();
     }
 
+    fn finished(time: i64) -> FinishedScan {
+        FinishedScan {
+            tree: Arc::new(tiny_tree()),
+            target: "C:".into(),
+            finished_unix_ms: time,
+            seen: 50,
+            method: ScanMethod::Walk,
+        }
+    }
+
     fn ids_in(dir: &Path) -> Vec<String> {
         list_dir(dir).into_iter().map(|s| s.id).collect()
     }
@@ -544,7 +578,6 @@ mod tests {
         assert_eq!(ids, ["new-1.bfsnap", "mid-1.bfsnap", "old-1.bfsnap"]);
         assert_eq!(listed[0].label, "C:");
         assert_eq!(listed[0].created_unix_ms, 300);
-        assert_eq!(listed[0].node_count, 2);
         assert!(list_dir(&dir.path().join("missing")).is_empty());
     }
 
@@ -610,29 +643,43 @@ mod tests {
             auto.join("ancient-1.bfsnap")
         })
         .unwrap();
-        let scan = FinishedScan {
-            tree: Arc::new(tiny_tree()),
-            target: "C:".into(),
-            finished_unix_ms: 1_700_000_000_123,
-            seen: 50,
-        };
-        save_into(&auto, scan, 1).unwrap();
+        save_into(&auto, finished(1_700_000_000_123), 1).unwrap();
         let log = scan_log::load(&log_path(&auto)).unwrap();
         assert_eq!(
             scan_log::latest(&log, "C:").map(ScanRecord::items),
             Some(50)
         );
-        let listed = list_with_sizes(&auto);
-        assert_eq!(listed.len(), 1);
-        assert_eq!(listed[0].created_unix_ms, 1_700_000_000_123);
-        assert_eq!(listed[0].bytes, Some(10));
-        assert_ne!(listed[0].id, "ancient-1.bfsnap");
-        assert_eq!(listed[0].label, "C:");
+        assert_eq!(ids_in(&auto), ["C-20231114-221320.bfsnap"]);
+        assert_eq!(list_dir(&auto)[0].label, "C:");
         let names: Vec<String> = std::fs::read_dir(&auto)
             .unwrap()
             .map(|e| e.unwrap().file_name().to_string_lossy().into_owned())
             .collect();
         assert!(names.iter().all(|n| !n.ends_with(".tmp")), "{names:?}");
+    }
+
+    #[test]
+    fn a_scan_is_remembered_longer_than_its_snapshot() {
+        let dir = temp_dir();
+        let auto = dir.path().join("auto");
+        for time in [1_000, 2_000, 3_000] {
+            save_into(&auto, finished(time), 2).unwrap();
+        }
+        let known = |time, snapshot: Option<&str>| PastScan {
+            target: "C:".into(),
+            finished_unix_ms: time,
+            bytes: Some(10),
+            method: Some(ScanMethod::Walk),
+            snapshot: snapshot.map(str::to_owned),
+        };
+        assert_eq!(
+            past_scans(&auto),
+            [
+                known(3_000, Some("C-19700101-000003.bfsnap")),
+                known(2_000, Some("C-19700101-000002.bfsnap")),
+                known(1_000, None),
+            ]
+        );
     }
 
     #[test]
@@ -645,8 +692,7 @@ mod tests {
         // The header is sound, what follows is not.
         let bytes = std::fs::read(auto.join("old-1.bfsnap")).unwrap();
         std::fs::write(auto.join("cut-3.bfsnap"), &bytes[..bytes.len() - 1]).unwrap();
-        let sizes =
-            || -> Vec<Option<u64>> { list_with_sizes(&auto).iter().map(|s| s.bytes).collect() };
+        let sizes = || -> Vec<_> { past_scans(&auto).iter().map(|s| s.bytes).collect() };
         assert_eq!(sizes(), [None, None, None]);
         assert!(add_missing_sizes(&auto));
         assert_eq!(sizes(), [Some(10), Some(10), None]);

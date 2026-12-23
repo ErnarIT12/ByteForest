@@ -3,7 +3,7 @@ import { comparisonText } from '../diffView';
 import { stopComparing } from '../snapshots';
 import { useAppStore } from '../store';
 import { strings } from '../strings';
-import { RecentScans } from './RecentScans';
+import { PastScans } from './PastScans';
 import { SnapshotsMenu } from './SnapshotsMenu';
 
 /**
@@ -43,9 +43,7 @@ export function HistoryView({ changes }: { changes?: ReactNode }) {
             {changes}
           </section>
         )}
-        <div className="cleanup-card history-content">
-          <RecentScans />
-        </div>
+        <PastScans />
       </div>
     </main>
   );
