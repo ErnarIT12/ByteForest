@@ -473,6 +473,11 @@ export const strings = {
   colScanned: 'Scanned',
   changeNone: 'No change',
   sinceWhen: (when: string) => `since ${when}`,
+  sinceScanBefore: 'since the scan before',
+  trendTitle: 'Size over time',
+  trendPick: 'Size over time, scan by scan',
+  scansMixed: 'Scans as administrator count files in another way, so a scan is only compared with others of its kind.',
+  asAdministrator: 'as administrator',
   /** A scan whose snapshot had to go. */
   sizeOnly: 'Size only',
   sizeOnlyWhy: 'There is no snapshot of this scan any more. How many are kept is set in Settings.',

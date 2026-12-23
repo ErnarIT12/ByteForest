@@ -44,11 +44,14 @@
 }
 .past-scans > header strong { color: var(--text); font-weight: 500; }
 
+.past-scans .past-scans-note { margin: 0; padding: 0 16px 12px 64px; }
+
 .past-scans-table th { position: static; border-top: 1px solid var(--border); }
 .past-scans-table :is(th, td):nth-child(2), .past-scans-table :is(th, td):nth-child(3) { width: 8rem; text-align: right; }
 .past-scans-table :is(th, td):last-child { width: 11rem; text-align: right; }
 .past-scans-table tbody :is(th, td) { background: transparent; color: var(--text-2); font: 400 0.75rem var(--mono); }
 .past-scans-table tbody th { border-top: 0; color: var(--text); }
+.past-scans-table tbody th > span { color: var(--text-3); }
 .past-scans-table tbody tr:hover > th { background: var(--hover); }
 .past-scans-table tbody tr:last-child > * { border-bottom: 0; }
 .past-scans-table tbody td:last-child { padding-block: 4px; font-family: var(--font); }

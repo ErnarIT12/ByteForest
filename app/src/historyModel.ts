@@ -1,7 +1,9 @@
 /** The scans that are remembered, by location, and what changed from one to the next. */
 import type { PastScan } from './api';
 import type { RecentScan } from './recentScans';
+import { formatDelta } from './format';
 import { sameScanTarget } from './snapshotsModel';
+import { strings } from './strings';
 
 /** The scans of one location, newest first; there is at least one. */
 export interface ScanGroup {
@@ -45,20 +47,26 @@ export function groupScans(
     .sort((a, b) => isShown(b) - isShown(a) || b.scans[0].finished_unix_ms - a.scans[0].finished_unix_ms);
 }
 
-const isSized = (scan: PastScan): scan is SizedScan => scan.bytes !== null;
+export const isSized = (scan: PastScan): scan is SizedScan => scan.bytes !== null;
 
 /**
  * Whether the sizes of two scans say how the location changed. A scan as administrator counts
  * in another way: it sees protected folders, and a file with several names only once.
  */
-const comparable = (a: PastScan, b: PastScan): boolean =>
+export const comparable = (a: PastScan, b: PastScan): boolean =>
   a.method === null || b.method === null || a.method === b.method;
+
+/** Whether `scans` were made in both ways, which do not compare. */
+export const areMixed = (scans: readonly PastScan[]): boolean =>
+  scans.some(({ method }) => method === 'Mft') && scans.some(({ method }) => method === 'Walk');
 
 /** What a location gained, or lost, since an earlier scan. */
 export interface Growth {
   since: SizedScan;
   bytes: number;
 }
+
+export const changeText = (bytes: number): string => (bytes === 0 ? strings.changeNone : formatDelta(bytes));
 
 /** What `scan` found more than the first of `earlier` that it can be compared with. */
 function growthSince(scan: PastScan, earlier: readonly PastScan[]): Growth | null {

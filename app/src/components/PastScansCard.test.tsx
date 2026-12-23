@@ -41,6 +41,14 @@ describe('PastScansCard', () => {
     expect(text).toContain('Nov 3, 2026, 12:00 PM 10.0 GB — Open');
   });
 
+  it('says which scans count differently, where there are some', () => {
+    const asAdmin = card([scan(20, 90, { method: 'Mft' }), scan(19, 12), scan(18, 80, { method: 'Mft' })], true).text;
+    expect(asAdmin).toContain('Scans as administrator count files in another way');
+    expect(asAdmin).toContain('Nov 20, 2026, 12:00 PM · as administrator 90.0 GB +10.0 GB');
+    expect(asAdmin).toContain('Nov 19, 2026, 12:00 PM 12.0 GB —');
+    expect(card([scan(20, 90, { method: 'Mft' }), scan(18, 80, { method: 'Mft' })], true).text).not.toContain('administrator');
+  });
+
   it('starts with a few rows, one of which is reached with Tab', () => {
     const { html, text } = card(Array.from({ length: 9 }, (_, i) => scan(20 - i, 12)), true);
     expect(html.match(/<th scope="row"/g)).toHaveLength(5);

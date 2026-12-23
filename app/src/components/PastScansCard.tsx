@@ -1,7 +1,7 @@
 import { useId, useMemo } from 'react';
 import type { PastScan } from '../api';
 import { formatBytes } from '../format';
-import { totalChange, type Growth } from '../historyModel';
+import { areMixed, totalChange, type Growth } from '../historyModel';
 import { locationScanned } from '../locations';
 import { runScan } from '../scanController';
 import { locationOf } from '../scanTargets';
@@ -13,6 +13,7 @@ import { Chevron } from './Chevron';
 import { FileName, PathText } from './FileName';
 import { Icon } from './Icon';
 import { PastScansTable } from './PastScansTable';
+import { StorageTrend } from './StorageTrend';
 import './pastScans.css';
 
 function TotalChange({ growth: { since, bytes }, now }: { growth: Growth; now: number }) {
@@ -48,6 +49,7 @@ export function PastScansCard({ target, scans, now, open, onToggle }: {
   );
   const { bytes, finished_unix_ms: time } = scans[0];
   const growth = totalChange(scans);
+  const mixed = areMixed(scans);
   return (
     <section className="cleanup-card past-scans" aria-labelledby={title}>
       <header>
@@ -73,7 +75,9 @@ export function PastScansCard({ target, scans, now, open, onToggle }: {
       </header>
       {open && (
         <div id={body}>
-          <PastScansTable name={name} scans={scans} />
+          {mixed && <p className="past-scans-note">{strings.scansMixed}</p>}
+          <StorageTrend scans={scans} />
+          <PastScansTable name={name} scans={scans} mixed={mixed} />
         </div>
       )}
     </section>
