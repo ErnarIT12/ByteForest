@@ -30,7 +30,7 @@ use windows::Win32::System::Ioctl::{
     NTFS_FILE_RECORD_INPUT_BUFFER, STARTING_VCN_INPUT_BUFFER,
 };
 
-use crate::mft_fallback::{split_ranges, walk_down};
+use crate::mft_fallback::{Passed, split_ranges, walk_down};
 use crate::mft_layout::{
     BlockPlan, Geometry, MftExtent, block_size, extents_from_runs, file_record_bytes,
     parse_retrieval_pointers, plan_blocks,
@@ -38,7 +38,7 @@ use crate::mft_layout::{
 use crate::mft_merge::{
     ROOT_RECORD, Slot, merge_records, parse_fetched_record, parse_slot, root_name,
 };
-use crate::progress::{Phase, ProgressReporter, ScanProgress};
+use crate::progress::{Counts, Phase, ProgressReporter, ScanProgress};
 use crate::volume_io::{Volume, context, win32_error};
 use crate::{CancelToken, ProgressFn, ScanError, ScanMethod, ScanRoot, ScanStats, Scanner};
 
@@ -486,6 +486,7 @@ fn read_by_records(
     if count == 0 {
         return Err(ScanError::BadLayout("no MFT records to read".into()));
     }
+    reporter.begin(count.saturating_mul(geo.record));
     let threads = rayon::current_num_threads().clamp(1, MAX_RECORD_THREADS);
     let ranges = split_ranges(count, threads);
 
@@ -541,6 +542,7 @@ fn read_record_range(
     let mut records = Vec::new();
     let mut bad = 0u64;
     let mut unreported = 0u64;
+    let mut passed = Passed::from(hi);
 
     let counts = walk_down(
         lo,
@@ -552,9 +554,9 @@ fn read_record_range(
                 Slot::Bad => bad += 1,
                 Slot::Free => {}
             }
-            unreported += geo.record;
+            unreported += passed.at(rec_no) * geo.record;
             if unreported >= RECORD_PROGRESS_BYTES {
-                reporter.tick(0, 0, unreported, Phase::Reading);
+                reporter.tick(raw_bytes(unreported), Phase::Reading);
                 unreported = 0;
             }
         },
@@ -566,8 +568,17 @@ fn read_record_range(
             e,
         ))
     })?;
-    reporter.tick(0, 0, unreported, Phase::Reading);
+    unreported += passed.at(lo) * geo.record;
+    reporter.tick(raw_bytes(unreported), Phase::Reading);
     Ok((records, bad + counts.failed))
+}
+
+/// Counts bytes of the MFT, not of files.
+fn raw_bytes(bytes: u64) -> Counts {
+    Counts {
+        bytes,
+        ..Counts::default()
+    }
 }
 
 /// Issues `FSCTL_GET_NTFS_FILE_RECORD` calls on one handle, reusing its output buffer.
@@ -648,6 +659,7 @@ fn read_and_parse(
     reporter: &ProgressReporter<'_>,
     cancel: &CancelToken,
 ) -> Result<(Vec<FileRecord>, u64), ScanError> {
+    reporter.begin(plan.iter().map(|b| b.len as u64).sum());
     let align = read_alignment(geo);
     let capacity = plan.iter().map(|b| b.len).max().unwrap_or(0) + align;
     let (full_tx, full_rx) = bounded::<Block>(CHANNEL_DEPTH);
@@ -716,7 +728,8 @@ impl Reader<'_> {
                 .unwrap_or_else(|_| vec![0u8; self.capacity]);
             let (start, data) = aligned(&mut buf, self.align, planned.len)?;
             fill_block(self.volume, planned, data)?;
-            self.reporter.tick(0, 0, planned.len as u64, Phase::Reading);
+            self.reporter
+                .tick(raw_bytes(planned.len as u64), Phase::Reading);
 
             let block = Block {
                 buf,
@@ -875,6 +888,7 @@ mod tests {
         assert_eq!(skipped, 1, "the torn record 4");
         let last = *reads.lock().unwrap().last().unwrap();
         assert_eq!((last.bytes, last.phase), (6 * 1024, Phase::Parsing));
+        assert_eq!(last.share, Some(1.0), "all of the MFT has been read");
     }
 
     #[test]

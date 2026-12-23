@@ -7,6 +7,8 @@ use std::path::Path;
 
 use serde::Serialize;
 
+use crate::ScanRoot;
+
 /// One locally mounted volume.
 #[derive(Serialize, Clone, Debug)]
 pub struct VolumeSummary {
@@ -56,6 +58,15 @@ pub fn list_volumes() -> Vec<VolumeSummary> {
     }
     volumes.sort_unstable_by(|a, b| a.path.cmp(&b.path));
     volumes
+}
+
+/// Bytes in use on the volume that `root` is; `None` for any other folder.
+pub(crate) fn used_space(root: &ScanRoot) -> Option<u64> {
+    let ScanRoot::Folder(path) = root;
+    list_volumes()
+        .into_iter()
+        .find(|volume| Path::new(&volume.path) == path)
+        .map(|volume| volume.total.saturating_sub(volume.free))
 }
 
 fn mount_string(bytes: &[libc::c_char]) -> &CStr {

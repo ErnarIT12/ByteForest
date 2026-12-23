@@ -33,8 +33,8 @@ use bf_core::{
     read_snapshot_with_limits, write_csv, write_snapshot,
 };
 use bf_scan::{
-    CancelToken, DuplicateOutcome, HashOptions, HashPhase, HashProgress, ScanProgress, ScanRoot,
-    ScanStats, VolumeSummary, find_duplicates, is_elevated, list_volumes, native_path_of,
+    CancelToken, DuplicateOutcome, HashOptions, HashPhase, HashProgress, Phase, ScanProgress,
+    ScanRoot, ScanStats, VolumeSummary, find_duplicates, is_elevated, list_volumes, native_path_of,
     scan_auto,
 };
 use serde_json::json;
@@ -150,22 +150,30 @@ pub(crate) fn scan_once(root: &ScanRoot, show_progress: bool) -> Result<(Tree, S
     let progress = move |p: ScanProgress| {
         if show_progress {
             let mut err = std::io::stderr();
-            let _ = write!(
-                err,
-                "\r{:?}: {} files, {} dirs, {}   ",
-                p.phase,
-                p.files,
-                p.dirs,
-                human_size(p.bytes)
-            );
+            let _ = write!(err, "\r{:60}", progress_line(&p));
             let _ = err.flush();
         }
     };
-    let result = scan_auto(root, &progress, &CancelToken::new());
+    let result = scan_auto(root, None, &progress, &CancelToken::new());
     if show_progress {
         eprint!("\r{:60}\r", "");
     }
     result.map_err(|e| e.to_string())
+}
+
+/// What a running scan has come to, such as `Walking 43%: 1200 files, 90 dirs, 3.1 GiB`.
+fn progress_line(p: &ScanProgress) -> String {
+    // Once everything has been read, the share says nothing about what is left to do.
+    let share = match (p.phase, p.share) {
+        (Phase::Reading | Phase::Walking, Some(share)) => format!(" {}%", (share * 100.0) as u8),
+        _ => String::new(),
+    };
+    // The MFT is read before any file in it is known.
+    let found = match (p.files, p.dirs) {
+        (0, 0) => String::new(),
+        (files, dirs) => format!("{files} files, {dirs} dirs, "),
+    };
+    format!("{:?}{share}: {found}{}", p.phase, human_size(p.bytes))
 }
 
 fn top_children(tree: &Tree, n: usize) -> Vec<NodeView> {
@@ -665,5 +673,23 @@ mod tests {
         assert_eq!(median(&[5, 1, 3]), 3);
         assert_eq!(median(&[4, 2]), 3);
         assert_eq!(median(&[7]), 7);
+    }
+
+    #[test]
+    fn progress_shows_the_share_of_what_is_still_being_read() {
+        let mut now = ScanProgress {
+            bytes: 3 << 20,
+            share: Some(0.439),
+            ..ScanProgress::default()
+        };
+        assert_eq!(progress_line(&now), "Reading 43%: 3.0 MB");
+        (now.phase, now.files, now.dirs) = (Phase::Walking, 12, 0);
+        assert_eq!(progress_line(&now), "Walking 43%: 12 files, 0 dirs, 3.0 MB");
+        now.share = None;
+        assert_eq!(progress_line(&now), "Walking: 12 files, 0 dirs, 3.0 MB");
+        (now.phase, now.share) = (Phase::Building, Some(1.0));
+        assert_eq!(progress_line(&now), "Building: 12 files, 0 dirs, 3.0 MB");
+        now.phase = Phase::Parsing;
+        assert_eq!(progress_line(&now), "Parsing: 12 files, 0 dirs, 3.0 MB");
     }
 }

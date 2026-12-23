@@ -420,7 +420,7 @@ fn run_scan(app: AppHandle, scan_id: u64, root: ScanRoot, token: CancelToken, se
     let label = scan_label(&root);
     let outcome = catch_unwind(AssertUnwindSafe(|| {
         let real_root = real_root(&root);
-        let result = bf_scan::scan_auto(&root, &progress, &token);
+        let result = bf_scan::scan_auto(&root, None, &progress, &token);
         // What changed during the scan counts too.
         let settings = match store::load_default_path() {
             Ok(now) if !now.damaged => now.settings,

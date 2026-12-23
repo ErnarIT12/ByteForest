@@ -17,7 +17,7 @@ use windows::Win32::Storage::FileSystem::FILE_ATTRIBUTE_DIRECTORY;
 use crate::attributes::flags_of;
 #[cfg(unix)]
 use crate::attributes::is_elsewhere;
-use crate::progress::{Phase, ProgressReporter};
+use crate::progress::{Counts, Phase, ProgressReporter};
 #[cfg(windows)]
 use crate::volumes::cluster_size;
 use crate::{CancelToken, ProgressFn, ScanError, ScanMethod, ScanRoot, ScanStats, Scanner};
@@ -239,6 +239,7 @@ fn process_dir<'s>(
         } else {
             counts.files += 1;
             counts.bytes += size;
+            counts.alloc = counts.alloc.saturating_add(alloc);
         }
 
         if batch.len() >= BATCH {
@@ -246,14 +247,6 @@ fn process_dir<'s>(
         }
     }
     flush(shared, &mut batch, &mut counts);
-}
-
-/// Per-task counters that are added to the shared progress at every flush.
-#[derive(Default)]
-struct Counts {
-    files: u64,
-    dirs: u64,
-    bytes: u64,
 }
 
 /// Moves a worker's records to the shared list and reports (then resets) its counters.
@@ -265,10 +258,7 @@ fn flush(shared: &Shared<'_>, batch: &mut Vec<EntryRecord>, counts: &mut Counts)
             .unwrap_or_else(PoisonError::into_inner)
             .append(batch);
     }
-    let c = std::mem::take(counts);
-    shared
-        .progress
-        .tick(c.files, c.dirs, c.bytes, Phase::Walking);
+    shared.progress.tick(std::mem::take(counts), Phase::Walking);
 }
 
 /// Logical and allocated size of an entry with `flags` and the length `len`.

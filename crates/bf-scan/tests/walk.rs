@@ -13,7 +13,7 @@ use bf_core::{NodeFlags, NodeId, Tree};
 use bf_scan::list_volumes;
 use bf_scan::{
     CancelToken, Phase, ScanError, ScanMethod, ScanProgress, ScanRoot, ScanStats, Scanner,
-    WalkScanner,
+    WalkScanner, scan_auto,
 };
 use tempfile::TempDir;
 
@@ -204,6 +204,32 @@ fn walk_reports_final_progress() {
     assert_eq!(last.phase, Phase::Building);
     assert_eq!((last.files, last.dirs, last.bytes), (2, 1, 20));
     assert_eq!(stats.bytes, 20);
+}
+
+#[test]
+fn a_scan_tells_how_much_is_done_when_it_knows_what_to_expect() {
+    let tmp = temp_dir();
+    for folder in ["a", "b", "c"] {
+        fs::create_dir(tmp.path().join(folder)).unwrap();
+        fs::write(tmp.path().join(folder).join("file"), [0u8; 10]).unwrap();
+    }
+    let shares = |expected| {
+        let seen = Mutex::new(Vec::new());
+        scan_auto(
+            &ScanRoot::Folder(tmp.path().to_path_buf()),
+            expected,
+            &|p| seen.lock().unwrap().push(p.share),
+            &CancelToken::default(),
+        )
+        .unwrap();
+        seen.into_inner().unwrap()
+    };
+    let told = shares(Some(6));
+    assert!(told.iter().all(Option::is_some), "{told:?}");
+    assert!(told.is_sorted(), "{told:?}");
+    assert!(told[0] < Some(1.0), "{told:?}");
+    assert_eq!(told.last(), Some(&Some(1.0)));
+    assert!(shares(None).iter().all(Option::is_none));
 }
 
 #[test]

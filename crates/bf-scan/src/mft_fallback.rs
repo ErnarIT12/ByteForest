@@ -84,6 +84,29 @@ pub(crate) fn walk_down<T, E>(
     Ok(counts)
 }
 
+/// Counts the record numbers that a walk downward has behind it. Free records are never
+/// returned, but the walk gets past them all the same.
+pub(crate) struct Passed {
+    /// The number above those that are still to come.
+    above: u64,
+}
+
+impl Passed {
+    /// For a walk that starts at `hi`.
+    pub fn from(hi: u64) -> Self {
+        Self {
+            above: hi.saturating_add(1),
+        }
+    }
+
+    /// How many numbers have been passed since the last call, now that `n` is done.
+    pub fn at(&mut self, n: u64) -> u64 {
+        let passed = self.above.saturating_sub(n);
+        self.above = self.above.min(n);
+        passed
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use std::cell::Cell;
@@ -137,6 +160,26 @@ mod tests {
             // One request per record plus at most one closing request per range.
             assert!(requests <= in_use.len() as u64 + parts as u64, "{requests}");
         }
+    }
+
+    #[test]
+    fn free_records_count_as_passed() {
+        let in_use: BTreeSet<u64> = [12, 13, 20, 27].into();
+        let mut passed = Passed::from(29);
+        let mut steps = Vec::new();
+        walk_down(
+            10,
+            29,
+            |n| fsctl(&in_use, n),
+            |r, ()| steps.push(passed.at(r)),
+            || false,
+        )
+        .unwrap();
+        // The end of the range is free as well.
+        steps.push(passed.at(10));
+        assert_eq!(steps, [3, 7, 7, 1, 2]);
+        assert_eq!(steps.iter().sum::<u64>(), 20, "the whole range");
+        assert_eq!([passed.at(10), passed.at(15)], [0, 0]);
     }
 
     #[test]

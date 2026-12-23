@@ -2,6 +2,7 @@
 
 use bf_core::Tree;
 
+use crate::share::{Gauge, Goal};
 use crate::volumes::filesystem_name;
 use crate::{
     CancelToken, MftScanner, ProgressFn, ScanError, ScanRoot, ScanStats, Scanner, WalkScanner,
@@ -14,11 +15,17 @@ use crate::{
 /// that is not the case, or the MFT scan fails with anything but [`ScanError::Cancelled`],
 /// the walker runs and [`ScanStats::fallback_reason`] says why. Folders always use the
 /// walker, with no fallback reason.
+///
+/// `expected` is the number of files and folders that an earlier scan came across in `root`.
+/// [`ScanProgress::share`](crate::ScanProgress::share) of a walk is measured by it.
 pub fn scan_auto(
     root: &ScanRoot,
+    expected: Option<u64>,
     progress: ProgressFn<'_>,
     cancel: &CancelToken,
 ) -> Result<(Tree, ScanStats), ScanError> {
+    let gauge = Gauge::new(Goal::of(root, expected));
+    let progress = &|now| progress(gauge.complete(now));
     let ScanRoot::Volume(letter) = root else {
         return WalkScanner.scan(root, progress, cancel);
     };
