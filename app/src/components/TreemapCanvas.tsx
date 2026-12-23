@@ -1,8 +1,9 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useMemo, useRef } from 'react';
 import { getTreemap } from '../api';
 import { useDiscardPile } from '../discardPile';
 import { useDebouncedSize } from '../hooks/useDebouncedSize';
 import { useMapInput } from '../hooks/useMapInput';
+import { useMapLayout, type LoadLayout } from '../hooks/useMapLayout';
 import { useMapLook } from '../hooks/useMapLook';
 import { useUiScale } from '../hooks/useSettings';
 import { NOTHING, treemapShape } from '../mapShape';
@@ -23,38 +24,17 @@ import { MapLayers, type Paint } from './MapLayers';
 export function TreemapCanvas() {
   const focusId = useAppStore((s) => s.focusId);
   const selectedId = useAppStore((s) => s.selectedId);
-  const generation = useAppStore((s) => s.generation);
   const queuedIds = useDiscardPile((s) => s.idSet);
   const look = useMapLook();
   const scale = useUiScale() / 100;
 
   const frame = useRef<HTMLDivElement>(null);
   const size = useDebouncedSize(frame);
-  /** The last fetched layout and the scan result it belongs to. */
-  const [fetched, setFetched] = useState<{ layout: TreemapLayout; generation: number } | null>(null);
-  // A layout of a previous scan result is never shown, clicked or hovered.
-  const layout = fetched && fetched.generation === generation ? fetched.layout : null;
-  const [failed, setFailed] = useState<string | null>(null);
-
-  // Fetch rectangles whenever the focus, the result or the canvas size changes.
-  useEffect(() => {
-    if (focusId === null || !size || size.w < 8 || size.h < 8) return;
-    let alive = true;
-    const width = Math.round(size.w * size.dpr);
-    const height = Math.round(size.h * size.dpr);
-    const header = Math.round(HEADER_CSS_PX * size.dpr * scale);
-    getTreemap(focusId, width, height, header).then(
-      (rects) => {
-        if (!alive) return;
-        setFailed(null);
-        setFetched({ layout: buildLayout(rects, size.dpr, header, width, height), generation });
-      },
-      (e) => alive && setFailed(String(e)),
-    );
-    return () => {
-      alive = false;
-    };
-  }, [focusId, size, generation, scale]);
+  const load = useMemo<LoadLayout<TreemapLayout> | null>(() => (focusId === null ? null : async (width, height, dpr) => {
+    const header = Math.round(HEADER_CSS_PX * dpr * scale);
+    return buildLayout(await getTreemap(focusId, width, height, header), dpr, header, width, height);
+  }), [focusId, scale]);
+  const { layout, failed, retry } = useMapLayout(size, load);
 
   const shape = useMemo(() => layout && treemapShape(layout), [layout]);
   const selected = selectedId === null ? NOTHING : (layout?.index.get(selectedId) ?? NOTHING);
@@ -100,6 +80,7 @@ export function TreemapCanvas() {
       viewSize={layout?.rects[0]?.size ?? 0}
       empty={layout !== null && layout.rects.length <= 1}
       failed={failed}
+      onRetry={retry}
     >
       <MapLayers size={layout} paint={paint} marks={marks} />
     </MapFrame>
