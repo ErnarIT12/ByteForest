@@ -648,7 +648,6 @@ export interface DuplicateCandidatesInfo {
   groups: number;
   files: number;
   bytes: number;
-  cached: boolean;
 }
 
 /** One copy inside a confirmed duplicate group. */

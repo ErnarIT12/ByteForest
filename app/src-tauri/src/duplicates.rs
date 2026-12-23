@@ -88,7 +88,10 @@ fn settle(
     // cancels the job under the lock below, so its token tells.
     let found = result.and_then(|outcome| {
         let tree = live_tree(state, job.scan_id).map_err(|_| CANCELLED.to_owned())?;
-        Ok((build_duplicate_result(&tree, &outcome), outcome))
+        Ok((
+            build_duplicate_result(&tree, &outcome, &job.filter),
+            outcome,
+        ))
     });
     let mut slot = current_job(state);
     if slot.job_id != job.id {
@@ -143,20 +146,41 @@ pub(crate) fn drop_dupes(state: &AppState) {
         .unwrap_or_else(PoisonError::into_inner) = None;
 }
 
-/// Builds a front-end duplicate result from `outcome`, pruning copies removed from `tree`,
-/// dropping groups left with fewer than two copies, and recomputing totals across all surviving
-/// groups while capping the returned list at [`MAX_DUPLICATE_GROUPS`].
-fn build_duplicate_result(tree: &Tree, outcome: &DuplicateOutcome) -> DuplicateResultDto {
-    let mut pruned = tree.prune_duplicate_groups(&outcome.groups);
-    sort_duplicate_groups(&mut pruned);
-    let total_groups = pruned.len();
-    let total_files = pruned.iter().fold(0u64, |acc, group| {
+/// The last result if it is about the scan `scan_id`, which `tree` is of, and has the answer
+/// for `filter` in it.
+fn known_outcome(
+    state: &AppState,
+    tree: &Tree,
+    scan_id: u64,
+    filter: &DuplicateFilter,
+) -> Option<Arc<DuplicateOutcome>> {
+    state
+        .dupes_cache
+        .read()
+        .unwrap_or_else(PoisonError::into_inner)
+        .as_ref()
+        .filter(|c| c.scan_id == scan_id && tree.duplicate_search_covers(&c.filter, filter))
+        .map(|c| Arc::clone(&c.outcome))
+}
+
+/// What `outcome` says about the files that `filter` lets through, for the front end. Copies
+/// removed from `tree` and groups left with fewer than two do not count. The totals are those of
+/// all groups, of which at most [`MAX_DUPLICATE_GROUPS`] are listed.
+fn build_duplicate_result(
+    tree: &Tree,
+    outcome: &DuplicateOutcome,
+    filter: &DuplicateFilter,
+) -> DuplicateResultDto {
+    let mut found = tree.narrow_duplicate_groups(&outcome.groups, filter);
+    sort_duplicate_groups(&mut found);
+    let total_groups = found.len();
+    let total_files = found.iter().fold(0u64, |acc, group| {
         acc.saturating_add(group.ids.len() as u64)
     });
-    let reclaimable_bytes = pruned
+    let reclaimable_bytes = found
         .iter()
         .fold(0u64, |acc, group| acc.saturating_add(group.reclaimable()));
-    let groups = pruned
+    let groups = found
         .into_iter()
         .take(MAX_DUPLICATE_GROUPS)
         .map(|group| {
@@ -202,27 +226,20 @@ pub async fn duplicate_candidates(
     filter: DuplicateFilter,
 ) -> Result<DuplicateCandidatesDto, String> {
     let tree = live_tree(&state, scan_id)?;
-    let filter_for_work = filter.clone();
     let candidates =
-        tauri::async_runtime::spawn_blocking(move || tree.duplicate_candidates(&filter_for_work))
+        tauri::async_runtime::spawn_blocking(move || tree.duplicate_candidates(&filter))
             .await
             .map_err(|err| err.to_string())?;
-    let cached = state
-        .dupes_cache
-        .read()
-        .unwrap_or_else(PoisonError::into_inner)
-        .as_ref()
-        .is_some_and(|c| c.scan_id == scan_id && c.filter == filter);
     Ok(DuplicateCandidatesDto {
         groups: candidates.groups.len(),
         files: candidates.files,
         bytes: candidates.bytes,
-        cached,
     })
 }
 
-/// Returns the cached duplicate result for `(scan_id, filter)`, pruned against the latest tree
-/// so files moved to the trash disappear immediately without re-hashing.
+/// What the last search of the scan `scan_id` found, as far as `filter` lets it through. It has
+/// no answer when that asks about files the search did not look at. Files moved to the trash are
+/// gone from the answer without another search.
 #[tauri::command]
 pub async fn get_cached_duplicates(
     state: State<'_, AppState>,
@@ -230,17 +247,10 @@ pub async fn get_cached_duplicates(
     filter: DuplicateFilter,
 ) -> Result<Option<DuplicateResultDto>, String> {
     let tree = current_tree(&state, Some(scan_id))?;
-    let outcome = state
-        .dupes_cache
-        .read()
-        .unwrap_or_else(PoisonError::into_inner)
-        .as_ref()
-        .filter(|c| c.scan_id == scan_id && c.filter == filter)
-        .map(|c| Arc::clone(&c.outcome));
-    let Some(outcome) = outcome else {
+    let Some(outcome) = known_outcome(&state, &tree, scan_id, &filter) else {
         return Ok(None);
     };
-    tauri::async_runtime::spawn_blocking(move || build_duplicate_result(&tree, &outcome))
+    tauri::async_runtime::spawn_blocking(move || build_duplicate_result(&tree, &outcome, &filter))
         .await
         .map(Some)
         .map_err(|err| err.to_string())
@@ -367,7 +377,11 @@ mod tests {
             ..DuplicateOutcome::default()
         };
 
-        let initial = build_duplicate_result(&tree, &outcome);
+        let everything = DuplicateFilter {
+            min_size: 1,
+            ..DuplicateFilter::default()
+        };
+        let initial = build_duplicate_result(&tree, &outcome, &everything);
         assert_eq!(initial.total_groups, 2);
         assert_eq!(initial.total_files, 5);
         assert_eq!(initial.reclaimable_bytes, 2500);
@@ -390,7 +404,7 @@ mod tests {
         tree.remove_subtree(a2).unwrap();
         tree.remove_subtree(b1).unwrap();
 
-        let pruned = build_duplicate_result(&tree, &outcome);
+        let pruned = build_duplicate_result(&tree, &outcome, &everything);
         assert_eq!(pruned.total_groups, 1);
         assert_eq!(pruned.total_files, 2);
         assert_eq!(pruned.reclaimable_bytes, 1000);
@@ -398,6 +412,14 @@ mod tests {
         assert_eq!(pruned.groups[0].reclaimable, 1000);
         let copy_ids: Vec<u32> = pruned.groups[0].copies.iter().map(|c| c.id).collect();
         assert_eq!(copy_ids, [a1.0, a3.0]);
+
+        // The same search also has the answer for the archives alone: none are left.
+        let archives = DuplicateFilter {
+            category: Some(bf_core::FileCategory::Archive),
+            ..everything
+        };
+        let narrowed = build_duplicate_result(&tree, &outcome, &archives);
+        assert_eq!((narrowed.total_groups, narrowed.reclaimable_bytes), (0, 0));
     }
 
     /// The app showing the live result `1`, with search `7` running on it.
@@ -429,6 +451,30 @@ mod tests {
         assert!(matches!(ends[..], [Ok(_)]));
         assert!(state.dupes_cache.read().unwrap().is_some());
         assert!(state.dupes_job.lock().unwrap().token.is_none());
+    }
+
+    #[test]
+    fn a_finished_search_answers_narrower_filters_of_its_own_scan() {
+        let (state, job) = searching();
+        let tree = Arc::clone(&job.tree);
+        let known = |scan_id, filter: &DuplicateFilter| {
+            known_outcome(&state, &tree, scan_id, filter).is_some()
+        };
+        assert!(!known(1, &job.filter), "nothing was found yet");
+        end_of(&state, &job, Ok(DuplicateOutcome::default()));
+
+        let named = DuplicateFilter {
+            name: "movie".into(),
+            ..job.filter.clone()
+        };
+        let smaller = DuplicateFilter {
+            min_size: job.filter.min_size - 1,
+            ..job.filter.clone()
+        };
+        assert!(known(1, &job.filter));
+        assert!(known(1, &named));
+        assert!(!known(1, &smaller));
+        assert!(!known(2, &job.filter));
     }
 
     #[test]
