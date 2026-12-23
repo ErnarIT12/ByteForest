@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { OTHER_ARC_ID, type SunburstArc } from './api';
 import {
-  arcColors,
+  arcColors as colorsOn,
   arcRadii,
   buildSunburstLayout,
   isNodeArc,
@@ -13,6 +13,7 @@ import {
   sunburstGeometry,
   sunburstHitTest,
 } from './sunburstPaint';
+import { mixSrgb } from './contrast';
 import { slotPicker, type MapLook } from './mapColors';
 import { ageColor, categoryColor, treemapColor } from './metals';
 
@@ -39,7 +40,9 @@ const arc = (
   modified: 0,
   ...extra,
 });
-const look = (theme: MapLook['theme'], mode: MapLook['mode']): MapLook => ({ theme, mode, palette: 'metals', taken: 1 });
+const look = (theme: MapLook['theme'], mode: MapLook['mode'], ...only: string[]): MapLook =>
+  ({ theme, mode, palette: 'metals', taken: 1, only: new Set(only) });
+const arcColors = (of: MapLook) => colorsOn(of, '#0d0e10');
 
 // Focus 1. Ring 1: dir 10 (0..π), file 11 (π..1.5π), other (1.5π..2π).
 // Ring 2: files 20 and 21 inside dir 10.
@@ -182,6 +185,17 @@ describe('arcColors', () => {
   });
 });
 
+describe('arcs beside what the legend singles out', () => {
+  it('fade, and the merged arc always does', () => {
+    const [dir, , other, file] = arcs;
+    const color = arcColors(look('dark', 'category', 'other', 'video'));
+    expect(color(file, 3)).toBe(categoryColor('dark', 'video', 'file'));
+    // It may well hold some of them, but nobody can tell.
+    expect(color(other, 3)).toBe(mixSrgb(categoryColor('dark', null, 'file'), '#0d0e10', 25));
+    expect(color(dir, 3)).toBe(mixSrgb(categoryColor('dark', null, 'header'), '#0d0e10', 25));
+  });
+});
+
 describe('labelRoom', () => {
   it('prefers the direction with more room', () => {
     const wideArc = labelRoom(300, 40, 100, 13, 30);
@@ -207,17 +221,21 @@ describe('labelRoom', () => {
 /** A canvas context that records calls and measures text as 6 px per character. */
 function stubContext() {
   const calls: string[] = [];
+  const texts: string[] = [];
   const ctx = new Proxy(
     {},
     {
       get: (_t, prop: string) => {
         if (prop === 'measureText') return (t: string) => ({ width: t.length * 6 });
-        return (...args: unknown[]) => calls.push(`${prop}(${args.length})`);
+        return (...args: unknown[]) => {
+          calls.push(`${prop}(${args.length})`);
+          if (prop === 'fillText') texts.push(String(args[0]));
+        };
       },
       set: () => true,
     },
   ) as unknown as CanvasRenderingContext2D;
-  return { ctx, calls };
+  return { ctx, calls, texts };
 }
 
 class FakePath2D {
@@ -248,6 +266,23 @@ describe('paintSunburst', () => {
       const again = stubContext();
       paintSunburst(again.ctx, l, dark, colors, null);
       expect(again.calls.length).toBeLessThanOrEqual(calls.length);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it('names only the files that the legend singles out, and every folder', () => {
+    vi.stubGlobal('Path2D', FakePath2D);
+    try {
+      const l = layout();
+      const named = (...only: string[]) => {
+        const { ctx, texts } = stubContext();
+        paintSunburst(ctx, l, look('dark', 'category', ...only), colors, null, 1, 'root');
+        return texts;
+      };
+      expect(named()).toEqual(['n10', 'n11', '…', 'n20', 'n21', 'root', '3.9 KB']);
+      expect(named('video')).toEqual(['n10', 'n11', 'n20', 'n21', 'root', '3.9 KB']);
+      expect(named('archive')).toEqual(['n10', 'root', '3.9 KB']);
     } finally {
       vi.unstubAllGlobals();
     }

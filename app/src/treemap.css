@@ -173,6 +173,35 @@ button.crumb:is(:hover, [aria-expanded="true"]) {
   font-size: 0.75rem;
 }
 .treemap-legend li { display: flex; align-items: center; gap: 8px; }
+/* The key of the colors is a row of switches. A map that is large enough also has room for how
+   much there is of each, always in the same width: from folder to folder the map must not change
+   its height. */
+.color-legend { align-items: center; gap: 4px; padding: 4px; container-type: inline-size; }
+.color-legend > span { padding: 0 8px; }
+.legend-key {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 24px;
+  padding: 0 7px;
+  border: 1px solid transparent;
+  border-radius: var(--radius);
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  transition: background-color var(--ease-ui), border-color var(--ease-ui), color var(--ease-ui);
+}
+.legend-key small { display: none; min-width: 9ch; font: 400 0.75rem var(--mono); text-align: left; }
+@container (min-width: 45rem) {
+  .legend-key small { display: inline; }
+}
+.legend-key:hover { background: var(--hover); color: var(--text); }
+.legend-key[aria-pressed="true"] {
+  border-color: var(--border-strong);
+  background: var(--surface);
+  color: var(--text);
+}
+.legend-key:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 0; }
 .legend-swatch {
   width: 8px;
   height: 8px;

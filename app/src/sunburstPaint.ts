@@ -20,7 +20,7 @@ import {
 } from './diffMarks';
 import { fitName, fitSize } from './canvasText';
 import type { Crumb } from './store';
-import { slotPicker, tileColors, type MapLook, type Tile } from './mapColors';
+import { isDimmed, slotPicker, tileColors, type MapLook, type Tile } from './mapColors';
 import { categoryColor, labelColors } from './metals';
 import { hatchLines } from './treemapPaint';
 import { MONO_FONT, UI_FONT } from './canvasFonts';
@@ -203,8 +203,11 @@ export function arcRadii(layout: SunburstLayout, i: number): { r0: number; r1: n
 // ---- Colours ----------------------------------------------------------------------------
 
 /** Fills of the arcs. Folders use the header shade and files the file shade of the treemap. */
-export function arcColors(look: MapLook): (arc: Tile & Pick<SunburstArc, 'id' | 'is_dir'>, slot: number) => string {
-  const colorOf = tileColors(look);
+export function arcColors(
+  look: MapLook,
+  background: string,
+): (arc: Tile & Pick<SunburstArc, 'id' | 'is_dir'>, slot: number) => string {
+  const colorOf = tileColors(look, background);
   // The merged arc has neither a type nor an age, but a place it would take the colour from.
   const merged = look.mode === 'depth' ? categoryColor(look.theme, null, 'file', look.palette) : null;
   return (arc, slot) =>
@@ -234,12 +237,12 @@ interface ColorGroup {
   stroke: Path2D;
 }
 
-const prepared = new WeakMap<SunburstLayout, { look: MapLook; groups: ColorGroup[] }>();
+const prepared = new WeakMap<SunburstLayout, { look: MapLook; background: string; groups: ColorGroup[] }>();
 
-function groupsFor(layout: SunburstLayout, look: MapLook): ColorGroup[] {
+function groupsFor(layout: SunburstLayout, look: MapLook, background: string): ColorGroup[] {
   const hit = prepared.get(layout);
-  if (hit && hit.look === look) return hit.groups;
-  const colorOf = arcColors(look);
+  if (hit && hit.look === look && hit.background === background) return hit.groups;
+  const colorOf = arcColors(look, background);
   const byColor = new Map<string, ColorGroup>();
   const { arcs, slot, cx, cy, dpr } = layout;
   for (let i = 0; i < arcs.length; i += 1) {
@@ -258,7 +261,7 @@ function groupsFor(layout: SunburstLayout, look: MapLook): ColorGroup[] {
     if ((a.end - a.start) * r0 >= 3 * dpr) traceArc(g.stroke, cx, cy, r0, r1, a0, a1);
   }
   const groups = [...byColor.values()];
-  prepared.set(layout, { look, groups });
+  prepared.set(layout, { look, background, groups });
   return groups;
 }
 
@@ -317,7 +320,7 @@ export function paintSunburst(
   ctx.fillStyle = colors.background;
   ctx.fillRect(0, 0, layout.width, layout.height);
 
-  const groups = groupsFor(layout, look);
+  const groups = groupsFor(layout, look, colors.background);
   ctx.strokeStyle = colors.background;
   ctx.lineWidth = Math.max(1, Math.round(dpr));
   ctx.lineJoin = 'round';
@@ -334,9 +337,10 @@ export function paintSunburst(
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
   const marks = diffColors ? markLevels(layout) : null;
-  const colorOf = arcColors(look);
+  const colorOf = arcColors(look, colors.background);
   for (let i = 0; i < arcs.length; i += 1) {
     const a = arcs[i];
+    if (!a.is_dir && isDimmed(look, a)) continue;
     const span = a.end - a.start;
     const { r0, r1 } = arcRadii(layout, i);
     const mid = (r0 + r1) / 2;

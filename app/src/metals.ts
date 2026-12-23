@@ -135,6 +135,14 @@ export function ageColor(
   return shade(theme, AGELESS[theme], 1, role);
 }
 
+/** What of its color the rest of the map keeps while the legend singles something out, in percent. */
+const FADED = 25;
+
+/** The color of all that is not singled out: a neutral one, close to the background of the map. */
+export function fadedColor(theme: Theme, role: Role, palette: MapPalette, background: string): string {
+  return mixSrgb(categoryColor(theme, null, role, palette), background, FADED);
+}
+
 export function labelColors(fill: string): { main: string; sub: string } {
   const main = contrastRatio(fill, '#ffffff') >= 4.5 ? '#ffffff' : '#101113';
   const secondary = main === '#ffffff' ? '#ececee' : '#4a4e57';

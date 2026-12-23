@@ -144,14 +144,14 @@ const stub = () => {
 describe('treemap labels', () => {
   const MB = 1024 ** 2;
   /** The texts on a map that is `width` wide: a folder, 40 pixels high above it, and a file. */
-  const texts = (width: number) => {
+  const texts = (width: number, ...only: string[]) => {
     const { ctx, calls } = stub();
     const drawn = [
       rect(10, null, 0, 0, 0, width, 100),
       { ...rect(11, 10, 1, 0, 0, width, 60), name: 'photos', size: 290 * MB },
-      { ...rect(12, 10, 1, 0, 60, width, 40, false), name: 'clip.mov', size: 290 * MB },
+      { ...rect(12, 10, 1, 0, 60, width, 40, false), name: 'clip.mov', size: 290 * MB, category: 'video' as const },
     ];
-    const look = { theme: 'dark', palette: 'metals', mode: 'depth', taken: 1 } as const;
+    const look = { theme: 'dark', palette: 'metals', mode: 'category', taken: 1, only: new Set(only) } as const;
     paintTreemap(ctx, buildLayout(drawn, 1, 16, width, 100), look, '#000000');
     return calls.filter((c) => /^fillText:./.test(c)).map((c) => c.slice(9).split(',')).filter(([text]) => text);
   };
@@ -168,6 +168,11 @@ describe('treemap labels', () => {
   it('leaves out the size of a folder before it cuts its name', () => {
     expect(texts(90).map(([text]) => text)).toEqual(['photos', 'clip.mov', '290.0 MB']);
     expect(texts(64).map(([text]) => text)).toEqual(['photos', 'clip.mov', '290.0 MB']);
+  });
+
+  it('names only the files that the legend singles out, and every folder', () => {
+    expect(texts(200, 'video')).toEqual(texts(200));
+    expect(texts(200, 'archive').map(([text]) => text)).toEqual(['photos', '290.0 MB']);
   });
 });
 

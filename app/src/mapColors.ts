@@ -1,7 +1,7 @@
 /** Which color a tile of the treemap or a segment of the sunburst has. */
 import { ageStep } from './age';
 import type { MapColorMode, MapPalette, Rect } from './api';
-import { FOLDER_METALS, ageColor, categoryColor, treemapColor, type Role, type Theme } from './metals';
+import { FOLDER_METALS, ageColor, categoryColor, fadedColor, treemapColor, type Role, type Theme } from './metals';
 
 /** How the map is colored. */
 export interface MapLook {
@@ -11,15 +11,29 @@ export interface MapLook {
   mode: MapColorMode;
   /** When the result was taken, in ms since 1970. */
   taken: number | null;
+  /** Entries of the legend that are singled out, or none of them. */
+  only: ReadonlySet<string>;
 }
 
 export type Tile = Pick<Rect, 'category' | 'depth' | 'modified'>;
+
+/** The entry of the legend for files without a date. Those with one have that of their `ageStep`. */
+export const AGE_UNKNOWN = 'unknown';
+
+/** Whether a file fades because the legend singles out others. */
+export function isDimmed({ mode, taken, only }: MapLook, { category, modified }: Tile): boolean {
+  if (only.size === 0) return false;
+  // The merged rest of a folder has no type. Nobody can tell whether it is meant.
+  if (category === null) return true;
+  return !only.has(mode === 'age' ? String(ageStep(modified, taken) ?? AGE_UNKNOWN) : category);
+}
 
 /**
  * The colors of one picture, by tile, palette slot of its top-level folder and part of the
  * tile. Its thousands of tiles share a few dozen colors, each of which is mixed only once.
  */
-export function tileColors({ theme, palette, mode, taken }: MapLook) {
+export function tileColors(look: MapLook, background: string) {
+  const { theme, palette, mode, taken, only } = look;
   const mixed = new Map<string, string>();
   const once = (key: string, mix: () => string): string => {
     let color = mixed.get(key);
@@ -30,6 +44,9 @@ export function tileColors({ theme, palette, mode, taken }: MapLook) {
     return color;
   };
   return (tile: Tile, slot: number, role: Role): string => {
+    if (only.size > 0 && (role !== 'file' || isDimmed(look, tile))) {
+      return once(role, () => fadedColor(theme, role, palette, background));
+    }
     switch (mode) {
       case 'depth':
         return once(`${slot}|${tile.depth}|${role}`, () => treemapColor(theme, slot, tile.depth, role, palette));

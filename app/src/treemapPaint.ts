@@ -4,7 +4,7 @@
  */
 import type { Rect } from './api';
 import { labelColors } from './metals';
-import { slotPicker, tileColors, type MapLook } from './mapColors';
+import { isDimmed, slotPicker, tileColors, type MapLook } from './mapColors';
 import { UI_FONT, MONO_FONT } from './canvasFonts';
 import { fitName, fitSize } from './canvasText';
 import {
@@ -102,7 +102,7 @@ export function paintTreemap(
 ): void {
   const { rects, slot, header } = layout;
   const dpr = layout.dpr * scale;
-  const colorOf = tileColors(look);
+  const colorOf = tileColors(look, background);
   const labelW = LABEL_MIN_W * dpr;
   const labelH = LABEL_MIN_H * dpr;
   const pad = Math.round(4 * dpr);
@@ -152,7 +152,7 @@ export function paintTreemap(
     const text = labelColors(fileFill);
     ctx.fillStyle = fileFill;
     ctx.fillRect(r.x, r.y, r.w - gap, r.h - gap);
-    if (r.w >= labelW && r.h >= labelH) {
+    if (r.w >= labelW && r.h >= labelH && !isDimmed(look, r)) {
       ctx.font = font;
       const label = fitName(ctx, r.name, r.w - 2 * pad);
       if (!label) continue;
