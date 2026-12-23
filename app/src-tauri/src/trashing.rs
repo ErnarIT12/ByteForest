@@ -13,9 +13,10 @@ use serde::Serialize;
 use tauri::{AppHandle, Emitter, State};
 
 use crate::commands::{
-    MAX_DUPLICATE_GROUPS, case_insensitive_names, current_tree, display_path, native_path,
-    node_id_checked, with_live_scan,
+    case_insensitive_names, current_tree, display_path, native_path, node_id_checked,
+    with_live_scan,
 };
+use crate::duplicates::MAX_DUPLICATE_GROUPS;
 use crate::places;
 use crate::state::{AppState, Source};
 use crate::trash_target::{
