@@ -86,7 +86,7 @@ describe('the duplicate search', () => {
   });
 
   it('reports a search that could not start', async () => {
-    api.startDuplicates.mockRejectedValue('A scan is running.');
+    api.startDuplicates.mockRejectedValue(new Error('A scan is running.'));
     await search().start(1, filter);
     expect(search()).toMatchObject({ job: null, error: 'A scan is running.' });
   });

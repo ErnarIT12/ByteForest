@@ -11,7 +11,7 @@ const TOP_EXTENSIONS = 8;
 interface Loaded {
   key: string;
   breakdown?: Breakdown;
-  error?: string;
+  failed?: boolean;
 }
 
 /** File types inside a folder: category bars and the largest extensions; rows open the search. */
@@ -25,7 +25,7 @@ export function FileTypeBreakdown({ scanId, id, name }: { scanId: number; id: nu
     let alive = true;
     folderBreakdown(scanId, id, TOP_EXTENSIONS).then(
       (breakdown) => { if (alive) setLoaded({ key, breakdown }); },
-      (error: unknown) => { if (alive) setLoaded({ key, error: String(error) }); },
+      () => { if (alive) setLoaded({ key, failed: true }); },
     );
     return () => { alive = false; };
   }, [scanId, id, key]);
@@ -41,7 +41,7 @@ export function FileTypeBreakdown({ scanId, id, name }: { scanId: number; id: nu
     <section className="file-types" aria-label={strings.fileTypes} aria-busy={loaded?.key !== key}>
       <h3>{strings.fileTypes}</h3>
       {!loaded && <p className="muted" role="status">{strings.fileTypesLoading}</p>}
-      {loaded?.error && <p className="muted" role="alert">{strings.fileTypesFailed}</p>}
+      {loaded?.failed && <p className="muted" role="alert">{strings.fileTypesFailed}</p>}
       {breakdown && breakdown.total_files > 0 && (
         <>
           <ul className="type-rows">

@@ -7,6 +7,7 @@ import {
   OVERVIEW_REFRESH_CHOICES,
   isSectionDefault,
 } from '../settingsModel';
+import { messageOf } from '../problems';
 import { useAppStore } from '../store';
 import { strings } from '../strings';
 import { FolderOpen, Icon } from './Icon';
@@ -34,7 +35,7 @@ export function SettingsSnapshotsSection() {
   const openSnapshots = () => {
     setFolderError(null);
     void openAppFolder('snapshots').catch((error: unknown) =>
-      setFolderError(strings.settingsOpenFolderFailed(String(error))),
+      setFolderError(strings.settingsOpenFolderFailed(messageOf(error))),
     );
   };
 

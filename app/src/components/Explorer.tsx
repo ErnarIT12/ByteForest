@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { locateNode, type ChangeEntry, type LocationStep, type NodeView } from '../api';
 import { useResultName } from '../hooks/useResultName';
+import { messageOf } from '../problems';
 import { focusTree } from '../showNode';
 import { useAppStore } from '../store';
 import { Breadcrumbs } from './Breadcrumbs';
@@ -100,7 +101,7 @@ export function Explorer({ root, scanId, split, onSplitChange }: {
       setMapOnly(false);
       focusTree();
     } catch (failure) {
-      if (isCurrent()) setNavState({ key: navKey, opening: false, error: String(failure) });
+      if (isCurrent()) setNavState({ key: navKey, opening: false, error: messageOf(failure) });
       return;
     }
     if (isCurrent()) setNavState((prev) => (prev.key === navKey ? { ...prev, opening: false } : prev));

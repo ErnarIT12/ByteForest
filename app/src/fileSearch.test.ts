@@ -84,7 +84,7 @@ describe('load', () => {
   });
 
   it('tells about a failure and asks again next time', async () => {
-    api.searchFiles.mockRejectedValueOnce('scan results have changed');
+    api.searchFiles.mockRejectedValueOnce(new Error('scan results have changed'));
     search().load(1, 1);
     await settle();
     expect(search()).toMatchObject({ found: null, loading: false, error: 'scan results have changed' });

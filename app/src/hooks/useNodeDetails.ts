@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { nodeDetails, type NodeDetails } from '../api';
+import { messageOf } from '../problems';
 import { useAppStore } from '../store';
 
 interface Answer {
@@ -26,7 +27,7 @@ export function useNodeDetails(scanId: number): Omit<Answer, 'key'> & { stale: b
     const settle = (details: NodeDetails | null, error: string | null) => {
       if (alive) setAnswer({ key, details, error });
     };
-    nodeDetails(scanId, id).then((details) => settle(details, null), (error: unknown) => settle(null, String(error)));
+    nodeDetails(scanId, id).then((details) => settle(details, null), (error: unknown) => settle(null, messageOf(error)));
     return () => {
       alive = false;
     };

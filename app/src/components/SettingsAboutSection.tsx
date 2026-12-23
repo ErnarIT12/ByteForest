@@ -2,6 +2,7 @@ import { useState } from 'react';
 import pkg from '../../package.json';
 import { openAppFolder, type AppFolder } from '../api';
 import { chordText } from '../keys';
+import { messageOf } from '../problems';
 import { requestQuit } from '../quit';
 import { shortcut, type ShortcutId } from '../shortcuts';
 import { useAppStore } from '../store';
@@ -26,7 +27,7 @@ export function SettingsAboutSection() {
   const openFolder = (folder: AppFolder) => {
     setFolderError(null);
     void openAppFolder(folder).catch((error: unknown) =>
-      setFolderError(strings.settingsOpenFolderFailed(String(error))),
+      setFolderError(strings.settingsOpenFolderFailed(messageOf(error))),
     );
   };
 

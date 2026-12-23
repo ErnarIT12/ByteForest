@@ -8,6 +8,7 @@ import {
   sectionDefaultsPatch,
   type SettingsSectionId,
 } from '../settingsModel';
+import { messageOf } from '../problems';
 import { useAppStore } from '../store';
 import { strings } from '../strings';
 import { appearanceDataset, resolveEffectiveTheme, resolveReducedMotion } from '../themeModel';
@@ -96,7 +97,7 @@ export const useSettingsStore = create<SettingsState>()((set, get) => ({
         }
       } catch (error) {
         if (get().settings === next) {
-          set({ settings: confirmed, saveError: strings.settingsSaveFailed(String(error)) });
+          set({ settings: confirmed, saveError: strings.settingsSaveFailed(messageOf(error)) });
           applyAppearanceToDocument(confirmed, get().systemDark, get().systemReducedMotion);
         }
       }
@@ -155,7 +156,7 @@ async function hydrate(): Promise<void> {
       removeLegacyKeys(storage, legacyKeys);
       legacyKeys = [];
     } catch (error) {
-      saveError = strings.settingsSaveFailed(String(error));
+      saveError = strings.settingsSaveFailed(messageOf(error));
     }
     const { systemDark, systemReducedMotion } = useSettingsStore.getState();
     applyAppearanceToDocument(migration.settings, systemDark, systemReducedMotion);
@@ -164,7 +165,7 @@ async function hydrate(): Promise<void> {
       useAppStore.getState().reportProblem(strings.settingsDamagedTitle, strings.settingsDamaged(saveError === null));
     }
   } catch (error) {
-    useSettingsStore.setState({ loaded: false, loadError: strings.settingsLoadFailed(String(error)) });
+    useSettingsStore.setState({ loaded: false, loadError: strings.settingsLoadFailed(messageOf(error)) });
   }
 }
 

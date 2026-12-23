@@ -55,7 +55,7 @@ describe('suggestions for the shown result', () => {
   });
 
   it('say why they cannot be shown, and are asked for again on request', async () => {
-    api.cleanupSuggestions.mockRejectedValueOnce('scan results have changed').mockResolvedValueOnce(groups(1));
+    api.cleanupSuggestions.mockRejectedValueOnce(new Error('scan results have changed')).mockResolvedValueOnce(groups(1));
     shown().load(1, 5);
     await settle();
     expect(shown()).toMatchObject({ groups: null, error: 'scan results have changed' });
