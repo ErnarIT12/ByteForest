@@ -36,6 +36,19 @@ fn child_named(tree: &Tree, parent: NodeId, name: &str) -> Option<NodeId> {
     tree.children_ids(parent).find(|&c| tree.name(c) == name)
 }
 
+/// Checks that the root and exactly the folders `expected` in it are known to hold more.
+fn assert_incomplete(tree: &Tree, expected: &[&str]) {
+    let incomplete = |id: &NodeId| tree.flags(*id).contains(NodeFlags::INCOMPLETE);
+    assert_eq!(incomplete(&tree.root()), !expected.is_empty());
+    let mut found: Vec<&str> = tree
+        .children_ids(tree.root())
+        .filter(incomplete)
+        .map(|id| tree.name(id))
+        .collect();
+    found.sort_unstable();
+    assert_eq!(found, expected);
+}
+
 #[test]
 fn walk_counts_files_and_sizes() {
     let tmp = temp_dir();
@@ -64,6 +77,7 @@ fn walk_counts_files_and_sizes() {
     let a_id = child_named(&tree, tree.root(), "a").expect("dir a");
     assert!(tree.flags(a_id).contains(NodeFlags::DIR));
     assert_eq!(tree.total(a_id).size, 30);
+    assert_incomplete(&tree, &[]);
 }
 
 #[test]
@@ -143,6 +157,7 @@ fn walk_continues_after_access_denied() {
     assert_eq!(stats.files, 1);
     assert_eq!(stats.bytes, 7);
     assert!(child_named(&tree, tree.root(), "ok.bin").is_some());
+    assert_incomplete(&tree, &["denied"]);
 }
 
 #[test]
@@ -212,8 +227,8 @@ fn list_volumes_contains_system_drive() {
 }
 
 #[test]
-#[cfg(target_os = "macos")]
-fn mac_walk_does_not_follow_symlinks_and_reads_file_metadata() {
+#[cfg(unix)]
+fn walk_does_not_follow_symlinks_and_reads_file_metadata() {
     use std::os::unix::fs::{MetadataExt, symlink};
 
     let root = temp_dir();
@@ -235,11 +250,13 @@ fn mac_walk_does_not_follow_symlinks_and_reads_file_metadata() {
     );
     assert!(tree.mtime(node) > 116_444_736_000_000_000);
     assert_eq!(stats.bytes, 7);
+    // What is behind the link stays there, whatever happens to the link.
+    assert_incomplete(&tree, &[]);
 }
 
 #[test]
-#[cfg(target_os = "macos")]
-fn mac_walk_keeps_results_when_a_folder_cannot_be_read() {
+#[cfg(unix)]
+fn walk_keeps_results_when_a_folder_cannot_be_read() {
     use std::os::unix::fs::PermissionsExt;
 
     let root = temp_dir();
@@ -254,8 +271,12 @@ fn mac_walk_keeps_results_when_a_folder_cannot_be_read() {
 
     let (tree, stats) = result.unwrap();
     assert!(child_named(&tree, tree.root(), "visible").is_some());
+    // Nothing is out of reach for the administrator.
     if permission_enforced {
         assert_eq!(stats.errors, 1);
         assert_eq!(stats.bytes, 7);
+        assert_incomplete(&tree, &["no access"]);
+    } else {
+        assert_incomplete(&tree, &[]);
     }
 }
