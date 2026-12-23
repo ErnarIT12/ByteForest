@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { shortenPath, spellControls } from './names';
+import { shortenPath, spellControls, splitPath } from './names';
 
 describe('spellControls', () => {
   it('leaves ordinary names of any script alone', () => {
@@ -35,5 +35,22 @@ describe('shortenPath', () => {
 
   it('takes a backslash for a part of the name where folders are parted by slashes', () => {
     expect(shortenPath('/home/me/one\\two\\three', 12)).toBe('…/one\\two\\three');
+  });
+});
+
+describe('splitPath', () => {
+  it('parts the name and the folder it is in from what comes before them', () => {
+    expect(splitPath('/home/me/projects/api/target'))
+      .toEqual({ head: '/home/me/projects/', parent: 'api/', name: 'target' });
+    expect(splitPath('C:\\Users\\me\\Downloads\\a.iso'))
+      .toEqual({ head: 'C:\\Users\\me\\', parent: 'Downloads\\', name: 'a.iso' });
+  });
+
+  it('has no beginning in a short path', () => {
+    expect(splitPath('/tmp/a')).toEqual({ head: '', parent: '/tmp/', name: 'a' });
+    expect(splitPath('/tmp')).toEqual({ head: '', parent: '/', name: 'tmp' });
+    expect(splitPath('C:\\hiberfil.sys')).toEqual({ head: '', parent: 'C:\\', name: 'hiberfil.sys' });
+    expect(splitPath('name')).toEqual({ head: '', parent: '', name: 'name' });
+    expect(splitPath('')).toEqual({ head: '', parent: '', name: '' });
   });
 });

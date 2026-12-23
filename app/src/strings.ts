@@ -400,7 +400,7 @@ export const strings = {
     `${n} ${one ? 'duplicate' : 'duplicates'} left the cleanup list because ${one ? 'it has' : 'they have'} to be compared again.`,
   discardFull: (max: string, left: string, one: boolean) =>
     `The cleanup list is full at ${max} items. ${left} ${one ? 'item was' : 'items were'} not added.`,
-  discardEmpty: 'Add files or folders from the tree or the map, then move them all at once.',
+  discardEmpty: 'Select suggestions, or add files and folders from the tree or the map. Nothing moves until you press Move all.',
   addToDiscardPile: 'Add to cleanup',
   removeFromDiscardPile: 'Remove from cleanup',
   inDiscardPile: 'Selected for cleanup',
@@ -413,6 +413,9 @@ export const strings = {
   reviewSelection: 'Review selection',
   /** Name of a checkbox beside a file or folder. */
   selectForCleanup: (path: string) => `Select ${path} for cleanup`,
+  /** An item inside a selected folder. */
+  goesWith: (folder: string) => `Goes with ${folder}`,
+  goesWithFolders: 'Goes with selected folders',
   discardListLabel: 'Items selected for cleanup',
   discardRemoveItem: (name: string) => `Remove ${name} from cleanup`,
   discardShowItem: (name: string, path: string) => `Show ${name} in the folder tree. ${path}`,
@@ -440,7 +443,129 @@ export const strings = {
   discardFailedItem: (name: string, reason: string) => `${name}: ${reason}`,
   discardBatchFailed: (reason: string) => `Could not move the items: ${reason}`,
 
+  // Suggestions for cleanup
   cleanupTitle: 'Cleanup',
+  suggestionsLabel: 'Suggestions',
+  suggestionsLoading: 'Looking for what could go…',
+  suggestionsFailed: (reason: string) => `Could not look for suggestions: ${reason}`,
+  tryAgain: 'Try again',
+  suggestionsNone: 'No caches, leftovers or old downloads stand out here.',
+  suggestionsNoneHint: 'Largest files shows what takes the most space.',
+  suggestionsOpenFiles: 'Open Largest files',
+  suggestionCount: (count: string, one: boolean) => `${count} ${one ? 'item' : 'items'}`,
+  suggestionsPicked: (selected: string, count: string) => `${selected} of ${count} selected`,
+  suggestionsSmaller: (count: string) => `and ${count} smaller ones`,
+  suggestionsSelectAll: (title: string) => `Select all: ${title}`,
+  suggestionChanged: (date: string) => `Changed ${date}`,
+  cleanupLevels: {
+    safe: {
+      title: 'Safe to remove',
+      text: 'Caches and leftovers. What programs still need, they create again.',
+    },
+    review: {
+      title: 'Review first',
+      text: 'Getting these back takes a download, an installation or time. Choose them one by one.',
+    },
+    manual: {
+      title: 'Free up elsewhere',
+      text: 'Only the system, or the program they belong to, can remove these properly.',
+    },
+  },
+  /** What each cleanup rule finds. Commands stand between backticks. */
+  cleanupRules: {
+    temp_files: {
+      title: 'Temporary files',
+      text: 'Left behind by programs and unchanged for a week.',
+    },
+    browser_cache: {
+      title: 'Browser caches',
+      text: 'Copies of pages and images. Close the browser first; it loads them again.',
+    },
+    app_cache: {
+      title: 'App caches',
+      text: 'Help apps to start and run faster. Close the apps first; they build them again.',
+    },
+    package_cache: {
+      title: 'Package caches',
+      text: 'Downloads that package managers keep. The next installation fetches them again.',
+    },
+    build_output: {
+      title: 'Build output',
+      text: 'Made from the source code beside it. The next build makes it again and takes longer.',
+    },
+    crash_dumps: {
+      title: 'Crash dumps',
+      text: 'Records of crashes. They only help to find out why a program failed.',
+    },
+    partial_downloads: {
+      title: 'Unfinished downloads',
+      text: 'Broke off a week ago or earlier. They cannot be continued afterwards.',
+    },
+    dependencies: {
+      title: 'Installed dependencies',
+      text: 'Packages that projects and tools use. They have to be installed again before the next use.',
+    },
+    game_engine_cache: {
+      title: 'Game engine caches',
+      text: 'Imported assets and compiled shaders. The engine makes them again, which can take hours.',
+    },
+    ai_models: {
+      title: 'AI models',
+      text: 'Large downloads. Models that you trained or imported yourself can be among them.',
+    },
+    old_installers: {
+      title: 'Old installers',
+      text: 'Installers and disk images in the downloads, unchanged for a month. Make sure that you can get them again.',
+    },
+    previous_windows: {
+      title: 'Previous Windows',
+      text: 'Lets you go back to the version before the last upgrade.',
+      how: 'Remove it in Settings > System > Storage > Temporary files.',
+    },
+    hibernation: {
+      title: 'Hibernation file',
+      text: 'Windows keeps the memory here to hibernate and to start faster.',
+      how: 'If you need neither, run `powercfg /hibernate off` as administrator.',
+    },
+    recycle_bin: {
+      title: 'Recycle Bin',
+      text: 'What was deleted takes up space until the bin is emptied.',
+      how: 'Empty the Recycle Bin once you are sure.',
+    },
+    update_downloads: {
+      title: 'Windows update files',
+      text: 'Downloaded to install updates and to pass them on to other computers.',
+      how: 'Remove them in Settings > System > Storage > Temporary files.',
+    },
+    virtual_disks: {
+      title: 'Virtual disks',
+      text: 'Disks of Docker, WSL and virtual machines. They grow with use but do not shrink by themselves.',
+      how: 'Clean up inside, for example with `docker system prune`, then compact the disk.',
+    },
+    device_backups: {
+      title: 'Device backups',
+      text: 'Backups of phones and tablets, possibly the only ones.',
+      how: 'Delete old ones in Apple Devices or iTunes.',
+    },
+  },
+  /** The same where a Mac differs. */
+  cleanupRulesMac: {
+    hibernation: {
+      title: 'Sleep image',
+      text: 'The Mac keeps its memory here while it sleeps.',
+      how: 'The system looks after this file itself.',
+    },
+    recycle_bin: {
+      title: 'Trash',
+      text: 'What was deleted takes up space until the Trash is emptied.',
+      how: 'Empty the Trash once you are sure.',
+    },
+    device_backups: {
+      title: 'Device backups',
+      text: 'Backups of iPhones and iPads, possibly the only ones.',
+      how: 'Delete old ones in Finder: connect a device, then choose Manage Backups.',
+    },
+  },
 
   // Duplicates
   dupesTitle: 'Duplicates',

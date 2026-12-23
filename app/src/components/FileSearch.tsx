@@ -46,12 +46,10 @@ function FileSearchBody({ scanId, active, onOpen, opening, navigationError, init
   const [minSize, setMinSize] = useState(0);
   const [category, setCategory] = useState<FileCategory | ''>(() => initialPreset?.category ?? '');
   const [scope, setScope] = useState<{ id: number; name: string } | null>(() => initialPreset?.under ?? null);
-  const [kind, setKind] = useState<SearchKind>(() => (initialPreset?.caches ? 'folders' : 'files'));
-  const [names, setNames] = useState<string[]>(() => (initialPreset?.caches ? presetFilter('caches').names : []));
+  const [kind, setKind] = useState<SearchKind>('files');
+  const [names, setNames] = useState<string[]>([]);
   const [extensions, setExtensions] = useState<string[]>([]);
-  const [activePreset, setActivePreset] = useState<SearchPresetId | null>(() =>
-    initialPreset?.caches ? 'caches' : null,
-  );
+  const [activePreset, setActivePreset] = useState<SearchPresetId | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
 
   const filter = useMemo<FileFilter>(

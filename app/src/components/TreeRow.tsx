@@ -4,7 +4,8 @@ import { deltaCell } from '../diffView';
 import { formatBytes, formatCount, formatFiletime, formatPercent } from '../format';
 import { strings } from '../strings';
 import type { NodeView } from '../api';
-import { ChevronRight, Icon, Trash2 } from './Icon';
+import { Chevron } from './Chevron';
+import { Icon, Trash2 } from './Icon';
 
 const INDENT_PX = 16;
 
@@ -27,10 +28,6 @@ interface Props {
   onActivate(id: number): void;
   /** Right click (pointer position) or the Menu key (position of the row). */
   onContextMenu(id: number, x: number, y: number): void;
-}
-
-function Chevron({ open }: { open: boolean }) {
-  return <Icon icon={ChevronRight} className={`chevron${open ? ' open' : ''}`} />;
 }
 
 /** One line of the folder tree: name with indent and chevron, size, share, files, date. */

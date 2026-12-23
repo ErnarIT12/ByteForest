@@ -8,6 +8,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Added
 
+- **Cleanup** suggests what could go: caches, build output, unfinished downloads, old installers, AI models and more, with sizes and paths, sorted by how much thought it needs. What is safe can be selected all at once, the rest one by one. For what only the system or its own program can remove, such as a hibernation file or a virtual disk, it says how. Nothing is selected in advance, and a selection with suggestions always asks before it moves.
+- The lists in Cleanup can be used with the arrow keys, Page Up and Page Down, Home and End, and the focus stays in the list when an item is taken out.
 - `byteforest suggest` lists what could go in a folder or on a drive: caches, build output, crash dumps, old installers and more, with sizes and paths, also as JSON. It only reads.
 - Drop a folder anywhere on the window to scan it. While it hovers, ByteForest says what will happen; files, several items and network folders are refused with a reason. (Windows does not let anything be dropped while ByteForest runs as administrator.)
 - Moving many items to the Recycle Bin / Trash shows how far it is and can be stopped between two items. The rest stays selected.

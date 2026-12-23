@@ -1,11 +1,15 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type RefObject } from 'react';
 import type { DiscardItem, FailedItem } from '../api';
 import { lossText, outcomeText } from '../discardModel';
 import { showInTree, useDiscardPile } from '../discardPile';
+import { useFileActions } from '../fileActions';
 import { formatBytes, formatInt } from '../format';
+import { useRowKeys } from '../hooks/useRowKeys';
+import { spellControls } from '../names';
 import { useAppStore } from '../store';
 import { strings } from '../strings';
-import { File, Folder, Icon, Trash2, X } from './Icon';
+import { PathText } from './FileName';
+import { Icon, X } from './Icon';
 import { LastCopiesNote } from './MoveNotes';
 import { ProgressBar } from './ProgressBar';
 
@@ -13,71 +17,111 @@ import { ProgressBar } from './ProgressBar';
 const PAGE_SIZE = 100;
 
 /** The queue of items to move to the Recycle Bin / Trash in one go. */
-export function CleanupQueue() {
+export function CleanupQueue({ readOnly }: { readOnly: boolean }) {
   const summary = useDiscardPile((s) => s.summary);
   const busy = useDiscardPile((s) => s.busy);
   const outcome = useDiscardPile((s) => s.outcome);
   const left = useDiscardPile((s) => s.left);
-  const section = useRef<HTMLElement>(null);
+  const panel = useRef<HTMLElement>(null);
+  const scroll = useRef<HTMLDivElement>(null);
   const count = summary?.count ?? 0;
 
+  // What a batch did stands above the items that are left.
+  useEffect(() => {
+    if (outcome) scroll.current?.scrollTo(0, 0);
+  }, [outcome]);
+
   return (
-    <section ref={section} className="cleanup-card queue" aria-labelledby="cleanup-queue" aria-busy={busy}
+    <section ref={panel} className="cleanup-card queue" aria-labelledby="cleanup-queue" aria-busy={busy}
       tabIndex={-1}>
-      <h2 id="cleanup-queue" className="queue-heading">
-        <Icon icon={Trash2} />
-        {strings.discardTitle}
-      </h2>
-      <p className="queue-left" role="status">{left && lossText(left)}</p>
-      {!summary || count === 0 ? (
-        <p className="queue-empty">{strings.discardEmpty}</p>
-      ) : (
-        <>
+      <header>
+        <h2 id="cleanup-queue">{strings.discardTitle}</h2>
+        {count > 0 && (busy ? <StopButton /> : <ClearButton panel={panel} />)}
+        {summary && count > 0 && (
           <p className="queue-summary" aria-live="polite">
             {strings.discardSummary(formatInt(count), formatBytes(summary.bytes), count === 1)}
           </p>
-          <LastCopiesNote summary={summary} />
-          <QueueList items={summary.items} busy={busy} />
-          {busy ? <MoveProgress /> : <QueueActions />}
-        </>
-      )}
-      {/* Always there, so that assistive technology notices when it gets its text. */}
-      <p className="queue-result" role="status">{outcome && outcomeText(outcome)}</p>
-      {outcome && <OutcomeDetails failed={outcome.failed} onDismiss={() => {
-        useDiscardPile.getState().dismissOutcome();
-        section.current?.focus();
-      }} />}
+        )}
+      </header>
+      <div className="queue-scroll" ref={scroll}>
+        <p className="queue-left" role="status">{left && lossText(left)}</p>
+        {/* Always there, so that assistive technology notices when it gets its text. */}
+        <p className="queue-result" role="status">{outcome && outcomeText(outcome)}</p>
+        {outcome && <OutcomeDetails failed={outcome.failed} onDismiss={() => {
+          useDiscardPile.getState().dismissOutcome();
+          panel.current?.focus();
+        }} />}
+        {summary && count > 0 ? (
+          <>
+            <LastCopiesNote summary={summary} />
+            <QueueList items={summary.items} busy={busy} panel={panel} />
+          </>
+        ) : <p>{readOnly ? strings.snapshotReadOnly : strings.discardEmpty}</p>}
+      </div>
+      {count > 0 && <footer>{busy ? <MoveProgress /> : <MoveAll />}</footer>}
     </section>
   );
 }
 
-function QueueList({ items, busy }: { items: readonly DiscardItem[]; busy: boolean }) {
+function QueueRow({ item, index, reachable, busy }: {
+  item: DiscardItem;
+  index: number;
+  /** Tab leads to this row; the arrow keys lead to the others. */
+  reachable: boolean;
+  busy: boolean;
+}) {
+  const tabIndex = reachable ? 0 : -1;
+  return (
+    <li className="queue-row" data-row={index} onContextMenu={(event) => {
+      event.preventDefault();
+      const { scanId } = useDiscardPile.getState();
+      if (scanId === null) return;
+      void useFileActions.getState().openMenu(scanId, item.id, event.clientX, event.clientY);
+    }}>
+      <button type="button" className="queue-item" title={spellControls(item.path)} tabIndex={tabIndex}
+        aria-label={strings.discardShowItem(item.name, item.path)} onClick={() => void showInTree(item.id)}>
+        <PathText path={item.path} />
+        <span className="queue-size">{formatBytes(item.size)}</span>
+      </button>
+      <button type="button" className="icon-btn queue-remove" disabled={busy} tabIndex={tabIndex}
+        aria-label={strings.discardRemoveItem(item.name)} title={strings.removeFromDiscardPile}
+        onClick={() => useDiscardPile.getState().remove(item.id)}>
+        <Icon icon={X} />
+      </button>
+    </li>
+  );
+}
+
+function QueueList({ items, busy, panel }: {
+  items: readonly DiscardItem[];
+  busy: boolean;
+  panel: RefObject<HTMLElement | null>;
+}) {
   const [limit, setLimit] = useState(PAGE_SIZE);
-  const remaining = Math.max(0, items.length - limit);
+  const shown = items.slice(0, limit);
+  const remaining = items.length - shown.length;
+  const rows = useRowKeys<HTMLUListElement>(shown.length);
+
+  // The last item was taken out: the focus has no row left to go to.
+  useEffect(() => {
+    const section = panel.current;
+    return () => {
+      if (document.activeElement === document.body) section?.focus();
+    };
+  }, [panel]);
+
   return (
     <>
-      <ul className="queue-list" aria-label={strings.discardListLabel}>
-        {items.slice(0, limit).map((item) => (
-          <li key={item.id} className="queue-row">
-            <button type="button" className="queue-item" title={item.path}
-              aria-label={strings.discardShowItem(item.name, item.path)}
-              onClick={() => void showInTree(item.id)}>
-              <Icon icon={item.is_dir ? Folder : File}
-                className={`kind-icon ${item.is_dir ? 'folder' : 'file'}`} />
-              <span className="queue-name">{item.path}</span>
-              <span className="queue-size">{formatBytes(item.size)}</span>
-            </button>
-            <button type="button" className="icon-btn queue-remove" disabled={busy}
-              aria-label={strings.discardRemoveItem(item.name)}
-              title={strings.removeFromDiscardPile}
-              onClick={() => useDiscardPile.getState().remove(item.id)}>
-              <Icon icon={X} />
-            </button>
-          </li>
+      <ul className="queue-list" aria-label={strings.discardListLabel} {...rows.props}>
+        {shown.map((item, index) => (
+          <QueueRow key={item.id} item={item} index={index} reachable={index === rows.active} busy={busy} />
         ))}
       </ul>
       {remaining > 0 && (
-        <button type="button" className="btn queue-more" onClick={() => setLimit(limit + PAGE_SIZE)}>
+        <button type="button" className="btn queue-more" onClick={() => {
+          rows.continueAt(limit);
+          setLimit(limit + PAGE_SIZE);
+        }}>
           {strings.showMoreRows(formatInt(Math.min(PAGE_SIZE, remaining)), formatInt(remaining))}
         </button>
       )}
@@ -85,48 +129,59 @@ function QueueList({ items, busy }: { items: readonly DiscardItem[]; busy: boole
   );
 }
 
-function QueueActions() {
-  const isMac = useAppStore((s) => s.isMac);
-  const scanning = useAppStore((s) => s.scanning);
+function ClearButton({ panel }: { panel: RefObject<HTMLElement | null> }) {
   return (
-    <>
-      <div className="queue-actions">
-        <button type="button" className="btn"
-          onClick={() => useDiscardPile.getState().clear()}>{strings.discardClear}</button>
-        <button type="button" className="btn danger" disabled={scanning}
-          aria-describedby={scanning ? 'queue-blocked' : undefined}
-          onClick={() => void useDiscardPile.getState().requestMoveAll()}>
-          {strings.discardMoveAll(isMac)}
-        </button>
-      </div>
-      {scanning && <p id="queue-blocked" className="queue-blocked">{strings.scanRunning}</p>}
-    </>
+    <button type="button" className="btn" onClick={() => {
+      useDiscardPile.getState().clear();
+      panel.current?.focus();
+    }}>{strings.discardClear}</button>
   );
 }
 
 /**
- * How far the running batch is, with a way to stop it. "Stop" stands where "Clear" was, not
- * where "Move all" was: the second click of a double click must not stop what the first began.
+ * Ends the running batch. It stands where "Clear" was, not where "Move all" was: the second
+ * click of a double click must not stop what the first one began.
  */
-function MoveProgress() {
-  const progress = useDiscardPile((s) => s.progress);
+function StopButton() {
   const stopping = useDiscardPile((s) => s.stopping);
   const stop = useRef<HTMLButtonElement>(null);
-  const done = progress?.done ?? 0;
-  const total = progress?.total ?? 0;
 
-  // The button that started the batch is gone; keep the keyboard focus next to it.
+  // The button that started the batch is gone; keep the keyboard focus near it.
   useEffect(() => stop.current?.focus(), []);
 
   return (
-    <div className="queue-progress">
+    <button type="button" className="btn" ref={stop} aria-disabled={stopping}
+      onClick={() => useDiscardPile.getState().stopMoveAll()}>
+      {stopping ? strings.discardStopping : strings.discardStop}
+    </button>
+  );
+}
+
+function MoveAll() {
+  const isMac = useAppStore((s) => s.isMac);
+  const scanning = useAppStore((s) => s.scanning);
+  return (
+    <>
+      <button type="button" className="btn danger" disabled={scanning}
+        aria-describedby={scanning ? 'queue-blocked' : undefined}
+        onClick={() => void useDiscardPile.getState().requestMoveAll()}>
+        {strings.discardMoveAll(isMac)}
+      </button>
+      {scanning && <p id="queue-blocked">{strings.scanRunning}</p>}
+    </>
+  );
+}
+
+/** How far the running batch is. */
+function MoveProgress() {
+  const progress = useDiscardPile((s) => s.progress);
+  const done = progress?.done ?? 0;
+  const total = progress?.total ?? 0;
+  return (
+    <>
       <p>{strings.discardMovingProgress(formatInt(Math.min(done + 1, total)), formatInt(total))}</p>
       <ProgressBar label={strings.discardProgressLabel} value={total > 0 ? done / total : 0} />
-      <button type="button" className="btn" ref={stop} aria-disabled={stopping}
-        onClick={() => useDiscardPile.getState().stopMoveAll()}>
-        {stopping ? strings.discardStopping : strings.discardStop}
-      </button>
-    </div>
+    </>
   );
 }
 
