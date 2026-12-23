@@ -24,7 +24,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - Cleanup moves exactly the items its confirmation lists. An item taken out of the list right before is no longer moved, and a change of the list closes an open confirmation.
 - When a new scan interrupts a cleanup, the result still says what was moved and what was not.
 - **Choose folder…** works on Windows, where it only showed an error. File dialogs belong to the window now: they stay in front of it, and there is never a second one.
-- After a cancelled or failed scan the previous result stays usable: its items can be moved, compared and checked for duplicates again, and a snapshot comparison stays open. Cancelling at the last moment no longer replaces the result after all.
+- After a cancelled or failed scan the previous result stays usable: its items can be moved, compared and checked for duplicates again, and a snapshot comparison stays open. Cancelling at the last moment no longer replaces the result after all, and the shown location is selected again.
 - While a scan runs, the shown items can still be collected for cleanup. Moving them waits for the end of the scan, and the menu, the inspector and Cleanup say so.
 - Scanning the shown location again keeps Largest files, Duplicates or Cleanup open, and a scan that finishes never leaves Settings.
 - The cleanup list survives a new scan of the same location: its items are found again by path, and ByteForest says how many are gone. Files listed as duplicates have to be compared again first.

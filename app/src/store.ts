@@ -239,6 +239,11 @@ function finishedGate(gate: ScanGate, id: number): ScanGate {
   return { ...gate, lastKnown: Math.max(gate.lastKnown, id) };
 }
 
+/** The location a scan that ended early leaves selected: the shown one, if a result is shown. */
+function targetAfterFailure({ resultTarget, target }: AppState): string | null {
+  return resultTarget === null ? target : locationOf(resultTarget);
+}
+
 /** A new scan of the shown location goes on where the user works; any other one opens the map. */
 function viewAfterScan({ resultView, resultTarget, scanTarget }: AppState): AppState['resultView'] {
   if (resultView === 'settings') return resultView;
@@ -331,6 +336,7 @@ export const useAppStore = create<AppStore>()((set, get) => ({
   scanFailedToStart: (message) =>
     set((s) => ({
       scanning: false,
+      target: targetAfterFailure(s),
       progress: null,
       error: message,
       errorTitle: null,
@@ -389,6 +395,7 @@ export const useAppStore = create<AppStore>()((set, get) => ({
     if (!acceptEvent(s.gate, e.scan_id)) return;
     set({
       scanning: false,
+      target: targetAfterFailure(s),
       progress: null,
       gate: finishedGate(s.gate, e.scan_id),
       lastFinished: e.scan_id,

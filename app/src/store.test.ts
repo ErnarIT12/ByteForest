@@ -110,6 +110,32 @@ describe('store navigation', () => {
     expect(s.error).toBeNull();
     expect(s.lastOutcome).toBe('cancelled');
   });
+
+  it('points at the shown location again when a scan of another one ends early', () => {
+    const { beginScan, scanResolved, handleDone, handleError, scanFailedToStart, setTarget } =
+      useAppStore.getState();
+    beginScan('C:');
+    scanResolved(1);
+    handleDone(done(1));
+    setTarget('D');
+    beginScan('D:');
+    scanResolved(2);
+    handleError({ scan_id: 2, message: SCAN_CANCELLED });
+    expect(useAppStore.getState().target).toBe('C');
+    setTarget('D');
+    beginScan('D:');
+    scanFailedToStart('not ready');
+    expect(useAppStore.getState().target).toBe('C');
+  });
+
+  it('keeps the chosen location while no result is on screen', () => {
+    const { beginScan, scanResolved, handleError, setTarget } = useAppStore.getState();
+    setTarget('D');
+    beginScan('D:');
+    scanResolved(1);
+    handleError({ scan_id: 1, message: SCAN_CANCELLED });
+    expect(useAppStore.getState().target).toBe('D');
+  });
 });
 
 describe('acceptEvent', () => {
