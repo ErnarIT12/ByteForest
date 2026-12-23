@@ -14,6 +14,7 @@ use bf_scan::{CancelToken, ScanError, ScanRoot, ScanStats, VolumeSummary, native
 use serde::Serialize;
 use tauri::{AppHandle, Emitter, Manager, State};
 
+use crate::dialogs::file_dialog;
 use crate::dto::{
     BaselineInfo, ChangeDto, ExcludedInfo, NodeViewDto, ScanDone, ScanErrorEvent,
     ScanProgressEvent, SunburstArcDto, TreemapRect, diff_dto,
@@ -261,34 +262,6 @@ pub fn list_drives() -> Vec<VolumeSummary> {
         home.into_iter().chain(volumes).collect()
     };
     volumes
-}
-
-#[cfg(target_os = "macos")]
-#[tauri::command]
-pub async fn pick_folder(app: AppHandle) -> Result<Option<String>, String> {
-    use tauri_plugin_dialog::DialogExt;
-    tauri::async_runtime::spawn_blocking(move || {
-        app.dialog()
-            .file()
-            .blocking_pick_folder()
-            .map(|folder| {
-                folder
-                    .into_path()
-                    .map_err(|err| err.to_string())?
-                    .into_os_string()
-                    .into_string()
-                    .map_err(|_| "This folder name cannot be represented as Unicode.".to_owned())
-            })
-            .transpose()
-    })
-    .await
-    .map_err(|err| err.to_string())?
-}
-
-#[cfg(not(target_os = "macos"))]
-#[tauri::command]
-pub fn pick_folder() -> Result<Option<String>, String> {
-    Err("Folder picker is available on macOS.".to_owned())
 }
 
 /// A well-known folder of the current user, offered as a quick scan location.
@@ -1106,7 +1079,6 @@ pub async fn save_snapshot(
     state: State<'_, AppState>,
     scan_id: u64,
 ) -> Result<Option<String>, String> {
-    use tauri_plugin_dialog::DialogExt;
     let (tree, target) = {
         let guard = state
             .tree
@@ -1131,9 +1103,7 @@ pub async fn save_snapshot(
 
     let dialog_app = app.clone();
     let chosen = tauri::async_runtime::spawn_blocking(move || {
-        let mut dialog = dialog_app
-            .dialog()
-            .file()
+        let mut dialog = file_dialog(&dialog_app)
             .add_filter("ByteForest snapshot", &["bfsnap"])
             .set_file_name(name);
         if let Some(dir) = dir.filter(|dir| dir.is_dir()) {
@@ -1208,7 +1178,6 @@ pub async fn export_report(
     scan_id: u64,
     node: u32,
 ) -> Result<Option<String>, String> {
-    use tauri_plugin_dialog::DialogExt;
     let tree = current_tree(&state, Some(scan_id))?;
     let id = node_id_checked(&tree, node)?;
     let name = default_report_name(tree.name(id), unix_ms_now());
@@ -1220,9 +1189,7 @@ pub async fn export_report(
 
     let dialog_app = app.clone();
     let chosen = tauri::async_runtime::spawn_blocking(move || {
-        let mut dialog = dialog_app
-            .dialog()
-            .file()
+        let mut dialog = file_dialog(&dialog_app)
             .add_filter("CSV (spreadsheet)", &["csv"])
             .add_filter("JSON", &["json"])
             .set_file_name(name);
@@ -1255,14 +1222,11 @@ pub async fn compare_with_snapshot(
     state: State<'_, AppState>,
     scan_id: u64,
 ) -> Result<Option<BaselineInfo>, String> {
-    use tauri_plugin_dialog::DialogExt;
     let tree = current_tree(&state, Some(scan_id))?;
 
     let dialog_app = app.clone();
     let chosen = tauri::async_runtime::spawn_blocking(move || {
-        dialog_app
-            .dialog()
-            .file()
+        file_dialog(&dialog_app)
             .add_filter("ByteForest snapshot", &["bfsnap"])
             .blocking_pick_file()
     })
