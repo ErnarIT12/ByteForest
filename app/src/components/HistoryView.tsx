@@ -38,7 +38,7 @@ export function HistoryView({ changes }: { changes?: ReactNode }) {
           <section className="cleanup-card comparison" aria-labelledby="comparison">
             <header>
               <h2 id="comparison" ref={result} tabIndex={-1}>{comparisonText(baseline, target)}</h2>
-              <button type="button" className="btn" onClick={stopComparing}>{strings.snapshotStop}</button>
+              <button type="button" className="btn" onClick={() => void stopComparing()}>{strings.snapshotStop}</button>
             </header>
             {changes}
           </section>

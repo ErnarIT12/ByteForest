@@ -45,7 +45,13 @@ describe('comparisonText', () => {
   it('starts with the change, so that a narrow panel cuts the date and not the number', () => {
     expect(comparisonText(info, 'c:')).toBe(`+2.0 KB since ${when}`);
     expect(comparisonText({ ...info, total_delta: -2048 }, 'C:')).toBe(`−2.0 KB since ${when}`);
-    expect(comparisonText({ ...info, total_delta: 0 }, 'C:')).toBe(`Same total size as on ${when}`);
+    expect(comparisonText({ ...info, total_delta: 0 }, 'C:')).toBe(`Same total size since ${when}`);
+  });
+
+  it('words the date as the caller wants it', () => {
+    const short = (ms: number) => `${ms - created + 5} o'clock`;
+    expect(comparisonText(info, 'C:', short)).toBe("+2.0 KB since 5 o'clock");
+    expect(comparisonText({ ...info, total_delta: 0 }, 'C:', short)).toBe("Same total size since 5 o'clock");
   });
 
   it('names the location of a snapshot of another one', () => {

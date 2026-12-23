@@ -29,9 +29,13 @@ export function deltaCell(diff: Pick<ChangeEntry, 'status' | 'delta'> | null | u
   }
 }
 
-/** What a comparison comes to, with the result of `target` on the screen. */
-export function comparisonText(baseline: BaselineInfo, target: string | null): string {
-  const when = formatUnixMsFull(baseline.created_unix_ms);
+/** What a comparison comes to, with the result of `target` on the screen; `date` words its start. */
+export function comparisonText(
+  baseline: BaselineInfo,
+  target: string | null,
+  date: (ms: number) => string = formatUnixMsFull,
+): string {
+  const when = date(baseline.created_unix_ms);
   const text = baseline.total_delta === 0
     ? strings.sameSizeSince(when)
     : strings.changedSince(formatDelta(baseline.total_delta), when);
