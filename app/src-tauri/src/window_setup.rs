@@ -3,6 +3,8 @@ use tauri::{LogicalSize, Manager, PhysicalPosition, PhysicalSize, WebviewWindow}
 
 const MIN_WIDTH: f64 = 960.0;
 const MIN_HEIGHT: f64 = 640.0;
+/// Wide enough for the names in the sidebar, which is a strip of icons up to 1100 px.
+const ROOMY_WIDTH: f64 = 1120.0;
 const MAX_WIDTH: f64 = 1600.0;
 const MAX_HEIGHT: f64 = 1000.0;
 
@@ -16,8 +18,9 @@ fn initial_size(work: PhysicalSize<u32>, scale: f64) -> Option<LogicalSize<u32>>
     if logical.width < MIN_WIDTH || logical.height < MIN_HEIGHT {
         return None;
     }
+    let least_width = ROOMY_WIDTH.min(logical.width);
     Some(LogicalSize::new(
-        (logical.width * 0.85).round().clamp(MIN_WIDTH, MAX_WIDTH) as u32,
+        (logical.width * 0.85).clamp(least_width, MAX_WIDTH).round() as u32,
         (logical.height * 0.85)
             .round()
             .clamp(MIN_HEIGHT, MAX_HEIGHT) as u32,
@@ -98,9 +101,12 @@ mod tests {
         for (work, scale, expected) in [
             ((1366, 720), 1.0, Some((1161, 640))),
             ((1920, 1032), 1.0, Some((1600, 877))),
-            ((1920, 1008), 1.5, Some((1088, 640))),
+            ((1920, 1008), 1.5, Some((1120, 640))),
+            ((2560, 1504), 2.0, Some((1120, 640))),
             ((2560, 1380), 1.25, Some((1600, 938))),
             ((3840, 2064), 2.0, Some((1600, 877))),
+            ((1100, 700), 1.0, Some((1100, 640))),
+            ((1000, 700), 1.0, Some((1000, 640))),
             ((1024, 552), 1.0, None),
             ((900, 1000), 1.0, None),
         ] {
