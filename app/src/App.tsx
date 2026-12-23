@@ -8,6 +8,7 @@ import { Explorer } from './components/Explorer';
 import { OverviewView } from './components/OverviewView';
 import { ScanAnnouncer } from './components/ScanAnnouncer';
 import { SettingsView } from './components/SettingsView';
+import { ShortcutsDialog } from './components/ShortcutsDialog';
 import { Sidebar } from './components/Sidebar';
 import { StatusBar } from './components/StatusBar';
 import { TopBar } from './components/TopBar';
@@ -78,6 +79,7 @@ export default function App() {
       <StatusBar />
       <ErrorToast />
       <FileActionsHost />
+      <ShortcutsDialog />
       <ScanAnnouncer />
       <DropOverlay />
     </div>

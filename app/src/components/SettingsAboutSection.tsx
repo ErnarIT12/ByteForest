@@ -3,10 +3,10 @@ import pkg from '../../package.json';
 import { openAppFolder, type AppFolder } from '../api';
 import { chordText } from '../keys';
 import { requestQuit } from '../quit';
-import { shortcut } from '../shortcuts';
+import { shortcut, type ShortcutId } from '../shortcuts';
 import { useAppStore } from '../store';
 import { strings } from '../strings';
-import { FolderOpen, Icon, LogOut } from './Icon';
+import { FolderOpen, Icon, Keyboard, LogOut } from './Icon';
 import { SettingsRow, SettingsSection } from './SettingsControls';
 
 const DATA_FOLDERS: readonly { folder: AppFolder; label: string }[] = [
@@ -14,6 +14,9 @@ const DATA_FOLDERS: readonly { folder: AppFolder; label: string }[] = [
   { folder: 'logs', label: strings.settingsFolderLogs },
   { folder: 'snapshots', label: strings.settingsFolderSnapshots },
 ];
+
+const keysOf = (id: ShortcutId, isMac: boolean) =>
+  chordText(shortcut(id)[isMac ? 'mac' : 'windows'][0], isMac);
 
 /** About section: version, license, local data folder launchers, and Quit ByteForest. */
 export function SettingsAboutSection() {
@@ -68,11 +71,19 @@ export function SettingsAboutSection() {
         </div>
       )}
 
+      <SettingsRow label={strings.shortcutsTitle} description={strings.shortcutsDesc}>
+        <button type="button" className="key-row" onClick={shortcut('help').run}>
+          <Icon icon={Keyboard} />
+          <span>{strings.shortcutsShow}</span>
+          <kbd>{keysOf('help', isMac)}</kbd>
+        </button>
+      </SettingsRow>
+
       <SettingsRow label={strings.quitApp} description={strings.settingsQuitDesc}>
-        <button type="button" className="quit-row" onClick={requestQuit}>
+        <button type="button" className="key-row quit-row" onClick={requestQuit}>
           <Icon icon={LogOut} />
           <span>{strings.quitApp}</span>
-          <kbd>{chordText(shortcut('quit')[isMac ? 'mac' : 'windows'][0], isMac)}</kbd>
+          <kbd>{keysOf('quit', isMac)}</kbd>
         </button>
       </SettingsRow>
     </SettingsSection>

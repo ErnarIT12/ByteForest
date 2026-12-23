@@ -407,7 +407,7 @@
   font-size: 0.8125rem;
 }
 
-/* About links and Quit row */
+/* About links and the buttons that show their keys */
 
 .settings-folder-links {
   display: flex;
@@ -415,7 +415,7 @@
   gap: var(--space-2);
 }
 
-.quit-row {
+.key-row {
   display: inline-flex;
   align-items: center;
   gap: var(--space-2);
@@ -431,15 +431,15 @@
   cursor: pointer;
   transition: background-color var(--ease-ui), border-color var(--ease-ui), color var(--ease-ui);
 }
-.quit-row:hover {
+.key-row:hover {
   background: var(--hover);
   border-color: var(--border-strong);
 }
-.quit-row:active {
+.key-row:active {
   background: var(--pressed);
   box-shadow: none;
 }
-.quit-row kbd {
+.key-row kbd {
   margin-left: var(--space-1);
   color: var(--text-2);
   font: 400 0.75rem/1 var(--mono);

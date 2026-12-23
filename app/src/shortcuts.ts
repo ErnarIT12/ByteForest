@@ -1,6 +1,6 @@
 /**
- * The keys that work in the whole window. The handler and the hints on buttons both read this
- * one table; keys of a list, the tree or the map are handled there.
+ * The keys that work in the whole window. The handler, the hints on buttons and the list of
+ * shortcuts all read this one table; keys of a list, the tree or the map are handled there.
  */
 import { useDupesSearch } from './dupesSearch';
 import { findFiles } from './fileSearch';
@@ -9,6 +9,7 @@ import { isPressed, isTypingTarget, type Chord } from './keys';
 import { useNavHistory } from './navHistory';
 import { requestQuit } from './quit';
 import { chooseFolderAndScan, refresh } from './scanController';
+import { useShortcutList } from './shortcutList';
 import { useAppStore, type AppStore } from './store';
 import { strings } from './strings';
 import { VIEWS, openView } from './views';
@@ -21,6 +22,7 @@ export type ShortcutId =
   | 'refresh'
   | 'folder'
   | 'find'
+  | 'help'
   | 'quit'
   | AppStore['resultView'];
 
@@ -89,6 +91,13 @@ export const SHORTCUTS: readonly Shortcut[] = [
     run: refresh,
   },
   { id: 'settings', label: strings.settings, ...everywhere({ key: ',', mod: true }), run: () => openView('settings') },
+  {
+    id: 'help',
+    label: strings.shortcutsTitle,
+    windows: [{ key: 'F1' }, { key: '/', mod: true }],
+    mac: [{ key: '/', mod: true }, { key: 'F1' }],
+    run: () => useShortcutList.setState({ open: true }),
+  },
   { id: 'quit', label: strings.quitApp, ...everywhere({ key: 'q', mod: true }), always: true, run: requestQuit },
 ];
 
