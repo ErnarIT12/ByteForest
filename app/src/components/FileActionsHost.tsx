@@ -1,4 +1,3 @@
-import { useEffect, useRef } from 'react';
 import type { DiscardItem } from '../api';
 import { buildMenuEntries } from '../contextMenu';
 import { largest } from '../discardModel';
@@ -10,6 +9,7 @@ import { shortenPath } from '../names';
 import { canChangeDisk } from '../snapshotsModel';
 import { useAppStore } from '../store';
 import { strings } from '../strings';
+import { ConfirmDialog } from './ConfirmDialog';
 import { ContextMenu } from './ContextMenu';
 import { FileName } from './FileName';
 import { LastCopiesNote, UnseenNote, UnseenNotes } from './MoveNotes';
@@ -55,71 +55,6 @@ export function FileActionsHost() {
       {confirmingBatch && <ConfirmDiscardDialog />}
       <div className="action-notice" role="status" hidden={!notice}>{notice}</div>
     </>
-  );
-}
-
-export interface ConfirmProps {
-  /** Prefix of the element ids the dialog uses for its title and body. */
-  idBase: string;
-  title: string;
-  busy: boolean;
-  confirmLabel: string;
-  onCancel(): void;
-  onConfirm(): void;
-  children: React.ReactNode;
-}
-
-/** Modal that asks before something is moved to the Recycle Bin / Trash; Cancel has the focus. */
-export function ConfirmDialog({ idBase, title, busy, confirmLabel, onCancel, onConfirm, children }: ConfirmProps) {
-  const cancelRef = useRef<HTMLButtonElement>(null);
-  const okRef = useRef<HTMLButtonElement>(null);
-
-  // Default focus on Cancel; give the focus back to the trigger afterwards.
-  useEffect(() => {
-    const trigger = document.activeElement instanceof HTMLElement ? document.activeElement : null;
-    cancelRef.current?.focus();
-    return () => {
-      if (trigger?.isConnected) trigger.focus();
-    };
-  }, []);
-
-  const onKeyDown = (e: React.KeyboardEvent) => {
-    if (e.key === 'Escape') {
-      e.preventDefault();
-      e.stopPropagation();
-      onCancel();
-    } else if (e.key === 'Tab') {
-      // Two buttons only: keep the focus inside the dialog.
-      e.preventDefault();
-      const buttons = [cancelRef.current, okRef.current].filter(
-        (b): b is HTMLButtonElement => !!b && !b.disabled,
-      );
-      if (buttons.length === 0) return;
-      const at = buttons.indexOf(document.activeElement as HTMLButtonElement);
-      const next = e.shiftKey ? (at <= 0 ? buttons.length - 1 : at - 1) : (at + 1) % buttons.length;
-      buttons[next].focus();
-    }
-  };
-
-  return (
-    <div className="modal-backdrop" onKeyDown={onKeyDown}>
-      <div
-        className="modal"
-        role="alertdialog"
-        aria-modal="true"
-        aria-labelledby={`${idBase}-title`}
-        aria-describedby={`${idBase}-body`}
-      >
-        <h2 id={`${idBase}-title`}>{title}</h2>
-        <div id={`${idBase}-body`}>{children}</div>
-        <div className="modal-actions">
-          <button type="button" ref={cancelRef} className="btn" disabled={busy}
-            onClick={onCancel}>{strings.cancel}</button>
-          <button type="button" ref={okRef} className="btn danger" disabled={busy}
-            onClick={onConfirm}>{busy ? strings.working : confirmLabel}</button>
-        </div>
-      </div>
-    </div>
   );
 }
 
