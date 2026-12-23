@@ -1,5 +1,6 @@
 /** Keeps the list of drives, with their free space, up to date. */
 import { listDrives } from './api';
+import { messageOf } from './problems';
 import { useAppStore } from './store';
 
 /** Coming back to the window asks again only when the last answer is older than this. */
@@ -18,7 +19,7 @@ export async function refreshDrives(): Promise<void> {
     if (turn === newest) useAppStore.getState().setDrives(drives);
   } catch (error) {
     const store = useAppStore.getState();
-    if (turn === newest && !store.drives?.length) store.setDrivesError(String(error));
+    if (turn === newest && !store.drives?.length) store.setDrivesError(messageOf(error));
   }
 }
 

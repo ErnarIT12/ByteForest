@@ -20,6 +20,8 @@ export const strings = {
   // Top bar
   loadingDrives: 'Loading drives…',
   noDrives: 'No drives found',
+  drivesFailed: 'Could not read the drives',
+  drivesFailedBecause: (reason: string) => `Could not read the drives: ${reason}`,
   scan: 'Scan',
   rescan: 'Refresh scan',
   cancel: 'Cancel',

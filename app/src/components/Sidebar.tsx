@@ -2,6 +2,7 @@ import { useMemo, useState } from 'react';
 import { useDiscardPile } from '../discardPile';
 import { formatCount, formatInt } from '../format';
 import { useDiscardSync } from '../hooks/useDiscardSync';
+import { useDrivesRetry } from '../hooks/useDrivesRetry';
 import { setSidebarCollapsed, useSidebarCollapsed } from '../hooks/useSidebarCollapsed';
 import { useMediaQuery } from '../hooks/useMediaQuery';
 import { useShortcutHint } from '../hooks/useShortcutHint';
@@ -11,6 +12,7 @@ import { DRIVE_WARN_PCT } from '../overviewModel';
 import { useAppStore } from '../store';
 import { strings } from '../strings';
 import { VIEWS, openView, type View } from '../views';
+import { DrivesRetryItem } from './DrivesRetry';
 import { FolderPlus, Icon, PanelLeftClose, PanelLeftOpen, Settings as SettingsGlyph } from './Icon';
 import { TreeGlyph } from './TreeGlyph';
 
@@ -120,6 +122,7 @@ export function Sidebar() {
   const collapsed = useSidebarCollapsed();
   const narrow = useMediaQuery(SIDEBAR_NARROW_QUERY);
   const folderHint = useShortcutHint('folder');
+  const drivesRetry = useDrivesRetry();
   const [compactOverride, setCompactOverride] = useState({ narrow, expanded: false });
   const compactExpanded = compactOverride.narrow === narrow ? compactOverride.expanded : false;
   const rail = narrow ? !compactExpanded : collapsed;
@@ -161,9 +164,10 @@ export function Sidebar() {
         <ScanViews />
         <section className="sidebar-section" aria-labelledby="sidebar-locations">
           <h2 id="sidebar-locations" className="sidebar-heading">{strings.locationsTitle}</h2>
+          <DrivesRetryItem {...drivesRetry} />
           {drives === null ? (
             <p className="sidebar-note">{strings.loadingDrives}</p>
-          ) : locations.length === 0 && !isMac ? (
+          ) : locations.length === 0 && !isMac && drivesRetry.problem === null ? (
             <p className="sidebar-note">{strings.noDrives}</p>
           ) : (
             <LocationList locations={locations} target={target} onChoose={openLocation} />
