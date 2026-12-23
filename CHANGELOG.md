@@ -74,6 +74,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - Drives that could not be read are no longer reported as "No drives found". The sidebar and the Overview say what went wrong and can try again. So does the map, which used to write the error across the picture of the folder before.
 - With a contrast theme of Windows it can be seen again which view is open, what is chosen or selected, how full a drive is and how large a share. All of that was drawn with backgrounds, which such a theme takes away.
 - Bars that show how full a drive is, or how large a share, can be told from the background in the light theme as well.
+- A long location in the top bar keeps its name. Its end used to be cut off, which left the beginning of a path that many share.
 - Figures are no longer cut or torn apart: sizes and shares in the folder tree, the totals above the map and the memory on the Overview, also with larger text.
 - Counts agree with what they count: "1 file", not "1 files". Duplicates speaks of groups of the same size instead of "candidate files", and the status bar no longer names the way a scan was read.
 - The selected item stays in sight in a folder with many entries. What was loaded above it used to push it away. A folder that could not be read can be tried again.
