@@ -26,6 +26,8 @@ interface DiscardState {
   idSet: ReadonlySet<number>;
   /** Backend description of the queue; null until the first answer. */
   summary: DiscardSummary | null;
+  /** One file of every duplicate group of which no copy would stay. */
+  lastCopyIds: ReadonlySet<number>;
   /** What the open confirmation is about: exactly these items move when it is accepted. */
   confirming: DiscardSummary | null;
   /** A batch is being moved. */
@@ -63,6 +65,7 @@ const emptyQueue = {
   ids: [] as readonly number[],
   idSet: new Set<number>() as ReadonlySet<number>,
   summary: null,
+  lastCopyIds: new Set<number>() as ReadonlySet<number>,
   confirming: null,
   refusal: null,
 };
@@ -102,7 +105,7 @@ export const useDiscardPile = create<DiscardState>()((set, get) => {
   const describeQueue = async (turn: number): Promise<DiscardSummary | null> => {
     const { scanId, ids } = get();
     if (scanId === null || ids.length === 0) {
-      set({ summary: null });
+      set({ summary: null, lastCopyIds: emptyQueue.lastCopyIds });
       return null;
     }
     // An error means that the scan changed under us; `bindScan` resets the queue.
@@ -113,6 +116,7 @@ export const useDiscardPile = create<DiscardState>()((set, get) => {
     const [refused] = summary.refused;
     set({
       summary,
+      lastCopyIds: new Set(summary.last_copies.map((file) => file.id)),
       ids: pruned,
       idSet: pruned === ids ? get().idSet : new Set(pruned),
       ...(refused && { refusal: { name: refused.name, protection: refused.protection } }),
@@ -220,7 +224,9 @@ export const useDiscardPile = create<DiscardState>()((set, get) => {
       if (get().busy) return;
       const described = await get().refresh();
       if (!described || described.count === 0 || get().busy) return;
-      if (useSettingsStore.getState().settings.confirm_before_trash) {
+      const { confirm_before_trash } = useSettingsStore.getState().settings;
+      // Losing every copy of a file is worth a question whatever the setting says.
+      if (confirm_before_trash || described.last_copies_total > 0) {
         set({ confirming: described, outcome: null });
       } else {
         await move(described);

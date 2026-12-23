@@ -8,6 +8,7 @@ import { canChangeDisk } from '../snapshotsModel';
 import { useAppStore } from '../store';
 import { strings } from '../strings';
 import { ContextMenu } from './ContextMenu';
+import { LastCopiesNote } from './LastCopiesNote';
 import './contextMenu.css';
 
 const NOTICE_MS = 6000;
@@ -159,7 +160,8 @@ function ConfirmTrashDialog() {
 
 /** Asks before the whole Discard Pile is moved to the Recycle Bin / Trash. */
 function ConfirmDiscardDialog() {
-  const { count, bytes } = useDiscardPile((s) => s.confirming)!;
+  const queue = useDiscardPile((s) => s.confirming)!;
+  const { count, bytes } = queue;
   const isMac = useAppStore((s) => s.isMac);
   const bin = strings.trashBinName(isMac);
   return (
@@ -172,6 +174,7 @@ function ConfirmDiscardDialog() {
       onConfirm={() => void useDiscardPile.getState().confirmMoveAll()}
     >
       <p className="modal-name">{strings.discardSummary(formatInt(count), formatBytes(bytes), count === 1)}</p>
+      <LastCopiesNote summary={queue} />
       <p>{strings.discardConfirmBody(bin)}</p>
     </ConfirmDialog>
   );

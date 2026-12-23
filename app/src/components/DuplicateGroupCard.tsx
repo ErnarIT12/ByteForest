@@ -1,6 +1,6 @@
 import type { DuplicateCopy, DuplicateGroup } from '../api';
 import { toggleQueued, useDiscardPile } from '../discardPile';
-import { allCopiesQueued, type KeepRule } from '../dupesModel';
+import type { KeepRule } from '../dupesModel';
 import { formatBytes, formatFiletime, formatInt } from '../format';
 import { strings } from '../strings';
 import { FileKindIcon } from './FileKindIcon';
@@ -12,13 +12,13 @@ export const KEEP_RULES: readonly { rule: KeepRule; label: string }[] = [
   { rule: 'shortestPath', label: strings.dupesKeepShortestPath },
 ];
 
-function AllQueuedWarning({ group }: { group: DuplicateGroup }) {
-  const allQueued = useDiscardPile((s) => allCopiesQueued(group, s.idSet));
-  if (!allQueued) return null;
+/** What the group can free or, in the same place, that no copy of it would stay. */
+function GroupBalance({ group }: { group: DuplicateGroup }) {
+  const lost = useDiscardPile((s) => group.copies.some((copy) => s.lastCopyIds.has(copy.id)));
   return (
-    <span className="dupe-warning" role="status">
-      <Icon icon={CircleAlert} />
-      {strings.dupesAllCopiesQueued}
+    <span className={lost ? 'dupe-group-lost' : 'dupe-group-reclaimable'} role="status">
+      {lost && <Icon icon={CircleAlert} />}
+      {lost ? strings.dupesNoCopyStays : strings.dupesGroupReclaimable(formatBytes(group.reclaimable))}
     </span>
   );
 }
@@ -73,13 +73,10 @@ export function DuplicateGroupCard({ group, writable, busy, onKeep, onOpen }: {
         <div className="dupe-group-stats">
           <strong className="dupe-group-size">{formatBytes(group.size)}</strong>
           <span className="dupe-group-meta">{strings.dupesGroupCopies(formatInt(group.copies.length))}</span>
-          <span className="dupe-group-reclaimable">
-            {strings.dupesGroupReclaimable(formatBytes(group.reclaimable))}
-          </span>
+          <GroupBalance group={group} />
           <code className="dupe-hash" title={strings.dupesHashTitle(group.hash)}>
             {group.hash.slice(0, 12)}
           </code>
-          <AllQueuedWarning group={group} />
         </div>
         {writable && (
           <div className="dupe-group-actions" role="group" aria-label={strings.dupesAutoSelectLabel}>

@@ -3,17 +3,18 @@
 //! The front end names nodes of the shown scan; every path is derived here from the tree,
 //! checked against the disk right before the move, and never taken from the front end.
 
+use std::collections::HashSet;
 use std::sync::{Arc, PoisonError};
 use std::time::{Duration, Instant};
 
-use bf_core::{NodeFlags, NodeId, Protection, Removed, SortKey, Tree, diff};
-use bf_scan::CancelToken;
+use bf_core::{NodeFlags, NodeId, Protection, Removed, SortKey, Tree, diff, sort_duplicate_groups};
+use bf_scan::{CancelToken, DuplicateOutcome};
 use serde::Serialize;
 use tauri::{AppHandle, Emitter, State};
 
 use crate::commands::{
-    case_insensitive_names, current_tree, display_path, native_path, node_id_checked,
-    with_live_scan,
+    MAX_DUPLICATE_GROUPS, case_insensitive_names, current_tree, display_path, native_path,
+    node_id_checked, with_live_scan,
 };
 use crate::places;
 use crate::state::{AppState, Source};
@@ -128,6 +129,15 @@ pub struct RefusedItem {
     protection: Protection,
 }
 
+/// Identical files that would all go.
+#[derive(Serialize, Debug, PartialEq, Eq)]
+pub struct LastCopies {
+    /// One of the files.
+    id: u32,
+    name: String,
+    copies: usize,
+}
+
 /// The queued items that still exist, nested ones folded into their ancestor.
 #[derive(Serialize, Debug, PartialEq, Eq)]
 pub struct DiscardSummary {
@@ -136,6 +146,10 @@ pub struct DiscardSummary {
     bytes: u64,
     /// Protected places among the queued nodes; they are never part of `items`.
     refused: Vec<RefusedItem>,
+    /// Confirmed duplicates of which no copy would stay, in the order of the duplicate search
+    /// and at most as many as it lists.
+    last_copies: Vec<LastCopies>,
+    last_copies_total: usize,
 }
 
 fn checked_batch(nodes: &[u32]) -> Result<(), String> {
@@ -155,7 +169,11 @@ pub(crate) fn protection_of_node(tree: &Tree, id: NodeId) -> Option<Protection> 
 
 /// Builds the summary of the outermost existing nodes among `nodes`. Protected places are
 /// left out first, so one of them cannot swallow an allowed item inside it.
-fn discard_summary_of(tree: &Tree, nodes: &[u32]) -> DiscardSummary {
+fn discard_summary_of(
+    tree: &Tree,
+    nodes: &[u32],
+    duplicates: Option<&DuplicateOutcome>,
+) -> DiscardSummary {
     let mut ids = Vec::with_capacity(nodes.len());
     let mut refused = Vec::new();
     for &node in nodes {
@@ -171,8 +189,13 @@ fn discard_summary_of(tree: &Tree, nodes: &[u32]) -> DiscardSummary {
             None => ids.push(id),
         }
     }
-    let items: Vec<DiscardItem> = tree
-        .outermost(&ids)
+    let going = tree.outermost(&ids);
+    let mut lost = duplicates.map_or_else(Vec::new, |found| {
+        let going: HashSet<NodeId> = going.iter().copied().collect();
+        tree.groups_without_survivor(&found.groups, &going)
+    });
+    sort_duplicate_groups(&mut lost);
+    let items: Vec<DiscardItem> = going
         .into_iter()
         .map(|id| DiscardItem {
             id: id.0,
@@ -190,6 +213,16 @@ fn discard_summary_of(tree: &Tree, nodes: &[u32]) -> DiscardSummary {
         bytes,
         items,
         refused,
+        last_copies_total: lost.len(),
+        last_copies: lost
+            .into_iter()
+            .take(MAX_DUPLICATE_GROUPS)
+            .map(|group| LastCopies {
+                id: group.ids[0].0,
+                name: tree.name(group.ids[0]).to_owned(),
+                copies: group.ids.len(),
+            })
+            .collect(),
     }
 }
 
@@ -202,9 +235,18 @@ pub async fn discard_summary(
 ) -> Result<DiscardSummary, String> {
     checked_batch(&nodes)?;
     let tree = current_tree(&state, Some(scan_id))?;
-    tauri::async_runtime::spawn_blocking(move || discard_summary_of(&tree, &nodes))
-        .await
-        .map_err(|err| err.to_string())
+    let duplicates = state
+        .dupes_cache
+        .read()
+        .unwrap_or_else(PoisonError::into_inner)
+        .as_ref()
+        .filter(|found| found.scan_id == scan_id)
+        .map(|found| Arc::clone(&found.outcome));
+    tauri::async_runtime::spawn_blocking(move || {
+        discard_summary_of(&tree, &nodes, duplicates.as_deref())
+    })
+    .await
+    .map_err(|err| err.to_string())
 }
 
 /// Removes every node of `ids` that still exists from `tree`; ids that are already gone or
@@ -491,6 +533,7 @@ async fn refresh_baseline(state: &AppState, scan_id: u64, base: Arc<Tree>, curre
 mod tests {
     use std::cell::{Cell, RefCell};
 
+    use bf_core::DuplicateGroup;
     use tauri::async_runtime::block_on;
 
     use super::*;
@@ -518,7 +561,7 @@ mod tests {
     #[test]
     fn discard_summary_names_protected_places_instead_of_queuing_them() {
         let tree = system_tree();
-        let summary = discard_summary_of(&tree, &[1, 3]);
+        let summary = discard_summary_of(&tree, &[1, 3], None);
         assert_eq!(summary.items.len(), 1);
         assert_eq!(summary.items[0].id, 3);
         assert_eq!(summary.refused.len(), 1);
@@ -530,7 +573,7 @@ mod tests {
     fn discard_summary_folds_nested_items_and_drops_stale_ids() {
         let mut tree = nested_tree();
         tree.remove_subtree(NodeId(5)).unwrap();
-        let summary = discard_summary_of(&tree, &[4, 3, 1, 5, 0, 999, 1]);
+        let summary = discard_summary_of(&tree, &[4, 3, 1, 5, 0, 999, 1], None);
         assert_eq!(summary.count, 1);
         assert_eq!(summary.items[0].id, 1);
         assert_eq!(summary.items[0].name, "dir");
@@ -590,6 +633,32 @@ mod tests {
         let position = tree.child_position(NodeId(4), SortKey::SizeDesc);
         remove_all(&mut tree, &[4]);
         assert_eq!(neighbour(&tree, 3, position), None);
+    }
+
+    #[test]
+    fn the_summary_names_files_of_which_no_copy_would_stay() {
+        let tree = nested_tree();
+        let group = |hash, raw: &[u32]| DuplicateGroup {
+            size: 10,
+            hash: [hash; 32],
+            ids: raw.iter().copied().map(NodeId).collect(),
+        };
+        let found = DuplicateOutcome {
+            groups: vec![group(1, &[2, 5]), group(2, &[2, 4])],
+            ..DuplicateOutcome::default()
+        };
+        // One copy of the first group lies in the queued folder, the other beside it.
+        let summary = discard_summary_of(&tree, &[1], Some(&found));
+        assert_eq!(summary.last_copies_total, 1);
+        assert_eq!(summary.last_copies[0].name, "f1");
+        assert_eq!(summary.last_copies[0].copies, 2);
+        let summary = discard_summary_of(&tree, &[1, 5], Some(&found));
+        assert_eq!(summary.last_copies_total, 2);
+        assert_eq!(
+            discard_summary_of(&tree, &[2], Some(&found)).last_copies,
+            []
+        );
+        assert_eq!(discard_summary_of(&tree, &[1, 5], None).last_copies, []);
     }
 
     #[test]

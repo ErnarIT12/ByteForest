@@ -369,6 +369,8 @@ export const strings = {
     `They will be moved to the ${bin}. You can restore them from there. Disk space is freed once the ${bin} is emptied.`,
   discardMovingProgress: (current: string, total: string) => `Moving ${current} of ${total}…`,
   discardProgressLabel: 'Items moved',
+  noCopyLeft: (count: string, one: boolean) =>
+    one ? 'No copy would be left of this file:' : `No copy would be left of these ${count} files:`,
   discardStop: 'Stop',
   discardStopping: 'Stopping…',
   discardStopped: 'Stopped.',
@@ -428,7 +430,7 @@ export const strings = {
   dupesAutoSelectLabel: 'Auto-select extra copies for cleanup',
   dupesGroupCopies: (count: string) => `${count} copies`,
   dupesGroupReclaimable: (size: string) => `${size} reclaimable`,
-  dupesAllCopiesQueued: 'All copies queued for cleanup',
+  dupesNoCopyStays: 'No copy stays',
   dupesHashTitle: (hash: string) => `BLAKE3: ${hash}`,
   dupesSelectCopy: (path: string) => `Select ${path} for cleanup`,
   dupesShowInMap: (name: string) => `Show in disk map: ${name}`,

@@ -49,6 +49,8 @@ const summaryOf = (...ids: number[]): DiscardSummary => ({
   count: ids.length,
   bytes: ids.length * 100,
   refused: [],
+  last_copies: [],
+  last_copies_total: 0,
 });
 
 /** Lets pending promise callbacks run. */
@@ -219,6 +221,22 @@ describe('Discard Pile batch move', () => {
       expect(api.moveNodesToTrash.mock.calls).toEqual([[1, [4]]]);
     });
   }
+
+  it('asks when no copy of a file would stay, even with confirmations turned off', async () => {
+    resetSettingsStore({ confirm_before_trash: false });
+    api.discardSummary.mockResolvedValue({
+      ...summaryOf(4, 5),
+      last_copies: [{ id: 5, name: 'photo.jpg', copies: 2 }],
+      last_copies_total: 1,
+    });
+    useDiscardPile.getState().add([4, 5]);
+    await useDiscardPile.getState().requestMoveAll();
+    expect(api.moveNodesToTrash).not.toHaveBeenCalled();
+    expect(useDiscardPile.getState().confirming?.last_copies_total).toBe(1);
+    expect([...useDiscardPile.getState().lastCopyIds]).toEqual([5]);
+    useDiscardPile.getState().clear();
+    expect(useDiscardPile.getState().lastCopyIds.size).toBe(0);
+  });
 
   it('closes the confirmation when the queue changes behind it', async () => {
     useDiscardPile.getState().add([4, 5]);
