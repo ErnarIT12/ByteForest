@@ -561,6 +561,7 @@ mod tests {
             tree: Arc::new(tree),
             target: "C:".into(),
             source: Source::Live,
+            taken_unix_ms: 0,
             real_root: None,
         });
         state

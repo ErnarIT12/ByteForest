@@ -67,6 +67,8 @@ pub struct CompletedScan {
     /// What was scanned (`C:` or a folder path); used to label snapshots.
     pub target: String,
     pub source: Source,
+    /// When the tree was read from the disk; for a snapshot, the time it was made.
+    pub taken_unix_ms: i64,
     /// Where the scanned folder led when the scan started, with links resolved.
     pub real_root: Option<PathBuf>,
 }

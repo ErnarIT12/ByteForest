@@ -3,6 +3,7 @@
 
 mod app_folders;
 mod autosnap;
+mod cleanup;
 mod commands;
 mod dialogs;
 mod dropped;
@@ -54,6 +55,7 @@ fn main() {
             commands::get_path,
             commands::search_files,
             commands::folder_breakdown,
+            cleanup::cleanup_suggestions,
             commands::locate_node,
             relocate::find_nodes,
             commands::node_details,
