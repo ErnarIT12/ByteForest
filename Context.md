@@ -125,14 +125,15 @@ struct DiscardSummary { /* … */ last_copies, last_copies_total }     // коп
 
 После отмены сканирования прежний результат виден, но действия с ним отклоняются: воспроизведено.
 
-**Файлы:** `commands.rs` (`with_live_scan`), `state.rs`, `autosnap.rs`, `hooks/useDiscardSync.ts`, `discardPile.ts`, `store.ts`, `DuplicatesView.tsx`.
+**Файлы:** `commands.rs` (`with_live_scan`, `show_scan`), `duplicates.rs`, `relocate.rs`, `state.rs`, `autosnap.rs`, `bf-core/src/find.rs`; `discardMemory.ts`, `dupesSearch.ts`, `hooks/useDiscardSync.ts`, `hooks/useNotices.ts`, `discardPile.ts`, `store.ts`, `scanController.ts`, `DupesStatus.tsx`.
 
 ```rust
-#[tauri::command] pub async fn find_nodes(scan_id: u64, paths: Vec<String>) -> Result<Vec<Option<u32>>, String>
+#[tauri::command] pub async fn find_nodes(scan_id: u64, entries: Vec<KnownEntry>) -> Result<Vec<Option<u32>>, String>
 ```
 
-- [ ] Тесты: действия с показанным результатом работают после отмены; очередь переживает отмену; после пересканирования того же места очередь восстанавливается по путям, пропавшее выпадает.
-- [ ] Поиск дубликатов переживает уход с экрана и всегда заканчивается: результатом, отменой или ошибкой.
+- [x] Тесты: действия с показанным результатом работают после отмены; очередь переживает отмену; после пересканирования того же места очередь восстанавливается по путям, пропавшее выпадает.
+- [x] Поиск дубликатов переживает уход с экрана и всегда заканчивается: результатом, отменой или ошибкой.
+- [x] Пересканирование того же места не выбрасывает из открытого раздела и из «Settings»; щелчок по показанному месту открывает карту, а не сканирует заново.
 
 ## Этап B. Сломанные основы
 
@@ -160,7 +161,6 @@ struct DiscardSummary { /* … */ last_copies, last_copies_total }     // коп
 ### Задача 9. Мелкие дефекты
 
 - [ ] Backspace действует только на карте.
-- [ ] Готовое сканирование не выбрасывает из «Settings».
 - [ ] `.git` не предлагается как мусор.
 - [ ] Свободное место обновляется после переноса и при возврате в окно.
 - [ ] CLI пишет пути с разделителем своей системы.
