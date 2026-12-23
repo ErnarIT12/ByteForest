@@ -262,22 +262,20 @@ pub struct DuplicateResultDto {
 #[derive(Serialize, Clone, Debug)]
 pub struct DupesProgressEvent {
     pub job_id: u64,
-    pub scan_id: u64,
     pub progress: HashProgress,
 }
 
-/// Payload of `dupes://done`.
+/// Payload of `dupes://done`. The groups themselves come from `get_cached_duplicates`.
 #[derive(Serialize, Clone, Debug)]
 pub struct DupesDoneEvent {
     pub job_id: u64,
-    pub scan_id: u64,
-    pub result: DuplicateResultDto,
+    pub total_groups: usize,
+    pub reclaimable_bytes: u64,
 }
 
 /// Payload of `dupes://error` (also used for a cancelled duplicate search).
 #[derive(Serialize, Clone, Debug)]
 pub struct DupesErrorEvent {
     pub job_id: u64,
-    pub scan_id: u64,
     pub message: String,
 }

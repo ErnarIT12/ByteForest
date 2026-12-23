@@ -582,19 +582,18 @@ export interface HashProgress {
 
 export interface DupesProgressEvent {
   job_id: number;
-  scan_id: number;
   progress: HashProgress;
 }
 
+/** The end of a search; `getCachedDuplicates` has the groups. */
 export interface DupesDoneEvent {
   job_id: number;
-  scan_id: number;
-  result: DuplicateResult;
+  total_groups: number;
+  reclaimable_bytes: number;
 }
 
 export interface DupesErrorEvent {
   job_id: number;
-  scan_id: number;
   message: string;
 }
 
@@ -602,9 +601,10 @@ export const duplicateCandidates = (scanId: number, filter: DuplicateFilter) =>
   invoke<DuplicateCandidatesInfo>('duplicate_candidates', { scanId, filter });
 export const getCachedDuplicates = (scanId: number, filter: DuplicateFilter) =>
   invoke<DuplicateResult | null>('get_cached_duplicates', { scanId, filter });
-export const startDuplicates = (scanId: number, filter: DuplicateFilter) =>
-  invoke<number>('start_duplicates', { scanId, filter });
-export const cancelDuplicates = () => invoke<void>('cancel_duplicates');
+/** Starts a search under the new number `jobId`, which all its events carry. */
+export const startDuplicates = (scanId: number, jobId: number, filter: DuplicateFilter) =>
+  invoke<void>('start_duplicates', { scanId, jobId, filter });
+export const cancelDuplicates = (jobId: number) => invoke<void>('cancel_duplicates', { jobId });
 
 export const onDupesProgress = (cb: (e: DupesProgressEvent) => void): Promise<UnlistenFn> =>
   listen<DupesProgressEvent>('dupes://progress', (e) => cb(e.payload));

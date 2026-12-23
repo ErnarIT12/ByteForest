@@ -10,6 +10,7 @@ import { SettingsView } from './components/SettingsView';
 import { Sidebar } from './components/Sidebar';
 import { StatusBar } from './components/StatusBar';
 import { TopBar } from './components/TopBar';
+import { listenToDupesEvents } from './dupesSearch';
 import { listenToScanEvents, loadEnvironment } from './scanController';
 import { handleQuitShortcut, isTypingTarget } from './quitShortcut';
 import { useAppStore } from './store';
@@ -24,10 +25,10 @@ export default function App() {
 
   useEffect(() => {
     const signal = { cancelled: false };
-    const ready = listenToScanEvents(signal);
+    const ready = Promise.all([listenToScanEvents(signal), listenToDupesEvents()]);
     return () => {
       signal.cancelled = true;
-      ready.then((unlisten) => unlisten()).catch(() => {});
+      ready.then((all) => all.forEach((unlisten) => unlisten())).catch(() => {});
     };
   }, []);
   useEffect(() => loadEnvironment(), []);

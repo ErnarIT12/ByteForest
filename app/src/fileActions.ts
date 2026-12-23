@@ -13,6 +13,7 @@ import {
 } from './api';
 import type { MenuAction } from './contextMenu';
 import { useDiscardPile } from './discardPile';
+import { openDupesIn } from './dupesSearch';
 import { useSettingsStore } from './hooks/useSettings';
 import { canChangeDisk, moveBlockedReason } from './snapshotsModel';
 import { useAppStore } from './store';
@@ -151,7 +152,7 @@ export const useFileActions = create<FileActionsState>()((set, get) => {
             break;
           }
           if (useAppStore.getState().resultScanId === scanId) {
-            useAppStore.getState().openDupes({ id, name: details.node.name });
+            openDupesIn({ id, name: details.node.name });
           }
           break;
         case 'reveal':

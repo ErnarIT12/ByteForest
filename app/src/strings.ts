@@ -417,6 +417,13 @@ export const strings = {
     Full: 'Hashing duplicates',
   },
   dupesProgressLabel: 'Files compared',
+  /** The running search, shown in the status bar while another view is open. */
+  dupesStatus: (step: number, percent: number) => `Duplicates: step ${step} of 2, ${percent}%`,
+  dupesStatusHint: 'Open Duplicates',
+  dupesInterrupted: 'The duplicate search stopped because another scan was started or opened.',
+  dupesFinished: (groups: string, one: boolean, reclaimable: string) =>
+    `Duplicate search finished: ${groups} ${one ? 'group' : 'groups'}, ${reclaimable} reclaimable.`,
+  dupesFinishedNone: 'Duplicate search finished: no duplicates found.',
   dupesProgressDetail: (
     phase: string,
     done: string,

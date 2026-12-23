@@ -50,9 +50,14 @@ fn current_job(state: &AppState) -> MutexGuard<'_, DupesSlot> {
         .unwrap_or_else(PoisonError::into_inner)
 }
 
-/// Registers a new search. One that still runs is cancelled and will not report anything.
+/// Registers search `id`. One that still runs is cancelled and will not report anything.
 /// Refused while a scan runs: both would read the whole disk at the same time.
-fn begin_search(state: &AppState, scan_id: u64, filter: DuplicateFilter) -> Result<Job, String> {
+fn begin_search(
+    state: &AppState,
+    scan_id: u64,
+    id: u64,
+    filter: DuplicateFilter,
+) -> Result<Job, String> {
     let scan = state.scan.lock().unwrap_or_else(PoisonError::into_inner);
     scan.refuse_while_running()?;
     let tree = live_tree(state, scan_id)?;
@@ -61,9 +66,9 @@ fn begin_search(state: &AppState, scan_id: u64, filter: DuplicateFilter) -> Resu
     if let Some(previous) = slot.token.replace(token.clone()) {
         previous.cancel();
     }
-    slot.job_id += 1;
+    slot.job_id = id;
     Ok(Job {
-        id: slot.job_id,
+        id,
         scan_id,
         tree,
         filter,
@@ -111,6 +116,16 @@ fn settle(
 /// Stops the running search, if any; it reports that itself.
 pub(crate) fn stop_search(state: &AppState) {
     if let Some(token) = current_job(state).token.as_ref() {
+        token.cancel();
+    }
+}
+
+/// Stops search `id` if that is the one that runs.
+fn cancel_search(state: &AppState, id: u64) {
+    let slot = current_job(state);
+    if slot.job_id == id
+        && let Some(token) = slot.token.as_ref()
+    {
         token.cancel();
     }
 }
@@ -231,33 +246,29 @@ pub async fn get_cached_duplicates(
         .map_err(|err| err.to_string())
 }
 
-/// Starts a background duplicate search for `filter` on live scan `scan_id` and returns its
-/// `job_id`. Exactly one `dupes://done` or `dupes://error` ends it, unless the next search
-/// replaces it.
+/// Starts a background duplicate search for `filter` on live scan `scan_id`. The caller names
+/// it with a `job_id` it has not used before, which all its events carry. Exactly one
+/// `dupes://done` or `dupes://error` ends it, unless the next search replaces it.
 #[tauri::command(async)]
 pub fn start_duplicates(
     app: AppHandle,
     state: State<'_, AppState>,
     scan_id: u64,
+    job_id: u64,
     filter: DuplicateFilter,
-) -> Result<u64, String> {
-    let job = begin_search(&state, scan_id, filter)?;
-    let id = job.id;
-    tracing::info!("dupes job {id} started for scan {scan_id}");
+) -> Result<(), String> {
+    let job = begin_search(&state, scan_id, job_id, filter)?;
+    tracing::info!("dupes job {job_id} started for scan {scan_id}");
     std::thread::spawn(move || run_search(&app, &job));
-    Ok(id)
+    Ok(())
 }
 
 /// Body of the duplicate-hashing background thread.
 fn run_search(app: &AppHandle, job: &Job) {
-    let (job_id, scan_id) = (job.id, job.scan_id);
+    let job_id = job.id;
     let progress = |progress| {
         if !job.token.is_cancelled() {
-            let event = DupesProgressEvent {
-                job_id,
-                scan_id,
-                progress,
-            };
+            let event = DupesProgressEvent { job_id, progress };
             let _ = app.emit("dupes://progress", event);
         }
     };
@@ -267,18 +278,11 @@ fn run_search(app: &AppHandle, job: &Job) {
                 "dupes://done",
                 DupesDoneEvent {
                     job_id,
-                    scan_id,
-                    result,
+                    total_groups: result.total_groups,
+                    reclaimable_bytes: result.reclaimable_bytes,
                 },
             ),
-            Err(message) => app.emit(
-                "dupes://error",
-                DupesErrorEvent {
-                    job_id,
-                    scan_id,
-                    message,
-                },
-            ),
+            Err(message) => app.emit("dupes://error", DupesErrorEvent { job_id, message }),
         };
     };
     let state = app.state::<AppState>();
@@ -300,10 +304,10 @@ fn run_search(app: &AppHandle, job: &Job) {
     }
 }
 
-/// Cancels the running duplicate search, if any.
+/// Cancels the duplicate search `job_id` if it still runs; it reports that itself.
 #[tauri::command]
-pub fn cancel_duplicates(state: State<'_, AppState>) {
-    stop_search(&state);
+pub fn cancel_duplicates(state: State<'_, AppState>, job_id: u64) {
+    cancel_search(&state, job_id);
 }
 
 #[cfg(test)]
@@ -396,7 +400,7 @@ mod tests {
         assert_eq!(copy_ids, [a1.0, a3.0]);
     }
 
-    /// The app showing the live result `1`, with search `job` running on it.
+    /// The app showing the live result `1`, with search `7` running on it.
     fn searching() -> (AppState, Job) {
         let state = AppState::default();
         *state.tree.write().unwrap() = Some(CompletedScan {
@@ -406,7 +410,7 @@ mod tests {
             source: Source::Live,
             real_root: None,
         });
-        let job = begin_search(&state, 1, DuplicateFilter::default()).unwrap();
+        let job = begin_search(&state, 1, 7, DuplicateFilter::default()).unwrap();
         (state, job)
     }
 
@@ -463,7 +467,7 @@ mod tests {
     #[test]
     fn a_search_that_was_replaced_stays_quiet() {
         let (state, first) = searching();
-        let second = begin_search(&state, 1, DuplicateFilter::default()).unwrap();
+        let second = begin_search(&state, 1, 8, DuplicateFilter::default()).unwrap();
         assert!(first.token.is_cancelled());
         assert_eq!(end_of(&state, &first, Err(CANCELLED.into())), []);
         assert_eq!(
@@ -475,12 +479,21 @@ mod tests {
     #[test]
     fn a_search_waits_for_the_end_of_a_scan() {
         let (state, job) = searching();
-        let again = || begin_search(&state, 1, DuplicateFilter::default());
+        let again = || begin_search(&state, 1, 8, DuplicateFilter::default());
         state.scan.lock().unwrap().running = true;
         assert_eq!(again().err().as_deref(), Some(SCAN_RUNNING));
         assert!(!job.token.is_cancelled());
         state.scan.lock().unwrap().running = false;
         assert!(again().is_ok());
+    }
+
+    #[test]
+    fn only_the_search_that_is_named_is_cancelled() {
+        let (state, job) = searching();
+        cancel_search(&state, 6);
+        assert!(!job.token.is_cancelled());
+        cancel_search(&state, 7);
+        assert!(job.token.is_cancelled());
     }
 
     #[test]

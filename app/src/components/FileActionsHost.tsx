@@ -1,17 +1,15 @@
 import { useEffect, useRef } from 'react';
 import { buildMenuEntries } from '../contextMenu';
-import { lossText, outcomeText } from '../discardModel';
 import { useDiscardPile } from '../discardPile';
 import { useFileActions } from '../fileActions';
 import { formatBytes, formatInt } from '../format';
+import { useNotices } from '../hooks/useNotices';
 import { canChangeDisk } from '../snapshotsModel';
 import { useAppStore } from '../store';
 import { strings } from '../strings';
 import { ContextMenu } from './ContextMenu';
 import { LastCopiesNote } from './LastCopiesNote';
 import './contextMenu.css';
-
-const NOTICE_MS = 6000;
 
 /** Renders the context menu, the trash confirmation and the feedback line of file actions. */
 export function FileActionsHost() {
@@ -24,31 +22,7 @@ export function FileActionsHost() {
   const scanning = useAppStore((s) => s.scanning);
   const menuQueued = useDiscardPile((s) => (menu ? s.idSet.has(menu.details.node.id) : false));
   const confirmingBatch = useDiscardPile((s) => s.confirming !== null);
-  const outcome = useDiscardPile((s) => s.outcome);
-  const refusal = useDiscardPile((s) => s.refusal);
-  const left = useDiscardPile((s) => s.left);
-
-  useEffect(() => {
-    if (!refusal) return;
-    const reason = strings.protectedReason[refusal.protection];
-    useFileActions.getState().setNotice(strings.protectedNotice(refusal.name, reason));
-  }, [refusal]);
-
-  useEffect(() => {
-    if (!notice) return;
-    const timer = window.setTimeout(() => useFileActions.getState().setNotice(''), NOTICE_MS);
-    return () => window.clearTimeout(timer);
-  }, [notice]);
-
-  // The Cleanup view shows what happened to the queue itself; elsewhere the notice line does.
-  useEffect(() => {
-    if (!outcome || useAppStore.getState().resultView === 'cleanup') return;
-    useFileActions.getState().setNotice(outcomeText(outcome));
-  }, [outcome]);
-  useEffect(() => {
-    if (!left || useAppStore.getState().resultView === 'cleanup') return;
-    useFileActions.getState().setNotice(lossText(left));
-  }, [left]);
+  useNotices();
 
   return (
     <>
