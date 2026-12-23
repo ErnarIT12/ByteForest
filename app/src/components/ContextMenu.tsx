@@ -1,21 +1,27 @@
 import { useEffect, useLayoutEffect, useRef } from 'react';
 import { clampMenuPosition, nextEnabledIndex, type MenuEntry, type MenuKey } from '../contextMenu';
 import { coverWindow } from '../interlock';
+import { menuClosedOn } from '../menuButton';
+import { FileName } from './FileName';
 import './contextMenu.css';
 
-interface Props {
+interface Props<Action extends string | number> {
   x: number;
   y: number;
+  /** Top of the button that opened the menu, which it leaves uncovered. */
+  above?: number;
   label: string;
-  entries: MenuEntry[];
-  onSelect(action: Extract<MenuEntry, { type: 'item' }>['action']): void;
+  entries: MenuEntry<Action>[];
+  onSelect(action: Action): void;
   onClose(): void;
 }
 
 const NAV_KEYS = new Set(['ArrowDown', 'ArrowUp', 'Home', 'End']);
 
 /** A small keyboard accessible context menu positioned at a point of the viewport. */
-export function ContextMenu({ x, y, label, entries, onSelect, onClose }: Props) {
+export function ContextMenu<Action extends string | number>({
+  x, y, above, label, entries, onSelect, onClose,
+}: Props<Action>) {
   const ref = useRef<HTMLDivElement>(null);
   /** What had the focus before the menu took it. */
   const opener = useRef<Element | null>(null);
@@ -32,14 +38,14 @@ export function ContextMenu({ x, y, label, entries, onSelect, onClose }: Props) 
     const el = ref.current;
     if (!el) return;
     const box = el.getBoundingClientRect();
-    const { left, top } = clampMenuPosition(x, y, box.width, box.height, window.innerWidth, window.innerHeight);
+    const { left, top } = clampMenuPosition(x, y, box.width, box.height, window.innerWidth, window.innerHeight, above);
     el.style.left = `${left}px`;
     el.style.top = `${top}px`;
     el.style.visibility = 'visible';
     if (!el.contains(document.activeElement)) opener.current = document.activeElement;
     el.querySelectorAll<HTMLElement>('[role="menuitem"]')[Math.max(0, enabled.indexOf(true))]?.focus();
     // eslint-disable-next-line react-hooks/exhaustive-deps -- position the menu once per opening
-  }, [x, y]);
+  }, [x, y, above]);
 
   // Return focus to whatever opened the menu when it goes away (unless the user clicked
   // elsewhere, which already moved the focus).
@@ -53,7 +59,9 @@ export function ContextMenu({ x, y, label, entries, onSelect, onClose }: Props) 
   useEffect(() => {
     const close = () => onCloseRef.current();
     const onPointerDown = (e: PointerEvent) => {
-      if (!ref.current?.contains(e.target as Node)) close();
+      if (ref.current?.contains(e.target as Node)) return;
+      menuClosedOn(e.target as Node);
+      close();
     };
     window.addEventListener('pointerdown', onPointerDown, true);
     window.addEventListener('scroll', close, true);
@@ -98,7 +106,7 @@ export function ContextMenu({ x, y, label, entries, onSelect, onClose }: Props) 
       onContextMenu={(e) => e.preventDefault()}
     >
       {entries.map((entry, i) => {
-        if (entry.type === 'separator') return <div key={`sep-${i}`} className="context-menu-sep" role="separator" />;
+        if (entry.type === 'separator') return <hr key={`sep-${i}`} className="context-menu-sep" aria-hidden="true" />;
         // The disabled entries carry the same text for assistive technology.
         if (entry.type === 'note') return <p key={`note-${i}`} className="context-menu-note" aria-hidden="true">{entry.text}</p>;
         return (
@@ -113,7 +121,7 @@ export function ContextMenu({ x, y, label, entries, onSelect, onClose }: Props) 
             onClick={() => !entry.disabled && onSelect(entry.action)}
             onMouseEnter={(e) => !entry.disabled && e.currentTarget.focus()}
           >
-            {entry.label}
+            <FileName text={entry.label} />
           </button>
         );
       })}

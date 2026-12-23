@@ -132,7 +132,8 @@ export function TreePanel({ root, scanId }: { root: NodeView; scanId: number }) 
   };
 
   const openMenu = useCallback(
-    (id: number, x: number, y: number) => void useFileActions.getState().openMenu(scanId, id, x, y),
+    (id: number, x: number, y: number, above?: number) =>
+      void useFileActions.getState().openMenu(scanId, id, x, y, above),
     [scanId],
   );
 
@@ -143,7 +144,7 @@ export function TreePanel({ root, scanId }: { root: NodeView; scanId: number }) 
       const box = (
         document.getElementById(`tree-row-${selectedId}`) ?? e.currentTarget
       ).getBoundingClientRect();
-      openMenu(selectedId, box.left + 32, box.bottom);
+      openMenu(selectedId, box.left + 32, box.bottom, box.top);
       return;
     }
     const intent = deleteKeyIntent(e);

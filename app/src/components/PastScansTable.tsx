@@ -5,6 +5,7 @@ import { buildSnapshotRowEntries } from '../contextMenu';
 import { formatBytes, formatInt } from '../format';
 import { lastChange } from '../historyModel';
 import { useRowKeys } from '../hooks/useRowKeys';
+import { menuBeside } from '../menuButton';
 import { compareWithAutoSnapshotId, deletePastScans, openAutoSnapshot } from '../snapshots';
 import { compareDisabledReason, formatUnixMsFull, isOnScreen, isScan, type ResultContext } from '../snapshotsModel';
 import { useAppStore } from '../store';
@@ -69,7 +70,7 @@ export function PastScansTable({ name, scans, mixed }: {
     ({ scanning, resultScanId, resultTarget, resultSource }) => ({ scanning, resultScanId, resultTarget, resultSource }),
   ));
   const baseline = useAppStore((s) => s.baseline);
-  const [menu, setMenu] = useState<Picked & { x: number; y: number } | null>(null);
+  const [menu, setMenu] = useState<Picked & { at: NonNullable<ReturnType<typeof menuBeside>> } | null>(null);
   /** What is to be deleted: one scan or all of them. */
   const [confirm, setConfirm] = useState<{ picked: Picked | null; busy: boolean } | null>(null);
   const shown = scans.slice(0, limit);
@@ -115,8 +116,8 @@ export function PastScansTable({ name, scans, mixed }: {
                   <button type="button" className="icon-btn" tabIndex={tabIndex} aria-haspopup="menu"
                     aria-label={strings.snapshotMoreActions(name, when)} title={strings.moreActions}
                     onClick={({ currentTarget }) => {
-                      const { left, bottom } = currentTarget.getBoundingClientRect();
-                      setMenu({ scan, row, x: left, y: bottom + 4 });
+                      const at = menuBeside(currentTarget);
+                      if (at) setMenu({ scan, row, at });
                     }}>
                     <Icon icon={Ellipsis} />
                   </button>
@@ -139,7 +140,7 @@ export function PastScansTable({ name, scans, mixed }: {
           onClick={() => setConfirm({ picked: null, busy: false })}>{strings.historyDelete}</button>
       </footer>
       {menu && (
-        <ContextMenu x={menu.x} y={menu.y} label={strings.moreActions}
+        <ContextMenu {...menu.at} label={strings.moreActions}
           entries={buildSnapshotRowEntries({
             openReason: gone(menu.scan) ?? (context.scanning ? strings.scanRunning : null),
             compareReason: gone(menu.scan) ?? compareDisabledReason(context, menu.scan),

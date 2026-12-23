@@ -36,6 +36,7 @@ export function FileActionsHost() {
         <ContextMenu
           x={menu.x}
           y={menu.y}
+          above={menu.above}
           label={strings.fileActionsLabel}
           entries={buildMenuEntries(menu.details, {
             isMac,

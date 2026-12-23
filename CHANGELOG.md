@@ -34,6 +34,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 ### Changed
 
 - Updated Tauri to 2.13 (Rust crates and npm packages together).
+- The menu of a folder has **Export report…** as well.
 - After moving an item to the Recycle Bin / Trash, its neighbour in the list is selected, so several items can be removed in a row from the keyboard.
 - F5 and Ctrl+R (⌘R) scan the shown location again; on Overview they read the drives again. They never interrupt a scan, a cleanup or a duplicate search.
 - Largest files leaves more room for the list. Its filters take one row and the types of files, now with how much there is of each, another. **Files / Folders** switches between the two lists; the quick searches for caches and build folders are filters of the second one. They no longer include `.git`: such a folder holds the history of a project, not something to clean up.
@@ -75,6 +76,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - Long names no longer push sizes and buttons out of the Cleanup view, and lists with thousands of items open quickly. A long path no longer pushes the values out of the inspector.
 - After a list has shown an item in the folder tree, the arrow keys go on from there. The focus used to get lost.
 - After the context menu has closed, or an item it was opened for has moved, the keyboard goes on from the same place.
+- A menu near the bottom of the window opens above its button instead of on top of it, and a second click on the button closes it.
 - In the Largest files of one folder, the search for folders lists what is inside it, not the folder itself.
 - A scan without administrator rights shows what OneDrive and other cloud folders hold. They used to look empty.
 
