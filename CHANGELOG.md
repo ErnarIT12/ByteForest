@@ -48,6 +48,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - The scanned location goes by its short name, such as `C: System` or `Downloads`, in the heading, above the map and in the folder tree. The full path is in the tooltip.
 - The menu of a folder has **Export report…** as well.
 - After moving an item to the Recycle Bin / Trash, its neighbour in the list is selected, so several items can be removed in a row from the keyboard.
+- The box beside the pointer on the map tells everything at once and keeps its size. The path used to arrive a moment later and made it jump, and the edge of the map could cut it off. In the sunburst it leaves the middle in sight, and the small items that are drawn as one have a name.
 - Turn the mouse wheel up over the map, or double-click a file, to come one folder closer to what is under the pointer. Only the narrow name strips of folders used to open them.
 - On the treemap an arrow key goes on beside a folder where nothing is left in it. It used to stop there.
 - On the map a folder keeps its color: it goes by the name, not by the place among the others, so it is the same in both maps, after something was removed and in the next scan. Files that lie in the open folder itself are gray instead of taking turns with the colors of the folders.

@@ -102,47 +102,45 @@ button.crumb:is(:hover, [aria-expanded="true"]) {
   pointer-events: none;
 }
 
-/* Floating hover details */
+/* What is under the pointer. The box is placed in the window, so the map does not cut it. */
 .tooltip {
-  position: absolute;
+  position: fixed;
   z-index: 2;
-  max-width: 380px;
-  padding: 12px 12px;
+  display: grid;
+  gap: 4px;
+  width: 17.5rem;
+  padding: 12px;
   border: 1px solid var(--border-strong);
   border-radius: var(--radius-lg);
   background: var(--surface);
   box-shadow: var(--shadow);
+  color: var(--text-2);
   font-size: 0.75rem;
-  line-height: 1.0625rem;
+  line-height: 1rem;
   pointer-events: none;
 }
 .tooltip-name {
-  font-size: 0.8125rem;
-  font-weight: 500;
-  overflow-wrap: anywhere;
-}
-.tooltip-kind {
-  margin-right: 8px;
-  color: var(--text-3);
-  font-weight: 400;
-}
-.tooltip-path {
-  font: 400 0.8125rem var(--mono);
-  margin: 2px 0 8px;
-  color: var(--text-2);
-  overflow-wrap: anywhere;
-}
-.tooltip-category { color: var(--text-2); font-size: 0.75rem; }
-.tooltip-size {
-  font-family: var(--mono);
   display: flex;
   gap: 8px;
-  color: var(--text-2);
+  color: var(--text);
+  font-size: 0.8125rem;
+  font-weight: 500;
+}
+.tooltip-name svg { flex: none; color: var(--text-2); }
+.tooltip-name > span {
+  display: -webkit-box;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+.tooltip-size {
+  display: flex;
+  gap: 8px;
+  font-family: var(--mono);
   font-variant-numeric: tabular-nums;
 }
-.tooltip-size strong {
-  color: var(--text);
-}
+.tooltip-size strong { color: var(--text); font-weight: 500; }
 
 .treemap-legend {
   display: flex;

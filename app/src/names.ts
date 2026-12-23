@@ -28,6 +28,13 @@ export function splitPath(path: string): { head: string; parent: string; name: s
   return { head: path.slice(0, cut), parent: path.slice(cut, name), name: path.slice(name) };
 }
 
+/** The path of the last of `names`; the first one is the path of the scanned location. */
+export function joinPath([root, ...names]: readonly string[]): string {
+  const separator = separatorIn(root);
+  return names.length === 0 || root.endsWith(separator) ? root + names.join(separator)
+    : [root, ...names].join(separator);
+}
+
 /** How long the beginning is that all `paths` have in common, in whole folders. */
 export function sharedFolders(paths: readonly string[]): number {
   if (paths.length === 0) return 0;

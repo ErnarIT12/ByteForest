@@ -263,8 +263,7 @@ export const strings = {
   // Sunburst
   sunburstLabel: 'Sunburst chart of the focused folder',
   sunburstRoleDescription: 'sunburst chart',
-  sunburstOther: 'Other small items',
-  sunburstUp: 'Go up one folder',
+  smallerItems: 'Smaller items',
   tooltipNew: (delta: string) => `New since the snapshot (${delta})`,
   tooltipChanged: (delta: string) => `${delta} since the snapshot`,
   diffLegendLabel: 'Changes since the snapshot',

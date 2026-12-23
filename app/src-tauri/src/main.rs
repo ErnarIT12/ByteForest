@@ -54,7 +54,6 @@ fn main() {
             commands::cancel_scan,
             commands::get_children,
             commands::get_node,
-            commands::get_path,
             search::search_files,
             commands::folder_breakdown,
             cleanup::cleanup_suggestions,
