@@ -13,6 +13,7 @@ import {
 } from './api';
 import type { MenuAction } from './contextMenu';
 import { useDiscardPile } from './discardPile';
+import { refreshDrives } from './drives';
 import { openDupesIn } from './dupesSearch';
 import { useSettingsStore } from './hooks/useSettings';
 import { canChangeDisk, moveBlockedReason } from './snapshotsModel';
@@ -77,6 +78,7 @@ export const useFileActions = create<FileActionsState>()((set, get) => {
       if (useAppStore.getState().resultScanId === scanId) {
         useAppStore.getState().applyRemoval(details.node.id, result);
       }
+      void refreshDrives();
       set({ notice: strings.movedToTrash(details.node.name, bin) });
     } catch (error) {
       set({ notice: strings.trashFailed(message(error)) });

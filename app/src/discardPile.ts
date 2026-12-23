@@ -16,6 +16,7 @@ import {
 } from './api';
 import { recallQueue, rememberQueue, type QueueLoss } from './discardMemory';
 import { addIds, pruneIds, removeId, removeIds, type DiscardOutcome } from './discardModel';
+import { refreshDrives } from './drives';
 import { useSettingsStore } from './hooks/useSettings';
 import { canChangeDisk, moveBlockedReason } from './snapshotsModel';
 import { useAppStore } from './store';
@@ -184,6 +185,7 @@ export const useDiscardPile = create<DiscardState>()((set, get) => {
     } finally {
       unlisten();
     }
+    void refreshDrives();
     // First the shorter list, then the result: both change in one step for the user.
     await get().refresh();
     set({ ...idle, outcome });
