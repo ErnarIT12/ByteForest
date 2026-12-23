@@ -26,7 +26,7 @@ pub use category::{
     Breakdown, CategoryTotal, ExtTotal, FileCategory, MAX_EXT_LEN, OtherExtensions, category_of,
     extension_of,
 };
-pub use diff::{DiffEntry, DiffStatus, DiffSummary, Gone, SnapshotDiff, diff};
+pub use diff::{Change, DiffEntry, DiffStatus, DiffSummary, Gone, SnapshotDiff, diff};
 pub use dupes::{
     DEFAULT_DUPLICATE_MIN_SIZE, DuplicateCandidates, DuplicateFilter, DuplicateGroup, SizeGroup,
     sort_duplicate_groups,

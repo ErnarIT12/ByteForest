@@ -3,7 +3,9 @@
 //! Every event carries the `scan_id` returned by `start_scan`; the UI must ignore events
 //! whose id is not the latest one it started.
 
-use bf_core::{DiffStatus, FileCategory, Gone, NodeId, NodeView, SnapshotDiff, Tree};
+use std::path::MAIN_SEPARATOR;
+
+use bf_core::{Change, DiffStatus, FileCategory, Gone, NodeId, NodeView, SnapshotDiff, Tree};
 use bf_scan::{HashProgress, ScanProgress, ScanStats};
 use serde::Serialize;
 
@@ -111,6 +113,7 @@ pub enum DiffKind {
     Grown,
     Shrunk,
     Unchanged,
+    Removed,
 }
 
 impl From<DiffStatus> for DiffKind {
@@ -120,6 +123,7 @@ impl From<DiffStatus> for DiffKind {
             DiffStatus::Grown => DiffKind::Grown,
             DiffStatus::Shrunk => DiffKind::Shrunk,
             DiffStatus::Unchanged => DiffKind::Unchanged,
+            DiffStatus::Removed => DiffKind::Removed,
         }
     }
 }
@@ -193,9 +197,39 @@ pub struct BaselineInfo {
     pub removed: GoneDto,
 }
 
+/// The "Changes" list with what its rows do not add up to: they hold the biggest changes only.
+#[derive(Serialize, Clone, Debug, PartialEq, Eq)]
+pub struct ChangesDto {
+    pub added: GoneDto,
+    pub removed: GoneDto,
+    pub changes: Vec<ChangeDto>,
+}
+
+impl ChangesDto {
+    /// At most `limit` rows of `diff`, which compares `current` with `base`.
+    pub fn new(diff: &SnapshotDiff, base: &Tree, current: &Tree, limit: usize) -> Self {
+        let summary = diff.summary();
+        let row = |change: &Change| ChangeDto {
+            id: change.node.0,
+            name: change.name(base, current).to_owned(),
+            path: change.path(base, current, MAIN_SEPARATOR),
+            status: change.entry.status.into(),
+            base: change.entry.base,
+            current: change.entry.current,
+            delta: change.entry.delta,
+        };
+        ChangesDto {
+            added: summary.added.into(),
+            removed: summary.removed.into(),
+            changes: diff.top_changes(current, limit).iter().map(row).collect(),
+        }
+    }
+}
+
 /// One row of the "Changes" list.
 #[derive(Serialize, Clone, Debug, PartialEq, Eq)]
 pub struct ChangeDto {
+    /// The changed item; for something that is gone, the folder it was in.
     pub id: u32,
     pub name: String,
     pub path: String,

@@ -16,7 +16,7 @@ use tauri::{AppHandle, Emitter, Manager, State};
 
 use crate::dialogs::file_dialog;
 use crate::dto::{
-    BaselineInfo, ChangeDto, ExcludedInfo, NodeViewDto, ScanDone, ScanErrorEvent,
+    BaselineInfo, ChangesDto, ExcludedInfo, NodeViewDto, ScanDone, ScanErrorEvent,
     ScanProgressEvent, SunburstArcDto, TreemapRect, diff_dto,
 };
 use crate::duplicates::{drop_dupes, stop_search};
@@ -204,8 +204,9 @@ pub(crate) fn current_tree(state: &AppState, scan_id: Option<u64>) -> Result<Arc
     current_scan(state, scan_id).map(|(_, tree)| tree)
 }
 
-/// The comparison for scan `scan_id`, if one is active. Takes only the `baseline` lock.
-fn baseline_diff(state: &AppState, scan_id: u64) -> Option<Arc<SnapshotDiff>> {
+/// The comparison for scan `scan_id` with the tree of the snapshot, if one is active. Takes
+/// only the `baseline` lock.
+fn baseline(state: &AppState, scan_id: u64) -> Option<(Arc<Tree>, Arc<SnapshotDiff>)> {
     let guard = state
         .baseline
         .read()
@@ -213,7 +214,12 @@ fn baseline_diff(state: &AppState, scan_id: u64) -> Option<Arc<SnapshotDiff>> {
     guard
         .as_ref()
         .filter(|b| b.scan_id == scan_id)
-        .map(|b| Arc::clone(&b.diff))
+        .map(|b| (Arc::clone(&b.base), Arc::clone(&b.diff)))
+}
+
+/// Like [`baseline`], without the tree.
+fn baseline_diff(state: &AppState, scan_id: u64) -> Option<Arc<SnapshotDiff>> {
+    baseline(state, scan_id).map(|(_, diff)| diff)
 }
 
 /// Drops any comparison. Callers hold at most the `scan` and `tree` locks.
@@ -607,16 +613,7 @@ pub(crate) fn lineage(tree: &Tree, id: NodeId) -> impl Iterator<Item = NodeId> +
 }
 
 pub(crate) fn display_path(tree: &Tree, id: NodeId) -> String {
-    let mut parts: Vec<_> = lineage(tree, id).map(|item| tree.name(item)).collect();
-    parts.reverse();
-    let mut path = parts[0].to_owned();
-    for name in &parts[1..] {
-        if !path.ends_with(std::path::MAIN_SEPARATOR) {
-            path.push(std::path::MAIN_SEPARATOR);
-        }
-        path.push_str(name);
-    }
-    path
+    tree.path_of(id, std::path::MAIN_SEPARATOR)
 }
 
 pub(crate) fn native_path(tree: &Tree, id: NodeId) -> Result<PathBuf, String> {
@@ -1301,33 +1298,20 @@ pub fn clear_baseline(state: State<'_, AppState>) {
     drop_baseline(&state);
 }
 
-/// The nodes that grew or are new since the snapshot, largest increase first (`limit` is
+/// What grew, shrank, is new or is gone since the snapshot, biggest change first (`limit` is
 /// clamped to 1..=200).
 #[tauri::command]
 pub async fn top_changes(
     state: State<'_, AppState>,
     scan_id: u64,
     limit: u32,
-) -> Result<Vec<ChangeDto>, String> {
+) -> Result<ChangesDto, String> {
     let tree = current_tree(&state, Some(scan_id))?;
-    let diff = baseline_diff(&state, scan_id).ok_or("Not comparing with a snapshot.")?;
+    let (base, diff) = baseline(&state, scan_id).ok_or("Not comparing with a snapshot.")?;
     let limit = limit.clamp(1, MAX_CHANGES) as usize;
-    tauri::async_runtime::spawn_blocking(move || {
-        diff.top_changes(&tree, limit)
-            .into_iter()
-            .map(|(id, entry)| ChangeDto {
-                id: id.0,
-                name: tree.name(id).to_owned(),
-                path: display_path(&tree, id),
-                status: entry.status.into(),
-                base: entry.base,
-                current: entry.current,
-                delta: entry.delta,
-            })
-            .collect()
-    })
-    .await
-    .map_err(|err| err.to_string())
+    tauri::async_runtime::spawn_blocking(move || ChangesDto::new(&diff, &base, &tree, limit))
+        .await
+        .map_err(|err| err.to_string())
 }
 
 /// Returns the live scan tree for `scan_id`, refusing snapshot sources.
@@ -1693,6 +1677,42 @@ mod tests {
             .find(|&id| now.name(id) == "a.txt")
             .unwrap();
         assert!(crate::dto::diff_dto(&loaded.diff, &now, unchanged).is_none());
+    }
+
+    #[test]
+    fn the_list_of_changes_names_what_is_gone_and_leads_to_its_folder() {
+        let tree = |files: &[(&str, u64)]| {
+            let mut b = TreeBuilder::new(5, "C:");
+            for (key, (name, size)) in (6..).zip(files) {
+                b.push(EntryRecord {
+                    key,
+                    parent_key: 5,
+                    name: (*name).into(),
+                    flags: NodeFlags::empty(),
+                    size: *size,
+                    alloc: *size,
+                    mtime: 0,
+                });
+            }
+            b.finish()
+        };
+        let (base, now) = (
+            tree(&[("kept.txt", 10), ("old.iso", 90)]),
+            tree(&[("kept.txt", 10), ("new.txt", 40)]),
+        );
+        let list = ChangesDto::new(&diff(&base, &now, true), &base, &now, 200);
+        assert_eq!((list.added.bytes, list.added.count), (40, 1));
+        assert_eq!((list.removed.bytes, list.removed.count), (90, 1));
+        let gone = &list.changes[0];
+        assert_eq!((gone.id, gone.name.as_str()), (now.root().0, "old.iso"));
+        assert_eq!(gone.path, format!("C:{}old.iso", std::path::MAIN_SEPARATOR));
+        assert_eq!(
+            serde_json::to_value(gone).unwrap()["status"],
+            serde_json::json!("removed")
+        );
+        assert_eq!((gone.base, gone.current, gone.delta), (Some(90), 0, -90));
+        assert_eq!(list.changes[1].name, "new.txt");
+        assert_eq!(list.changes.len(), 2);
     }
 
     #[test]

@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { setTreemapColorMode, useTreemapColorMode } from '../hooks/useTreemapColorMode';
-import { locateNode, type NodeView } from '../api';
+import { locateNode, type ChangeEntry, type LocationStep, type NodeView } from '../api';
 import { formatBytes, formatInt } from '../format';
 import { useAppStore } from '../store';
 import { Breadcrumbs } from './Breadcrumbs';
@@ -109,7 +109,10 @@ export function Explorer({ root, scanId, split, onSplitChange }: {
     setChangesMode(true);
   };
 
-  const openResult = async (id: number) => {
+  const openResult = async (
+    id: number,
+    show: (scanId: number, steps: LocationStep[]) => void = useAppStore.getState().revealSearchResult,
+  ) => {
     const sequence = ++request.current;
     const isCurrent = () =>
       sequence === request.current && useAppStore.getState().resultScanId === scanId;
@@ -117,7 +120,7 @@ export function Explorer({ root, scanId, split, onSplitChange }: {
     try {
       const steps = await locateNode(scanId, id);
       if (!isCurrent()) return;
-      useAppStore.getState().revealSearchResult(scanId, steps);
+      show(scanId, steps);
       setChangesMode(false);
       setMapOnly(false);
       requestAnimationFrame(() => treeButton.current?.focus());
@@ -127,6 +130,12 @@ export function Explorer({ root, scanId, split, onSplitChange }: {
     }
     if (isCurrent()) setNavState((prev) => (prev.key === navKey ? { ...prev, opening: false } : prev));
   };
+
+  // Something that is gone has only the folder it was in to show.
+  const openChange = (change: ChangeEntry) => void openResult(
+    change.id,
+    change.status === 'removed' ? useAppStore.getState().showFolder : undefined,
+  );
 
   if (view === 'dupes') return (
     <DuplicatesView key={scanId} scanId={scanId} root={root} onOpen={(id) => void openResult(id)}
@@ -140,7 +149,7 @@ export function Explorer({ root, scanId, split, onSplitChange }: {
         {comparing && <>
           <CompareBanner />
           <ChangesList scanId={scanId} active opening={opening} navigationError={error}
-            onOpen={(id) => void openResult(id)} />
+            onOpen={openChange} />
         </>}
       </section>
     </main>
@@ -211,7 +220,7 @@ export function Explorer({ root, scanId, split, onSplitChange }: {
         {!search && changes && (
           <div className="explorer-view">
             <ChangesList scanId={scanId} active={changes} opening={opening} navigationError={error}
-              onOpen={(id) => void openResult(id)} />
+              onOpen={openChange} />
           </div>
         )}
         <div className="explorer-view" hidden={!search}>

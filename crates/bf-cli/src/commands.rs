@@ -303,6 +303,7 @@ fn status_name(status: DiffStatus) -> &'static str {
         DiffStatus::Grown => "grown",
         DiffStatus::Shrunk => "shrunk",
         DiffStatus::Unchanged => "unchanged",
+        DiffStatus::Removed => "removed",
     }
 }
 
@@ -311,13 +312,13 @@ fn diff_json(snap: &Snapshot, d: &SnapshotDiff, tree: &Tree, limit: usize) -> se
     let changes: Vec<_> = d
         .top_changes(tree, limit)
         .into_iter()
-        .map(|(id, e)| {
+        .map(|change| {
             json!({
-                "path": tree.path_of(id, MAIN_SEPARATOR),
-                "status": status_name(e.status),
-                "base": e.base,
-                "current": e.current,
-                "delta": e.delta,
+                "path": change.path(&snap.tree, tree, MAIN_SEPARATOR),
+                "status": status_name(change.entry.status),
+                "base": change.entry.base,
+                "current": change.entry.current,
+                "delta": change.entry.delta,
             })
         })
         .collect();
@@ -349,19 +350,15 @@ fn diff_text(snap: &Snapshot, d: &SnapshotDiff, tree: &Tree, limit: usize) -> St
 ",
         "CHANGE", "NOW"
     ));
-    for (id, e) in d.top_changes(tree, limit) {
-        let change = if e.status == DiffStatus::Added {
-            "new".to_string()
-        } else {
-            signed_size(e.delta)
+    for change in d.top_changes(tree, limit) {
+        let entry = change.entry;
+        let (delta, now) = match entry.status {
+            DiffStatus::Added => ("new".to_string(), human_size(entry.current)),
+            DiffStatus::Removed => (signed_size(entry.delta), "gone".to_string()),
+            _ => (signed_size(entry.delta), human_size(entry.current)),
         };
-        out.push_str(&format!(
-            "{:>10}  {:>10}  {}
-",
-            change,
-            human_size(e.current),
-            tree.path_of(id, MAIN_SEPARATOR)
-        ));
+        let path = change.path(&snap.tree, tree, MAIN_SEPARATOR);
+        out.push_str(&format!("{delta:>10}  {now:>10}  {path}\n"));
     }
     out
 }
