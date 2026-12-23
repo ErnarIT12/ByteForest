@@ -34,17 +34,3 @@ export function folderOf(path: string): string {
   const folder = head + parent;
   return /^(?:[A-Za-z]:\\|\/)$/.test(folder) ? folder : folder.slice(0, -1);
 }
-
-/**
- * The end of `path` with as many whole folders as fit into `max` characters; "…" stands for
- * the rest: `"/home/me/app/target" → "…/app/target"`. The name itself is never cut.
- */
-export function shortenPath(path: string, max: number): string {
-  if (path.length <= max) return path;
-  const separator = separatorIn(path);
-  const last = path.lastIndexOf(separator);
-  if (last < 0) return path;
-  let from = path.indexOf(separator);
-  while (from < last && path.length - from >= max) from = path.indexOf(separator, from + 1);
-  return `…${path.slice(from)}`;
-}

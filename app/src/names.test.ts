@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { folderOf, shortenPath, spellControls, splitPath } from './names';
+import { folderOf, spellControls, splitPath } from './names';
 
 describe('spellControls', () => {
   it('leaves ordinary names of any script alone', () => {
@@ -25,27 +25,6 @@ describe('folderOf', () => {
     expect(folderOf('C:\\Users\\me\\a.txt')).toBe('C:\\Users\\me');
     expect(folderOf('C:\\Data\\a.txt')).toBe('C:\\Data');
     expect(folderOf('C:\\a.txt')).toBe('C:\\');
-  });
-});
-
-describe('shortenPath', () => {
-  it('keeps a path that fits', () => {
-    expect(shortenPath('/home/me/app', 12)).toBe('/home/me/app');
-  });
-
-  it('keeps the end of a longer one, cut between two folders', () => {
-    expect(shortenPath('/home/me/projects/app/target', 20)).toBe('…/app/target');
-    expect(shortenPath('/home/me/projects/app/target', 21)).toBe('…/projects/app/target');
-    expect(shortenPath('C:\\Users\\me\\projects\\app\\target', 15)).toBe('…\\app\\target');
-  });
-
-  it('never cuts the name itself', () => {
-    expect(shortenPath('/home/a-very-long-name.iso', 10)).toBe('…/a-very-long-name.iso');
-    expect(shortenPath('a-very-long-name.iso', 10)).toBe('a-very-long-name.iso');
-  });
-
-  it('takes a backslash for a part of the name where folders are parted by slashes', () => {
-    expect(shortenPath('/home/me/one\\two\\three', 12)).toBe('…/one\\two\\three');
   });
 });
 
