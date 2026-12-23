@@ -408,6 +408,7 @@ mod tests {
             tree: Arc::new(TreeBuilder::new(1, "C:").finish()),
             target: "C:".into(),
             source: Source::Live,
+            taken_unix_ms: 0,
             real_root: None,
         });
         let job = begin_search(&state, 1, 7, DuplicateFilter::default()).unwrap();

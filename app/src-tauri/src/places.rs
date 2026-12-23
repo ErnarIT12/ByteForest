@@ -57,7 +57,7 @@ fn home_forms() -> Vec<String> {
 }
 
 #[cfg(any(windows, test))]
-fn windows_places(var: impl Fn(&str) -> Option<String>) -> ProtectedPlaces {
+pub(crate) fn windows_places(var: impl Fn(&str) -> Option<String>) -> ProtectedPlaces {
     use Protection::{AppData, Profile, Programs, System};
     let or = |name: &str, default: &str| {
         var(name)
@@ -143,7 +143,7 @@ fn windows_places(var: impl Fn(&str) -> Option<String>) -> ProtectedPlaces {
 }
 
 #[cfg(any(target_os = "macos", test))]
-fn mac_places(homes: &[String]) -> ProtectedPlaces {
+pub(crate) fn mac_places(homes: &[String]) -> ProtectedPlaces {
     use Protection::{AppData, Profile, Programs, System};
     let mut places = ProtectedPlaces::new(PathStyle::Mac);
     for path in ["/System", "/usr", "/bin", "/sbin", "/private", "/dev"] {
@@ -203,7 +203,7 @@ fn mac_places(homes: &[String]) -> ProtectedPlaces {
 }
 
 #[cfg(any(all(unix, not(target_os = "macos")), test))]
-fn linux_places(homes: &[String]) -> ProtectedPlaces {
+pub(crate) fn linux_places(homes: &[String]) -> ProtectedPlaces {
     use Protection::{AppData, Profile, Programs, System};
     let mut places = ProtectedPlaces::new(PathStyle::Unix);
     for path in [

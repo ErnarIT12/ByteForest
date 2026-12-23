@@ -488,6 +488,7 @@ fn finish_scan(
                     tree,
                     target: label,
                     source: Source::Live,
+                    taken_unix_ms: finished_unix_ms,
                     real_root,
                 };
                 show_scan(state, token, scan)?;
@@ -1551,6 +1552,7 @@ mod tests {
             tree,
             target: String::new(),
             source: Source::Live,
+            taken_unix_ms: 0,
             real_root: None,
         });
         assert_eq!(existing_node_path(&state, 7, id.0), Ok(file.clone()));
@@ -1780,6 +1782,7 @@ mod tests {
             tree,
             target: "C:".into(),
             source: Source::Live,
+            taken_unix_ms: 0,
             real_root: None,
         });
         state
@@ -1824,6 +1827,7 @@ mod tests {
             tree: Arc::new(tiny_tree()),
             target: "D:".into(),
             source: Source::Live,
+            taken_unix_ms: 0,
             real_root: None,
         };
         let shown = || state.tree.read().unwrap().as_ref().unwrap().id;
@@ -1870,6 +1874,7 @@ mod tests {
             source: Source::Snapshot {
                 created_unix_ms: 123,
             },
+            taken_unix_ms: 0,
             real_root: None,
         });
         assert_eq!(
@@ -1886,6 +1891,7 @@ mod tests {
             tree: Arc::new(tiny_tree()),
             target: "C:".into(),
             source: Source::Live,
+            taken_unix_ms: 0,
             real_root: None,
         });
         assert!(live_tree(&state, 5).is_ok());
