@@ -3,7 +3,6 @@ import {
   cancelScan,
   pickFolder,
   isElevated,
-  listDrives,
   listUserFolders,
   restartElevated,
   takeStartupScan,
@@ -12,6 +11,7 @@ import {
   onScanProgress,
   startScan,
 } from './api';
+import { refreshDrives } from './drives';
 import { driveLetterOf, isAcceptableStartupTarget, isDeclined } from './elevation';
 import { locationOf, scanTargetFor } from './scanTargets';
 import { acceptEvent, useAppStore } from './store';
@@ -82,12 +82,6 @@ export function refresh(): void {
 /** Asks the back end to stop the running scan; the outcome arrives as a "cancelled" error. */
 export function stopScan(): void {
   cancelScan().catch((e) => useAppStore.setState({ error: String(e), errorTitle: null }));
-}
-
-/** Reloads the drive list (sizes and free space). */
-function refreshDrives(): Promise<void> {
-  const store = useAppStore.getState();
-  return listDrives().then(store.setDrives, (e) => store.setDrivesError(String(e)));
 }
 
 /**

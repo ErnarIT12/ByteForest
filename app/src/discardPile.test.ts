@@ -10,6 +10,7 @@ const api = vi.hoisted(() => ({
   onTrashProgress: vi.fn(),
   locateNode: vi.fn(),
   findNodes: vi.fn(),
+  listDrives: vi.fn(),
 }));
 vi.mock('./api', async (importOriginal) => ({ ...(await importOriginal<object>()), ...api }));
 
@@ -73,6 +74,7 @@ beforeEach(() => {
   useDiscardPile.getState().bindScan(null, null);
   forgetQueues();
   useDiscardPile.getState().bindScan(1, 'C:');
+  api.listDrives.mockResolvedValue([]);
   api.discardSummary.mockImplementation((_scan: number, nodes: number[]) =>
     Promise.resolve(summaryOf(...nodes)),
   );
@@ -201,6 +203,7 @@ describe('Discard Pile batch move', () => {
     const app = useAppStore.getState();
     expect(app.root).toMatchObject({ size: 700, files: 7 });
     expect(app.generation).toBe(before + 1);
+    expect(api.listDrives).toHaveBeenCalledTimes(1);
   });
 
   it('reports a failed batch and keeps every item queued', async () => {
@@ -473,8 +476,10 @@ describe('trash confirmations', () => {
     await settle();
     await useFileActions.getState().requestTrash(1, 5);
     expect(api.moveNodeToTrash).toHaveBeenCalledTimes(1);
+    expect(api.listDrives).not.toHaveBeenCalled();
     finish({ bytes: 1, files: 1, dirs: 0, parent: 0, next: null });
     await first;
+    expect(api.listDrives).toHaveBeenCalledTimes(1);
     // Free again once the first move is over.
     void useFileActions.getState().requestTrash(1, 5);
     await settle();

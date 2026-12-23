@@ -11,6 +11,7 @@ import { SettingsView } from './components/SettingsView';
 import { Sidebar } from './components/Sidebar';
 import { StatusBar } from './components/StatusBar';
 import { TopBar } from './components/TopBar';
+import { refreshDrivesOnReturn } from './drives';
 import { listenToDupesEvents } from './dupesSearch';
 import { listenToScanEvents, loadEnvironment } from './scanController';
 import { handleShortcut } from './shortcuts';
@@ -33,7 +34,11 @@ export default function App() {
       ready.then((all) => all.forEach((unlisten) => unlisten())).catch(() => {});
     };
   }, []);
-  useEffect(() => loadEnvironment(), []);
+  useEffect(() => {
+    loadEnvironment();
+    window.addEventListener('focus', refreshDrivesOnReturn);
+    return () => window.removeEventListener('focus', refreshDrivesOnReturn);
+  }, []);
 
   useEffect(() => {
     const onMenu = (e: MouseEvent) => {
