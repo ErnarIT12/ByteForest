@@ -7,17 +7,34 @@ import { useAppStore } from '../store';
 import { strings } from '../strings';
 import { PlatterRing } from './PlatterRing';
 
-function driveValue(drive: VolumeSummary): string {
-  return drive.path ?? drive.letter ?? '';
+const driveValue = (drive: VolumeSummary) => drive.path ?? drive.letter ?? '';
+
+/** "16 GB", for a size that hardly ever has a fraction. */
+const formatTotal = (bytes: number) => formatBytes(bytes).replace('.0 ', ' ');
+
+/** How full a drive is, and the way to what fills it. */
+export function DriveTile({ drive, busy, onScan }: { drive: VolumeSummary; busy: boolean; onScan(): void }) {
+  const name = driveName(drive);
+  return (
+    <div className="resource-drive">
+      <PlatterRing percent={drivePercent(drive.free, drive.total)} />
+      <div className="resource-meta">
+        <strong>{name}</strong>
+        <span>{strings.overviewDriveFree(formatBytes(drive.free), formatTotal(drive.total))}</span>
+      </div>
+      <button type="button" className="btn" disabled={busy} aria-label={strings.overviewScanDrive(name)}
+        onClick={onScan}>
+        {strings.scan}
+      </button>
+    </div>
+  );
 }
 
+/** Processor, memory and every drive in one strip. */
 export function OverviewResourcesCard({ data }: { data: SystemOverview | null }) {
   const drives = useAppStore((s) => s.drives);
   const scanning = useAppStore((s) => s.scanning);
-
-  const cpuPct = data?.cpu_usage_pct ?? 0;
   const memPct = data ? memoryPercent(data.mem_used_bytes, data.mem_total_bytes) : 0;
-  const storageDrives = (drives ?? []).filter((d) => d.total > 0);
 
   const scanDrive = (drive: VolumeSummary) => {
     const value = driveValue(drive);
@@ -31,7 +48,7 @@ export function OverviewResourcesCard({ data }: { data: SystemOverview | null })
       <div className="resource-strip">
         <div className="resource-stat">
           <span>{strings.overviewCpu}</span>
-          <strong>{data ? formatWholePercent(cpuPct) : '—'}</strong>
+          <strong>{data ? formatWholePercent(data.cpu_usage_pct) : '—'}</strong>
           <small title={data?.cpu_brand}>
             {data ? strings.overviewCpuCores(data.cpu_cores) : strings.overviewSampling}
             {data?.cpu_brand && <span className="cpu-model"> · {data.cpu_brand}</span>}
@@ -39,34 +56,17 @@ export function OverviewResourcesCard({ data }: { data: SystemOverview | null })
         </div>
         <div className="resource-stat">
           <span>{strings.overviewMemory}</span>
-          <strong>
-            <span>{data ? formatBytes(data.mem_used_bytes) : '—'}</span>{' '}
-            {data && <small>{strings.overviewMemoryOf(formatBytes(data.mem_total_bytes).replace('.0 ', ' '))}</small>}
-          </strong>
-          <small>{data ? strings.overviewUsed(formatWholePercent(memPct)) : strings.overviewSampling}</small>
+          <strong>{data ? formatBytes(data.mem_used_bytes) : '—'}</strong>
+          <small>
+            {data ? strings.overviewMemoryOf(formatWholePercent(memPct), formatTotal(data.mem_total_bytes))
+              : strings.overviewSampling}
+          </small>
         </div>
-        {storageDrives.map((drive) => {
-          const name = driveName(drive);
-          const capacity = strings.overviewDriveFree(formatBytes(drive.free), formatBytes(drive.total).replace('.0 ', ' '));
-          const pct = drivePercent(drive.free, drive.total);
-          return (
-            <button
-              key={driveValue(drive)}
-              type="button"
-              className="resource-drive"
-              disabled={scanning}
-              aria-label={`${strings.overviewScanDrive(name)}, ${strings.overviewUsed(formatWholePercent(pct))}`}
-              title={`${strings.overviewScanDrive(name)} (${capacity})`}
-              onClick={() => scanDrive(drive)}
-            >
-              <PlatterRing percent={pct} />
-              <div className="resource-meta">
-                <strong>{name}</strong>
-                <span>{capacity}</span>
-              </div>
-            </button>
-          );
-        })}
+        {(drives ?? []).filter((drive) => drive.total > 0).map((drive) => (
+          <div key={driveValue(drive)} className="resource-cell">
+            <DriveTile drive={drive} busy={scanning} onScan={() => scanDrive(drive)} />
+          </div>
+        ))}
       </div>
     </section>
   );

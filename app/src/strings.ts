@@ -11,6 +11,9 @@ const contents = (files: number, folders: number, and: string): string =>
     .filter(Boolean)
     .join(and);
 
+/** Keeps a figure with its unit, and with the word it belongs to, on one line. */
+const unbroken = (text: string): string => text.replaceAll(' ', '\u00a0');
+
 export const strings = {
   appName: 'ByteForest',
 
@@ -488,6 +491,7 @@ export const strings = {
   dropWhileAsking: 'Answer the open question first, then drop the folder.',
   driveFree: (free: string) => `${free} free`,
   driveUsageLabel: (percent: string) => `${percent} used`,
+  driveUsed: 'used',
   userFolderNames: { desktop: 'Desktop', downloads: 'Downloads', documents: 'Documents' },
   viewsLabel: 'Views',
   viewNeedsScan: (view: string) => `${view}: scan a location first`,
@@ -790,10 +794,9 @@ export const strings = {
   overviewCpu: 'CPU',
   overviewLoad: 'Load',
   overviewCpuCores: (count: number) => counted(count, 'core'),
-  overviewMemoryOf: (total: string) => `of ${total}`,
-  overviewUsed: (percent: string) => `${percent} used`,
+  overviewMemoryOf: (percent: string, total: string) => `${percent} of ${total}`,
   overviewMemory: 'Memory',
-  overviewDriveFree: (free: string, total: string) => `${free} free of ${total}`,
+  overviewDriveFree: (free: string, total: string) => [`${free} free`, `of ${total}`].map(unbroken).join(' '),
   overviewScanDrive: (name: string) => `Scan ${name}`,
   overviewHistoryStart: '60s ago',
   overviewHistoryNow: 'Now',
