@@ -250,12 +250,20 @@ input[type="checkbox"]:disabled {
   border-color: var(--border-strong);
   color: var(--text);
 }
-.chip[aria-pressed="true"],
-.swift-select[data-set] {
+.chip[aria-pressed="true"] {
   border-color: var(--border-strong);
   background: var(--surface);
   color: var(--text);
 }
+/* A filter that is set leaves something out, which has to be seen. */
+.chip[data-set],
+.swift-select[data-set] {
+  border-color: transparent;
+  background: var(--accent);
+  color: var(--on-accent);
+}
+.chip[data-set]:hover,
+.swift-select[data-set]:hover { background: var(--accent-hover); }
 .chip:focus-visible {
   outline: 2px solid var(--focus-ring);
   outline-offset: 2px;

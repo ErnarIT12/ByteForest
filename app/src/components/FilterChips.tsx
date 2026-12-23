@@ -26,7 +26,8 @@ export function FilterChips<T extends string>({ label, all, options, name, chose
       {shownOptions(options, chosen, sizes).map((option) => {
         const bytes = sizes?.[option];
         return (
-          <button key={option} type="button" className="chip" aria-pressed={chosen === option}
+          <button key={option} type="button" className="chip"
+            aria-pressed={chosen === option} data-set={chosen === option || undefined}
             onClick={() => onChoose(chosen === option ? '' : option)}>
             {name(option)}{' '}
             {bytes !== undefined && <small>{formatBytes(bytes)}</small>}

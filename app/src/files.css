@@ -53,6 +53,7 @@
 }
 .category-strip small { color: var(--raised-muted); font: 400 0.75rem var(--mono); }
 .category-strip .chip[aria-pressed="true"] small { color: var(--text-2); }
+.category-strip .chip[data-set] small { color: inherit; }
 /* A row more of the list is worth more than how large every type is. */
 @container (max-width: 900px) {
   .category-strip small { display: none; }
@@ -145,7 +146,6 @@
   align-items: center;
   gap: 8px;
 }
-/* A size or an age that is chosen stands out like a chip that is. */
 .file-toolbar > .swift-select:not([data-set]) { color: var(--text-2); }
 .file-status {
   display: flex;
