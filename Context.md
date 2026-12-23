@@ -180,7 +180,7 @@ struct DiscardSummary { /* … */ last_copies, last_copies_total }     // коп
 pub enum CleanupLevel { Safe, Review, Manual }
 pub enum CleanupRule { /* одна запись на строку таблицы ниже */ }     // serde: snake_case
 impl CleanupRule { pub const ALL: &[Self]; pub fn level(self) -> CleanupLevel; }
-pub struct SuggestOptions { pub now: i64 /* FILETIME */, pub min_bytes: u64 }
+pub struct SuggestOptions { pub as_of: i64 /* FILETIME, когда читали дерево */, pub min_bytes: u64 }
 pub struct Suggestion { pub id: NodeId, pub bytes: u64, pub newest: i64 }
 pub struct SuggestionGroup { pub rule: CleanupRule, pub bytes: u64, pub items: Vec<Suggestion> }
 impl Tree { pub fn cleanup_suggestions(&self, options: &SuggestOptions) -> Vec<SuggestionGroup>; }
@@ -208,22 +208,25 @@ impl Tree { pub fn cleanup_suggestions(&self, options: &SuggestOptions) -> Vec<S
 
 ### Задача 11. Подсказки: команда и CLI
 
-**Файлы:** создать `app/src-tauri/src/cleanup.rs`; изменить `main.rs`, `dto.rs`, `crates/bf-cli/src/{cli,commands,format}.rs`, `tests/cli.rs`.
+**Файлы:** создать `app/src-tauri/src/cleanup.rs`, `crates/bf-cli/src/suggest.rs`; изменить `main.rs`, `state.rs`, `crates/bf-cli/src/{cli,commands,main}.rs`, `tests/cli.rs`.
 
 ```rust
-#[tauri::command] pub async fn cleanup_suggestions(scan_id: u64) -> Result<CleanupReport, String>
-#[tauri::command] pub async fn cleanup_items(scan_id: u64, rule: CleanupRule, offset: u32, limit: u32) -> Result<Vec<CleanupItemDto>, String>
-byteforest suggest <папка|диск> [--json] [--exclude <имя>]…           # только читает
+#[tauri::command] pub async fn cleanup_suggestions(scan_id: u64) -> Result<Vec<CleanupGroup>, String>
+CleanupGroup { rule, level, bytes, count, items: Vec<CleanupItem> /* до 1000 */, ids: Vec<u32> /* до 10 000, только Safe */ }
+CleanupItem  { id, name, path, bytes, is_dir, newest }
+byteforest suggest <папка|диск> [--min-size 1M] [--top 10] [--exclude <имя>]… [--json]    # только читает
 ```
 
-- [ ] Тесты: защищённые места не попадают в ответ; снимок показывает подсказки, но не даёт добавить; CLI печатает таблицу и JSON.
+Команда одна: тысяча самых крупных пунктов группы приходит сразу, и отдельная постраничная выдача не нужна.
+
+- [x] Тесты: защищённые места не попадают в ответ; для снимка возраст считается до его создания; CLI печатает таблицу и JSON.
 
 ### Задача 12. Подсказки: экран «Cleanup»
 
 **Файлы:** создать `components/CleanupView.tsx`, `CleanupGroupCard.tsx`, `CleanupQueue.tsx`, `hooks/useCleanupSuggestions.ts`, `cleanupModel.ts`; вынести экран из `Explorer.tsx`.
 
 - [ ] Группы по уровням, у каждой — почему это можно удалить и что произойдёт дальше; раскрываются до отдельных путей.
-- [ ] «Add all» только у Safe; Review добавляется поштучно; Manual показывает, чем освободить место.
+- [ ] «Add all» только у Safe; Review добавляется поштучно; Manual показывает, чем освободить место; из снимка добавить нельзя.
 - [ ] Имена в диалогах изолированы по направлению текста; диалог предупреждает о содержимом, не попавшем в сканирование, и об облачных файлах.
 
 ### Задача 13. Большие и старые файлы
