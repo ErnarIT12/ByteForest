@@ -1,10 +1,12 @@
 import type { SystemOverview, VolumeSummary } from '../api';
 import { formatBytes } from '../format';
+import { useDrivesRetry } from '../hooks/useDrivesRetry';
 import { drivePercent, formatWholePercent, memoryPercent } from '../overviewModel';
 import { runScan } from '../scanController';
 import { driveName, scanTargetFor } from '../scanTargets';
 import { useAppStore } from '../store';
 import { strings } from '../strings';
+import { DrivesRetryTile } from './DrivesRetry';
 import { PlatterRing } from './PlatterRing';
 
 const driveValue = (drive: VolumeSummary) => drive.path ?? drive.letter ?? '';
@@ -34,6 +36,7 @@ export function DriveTile({ drive, busy, onScan }: { drive: VolumeSummary; busy:
 export function OverviewResourcesCard({ data }: { data: SystemOverview | null }) {
   const drives = useAppStore((s) => s.drives);
   const scanning = useAppStore((s) => s.scanning);
+  const drivesRetry = useDrivesRetry();
   const memPct = data ? memoryPercent(data.mem_used_bytes, data.mem_total_bytes) : 0;
 
   const scanDrive = (drive: VolumeSummary) => {
@@ -62,6 +65,7 @@ export function OverviewResourcesCard({ data }: { data: SystemOverview | null })
               : strings.overviewSampling}
           </small>
         </div>
+        {drivesRetry.problem !== null && <DrivesRetryTile {...drivesRetry} />}
         {(drives ?? []).filter((drive) => drive.total > 0).map((drive) => (
           <div key={driveValue(drive)} className="resource-cell">
             <DriveTile drive={drive} busy={scanning} onScan={() => scanDrive(drive)} />

@@ -82,6 +82,10 @@
 .resource-drive .platter-ring { grid-row: span 2; }
 .resource-drive .btn { justify-self: start; }
 .resource-meta { display: grid; min-width: 0; gap: 4px; }
+.resource-missing { display: grid; align-content: start; justify-items: start; gap: 4px; }
+.resource-missing strong { font: 500 0.875rem/1.25rem var(--font); }
+.resource-missing span { color: var(--text-2); font-size: 0.8125rem; overflow-wrap: anywhere; user-select: text; }
+.resource-missing .btn { margin-top: 4px; }
 .resource-meta strong { overflow-wrap: anywhere; }
 @container (min-width: 20rem) {
   .resource-drive { grid-template-columns: auto minmax(0, 1fr) auto; }

@@ -87,6 +87,9 @@
   color: var(--text-3);
   font-size: 0.75rem;
 }
+/* The whole of it is to be read, on two lines if need be. */
+.drives-retry .sidebar-name { white-space: normal; }
+.drives-retry .sidebar-note { padding: 0; }
 .sidebar-list { display: grid; gap: 2px; margin: 0; padding: 0; list-style: none; }
 
 .sidebar-item {
