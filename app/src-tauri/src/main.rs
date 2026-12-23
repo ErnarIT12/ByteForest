@@ -19,6 +19,7 @@ mod search;
 mod settings;
 mod state;
 mod system_overview;
+mod trash_folder;
 mod trash_target;
 mod trashing;
 mod window_setup;
@@ -66,6 +67,7 @@ fn main() {
             trashing::move_nodes_to_trash,
             trashing::cancel_trash,
             trashing::discard_summary,
+            trash_folder::open_trash,
             commands::reveal_node_in_file_manager,
             commands::get_treemap,
             commands::get_sunburst,
