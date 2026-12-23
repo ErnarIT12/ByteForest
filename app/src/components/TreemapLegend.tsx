@@ -34,12 +34,14 @@ export function ColorLegend({ look: { theme, palette, mode, only }, sizes, onTog
       {CATEGORIES.map((type) => row(type, strings.categoryNames[type], categoryColor(theme, type, 'file', palette)))}
     </ul>
   );
+  // Hardly any file has no date. The entry would often take a row of its own for nothing.
+  const undated = sizes[AGE_UNKNOWN] > 0 || only.has(AGE_UNKNOWN);
   return (
     <div className="treemap-legend color-legend">
       <span id="age-legend">{strings.legendAge}</span>
       <ol aria-labelledby="age-legend">
         {strings.ageSteps.map((name, step) => row(String(step), name, ageColor(theme, step, 'file', palette)))}
-        {row(AGE_UNKNOWN, strings.ageUnknown, ageColor(theme, null, 'file', palette))}
+        {undated && row(AGE_UNKNOWN, strings.ageUnknown, ageColor(theme, null, 'file', palette))}
       </ol>
     </div>
   );
