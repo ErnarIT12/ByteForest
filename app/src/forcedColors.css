@@ -3,9 +3,6 @@
  * shadows away. What only these told gets one of the colors of the theme here.
  */
 @media (forced-colors: active) {
-  /* The theme can change while the app is open; a color that is on its way then gets stuck. */
-  *, *::before, *::after { transition-property: transform, opacity; }
-
   /* A frame that is there to keep the place of another one stays invisible. */
   .sidebar-item:not(:hover),
   .settings-nav-item:not(:hover),
