@@ -3,12 +3,12 @@ import { useDiscardPile } from '../discardPile';
 import { MIN_SIZES, progressPercent } from '../dupesModel';
 import { formatBytes, formatInt } from '../format';
 import { useDuplicates } from '../hooks/useDuplicates';
-import { useEffectiveTheme, useMapPalette } from '../hooks/useSettings';
 import { strings } from '../strings';
-import { CATEGORIES, categoryColor } from '../metals';
 import { DuplicateGroupCard, KEEP_RULES } from './DuplicateGroupCard';
-import { Icon, Search, X } from './Icon';
+import { TypeChips } from './FilterChips';
 import { ProgressBar } from './ProgressBar';
+import { ScanTotals } from './ScanTotals';
+import { SearchField } from './SearchField';
 import { SelectionFooter } from './SelectionFooter';
 
 function SearchProgress({ progress }: { progress: HashProgress | null }) {
@@ -37,8 +37,6 @@ export function DuplicatesView({ scanId, root, onOpen, opening, navigationError 
   opening: boolean;
   navigationError: string | null;
 }) {
-  const theme = useEffectiveTheme();
-  const palette = useMapPalette();
   const busy = useDiscardPile((s) => s.busy);
   const d = useDuplicates(scanId);
 
@@ -55,7 +53,7 @@ export function DuplicatesView({ scanId, root, onOpen, opening, navigationError 
 
   const activeError = navigationError || d.error;
   const estimateText = opening
-    ? 'Locating file…'
+    ? strings.searchLocating
     : !d.estimated
       ? strings.dupesEstimating
       : d.estimate && (
@@ -72,10 +70,7 @@ export function DuplicatesView({ scanId, root, onOpen, opening, navigationError 
     <main className="explorer dupes-view">
       <header className="scan-heading">
         <h1>{strings.dupesTitle}</h1>
-        <dl className="scan-totals">
-          <div><dt>Scanned</dt><dd>{formatBytes(root.size)}</dd></div>
-          <div><dt>Files</dt><dd>{formatInt(root.files)}</dd></div>
-        </dl>
+        <ScanTotals root={root} />
       </header>
 
       <section className="dupes-panel" aria-label={strings.dupesAria}>
@@ -90,22 +85,8 @@ export function DuplicatesView({ scanId, root, onOpen, opening, navigationError 
           )}
 
           <div className="dupes-filters">
-            <div className="swift-search">
-              <Icon icon={Search} className="swift-search-icon" />
-              <input
-                type="search"
-                value={d.name}
-                maxLength={255}
-                aria-label={strings.dupesFileName}
-                placeholder={strings.dupesFileNamePlaceholder}
-                onChange={(event) => d.change({ name: event.target.value })}
-              />
-              {d.name.length > 0 && (
-                <button type="button" className="swift-clear" aria-label="Clear search" onClick={() => d.change({ name: '' })}>
-                  <Icon icon={X} />
-                </button>
-              )}
-            </div>
+            <SearchField label={strings.dupesFileName} hint={strings.dupesFileNamePlaceholder} value={d.name}
+              onChange={(name) => d.change({ name })} />
             <select
               className="swift-select"
               aria-label={strings.dupesMinSize}
@@ -126,23 +107,7 @@ export function DuplicatesView({ scanId, root, onOpen, opening, navigationError 
             </label>
           </div>
 
-          <div className="category-strip" role="group" aria-label={strings.searchCategory}>
-            <button type="button" className="chip" aria-pressed={!d.category} onClick={() => d.change({ category: '' })}>
-              {strings.searchAnyType}
-            </button>
-            {CATEGORIES.map((type) => (
-              <button
-                key={type}
-                type="button"
-                className="chip"
-                aria-pressed={d.category === type}
-                onClick={() => d.change({ category: d.category === type ? '' : type })}
-              >
-                <span className="category-dot" aria-hidden="true" style={{ background: categoryColor(theme, type, 'file', palette) }} />
-                {strings.categoryNames[type]}
-              </button>
-            ))}
-          </div>
+          <TypeChips chosen={d.category} onChoose={(category) => d.change({ category })} />
 
           <div className="dupes-action-bar">
             <div className="dupes-estimate" role="status">{estimateText}</div>

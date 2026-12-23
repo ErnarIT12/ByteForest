@@ -68,7 +68,7 @@ export function ChangesList({ scanId, active, first, onOpen, opening, navigation
   return (
     <section className="file-search changes" aria-label={strings.changesMode}>
       <p className="file-result-summary" role="status">
-        {opening ? 'Locating file…' : !current ? strings.changesLoading : list && changesSummary(list)}
+        {opening ? strings.searchLocating : !current ? strings.changesLoading : list && changesSummary(list)}
       </p>
       {(navigationError || current?.error) && (
         <p className="file-result-summary" role="alert">
