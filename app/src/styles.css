@@ -37,6 +37,7 @@
   --tm-discard: var(--text);
   --tm-sel-inner: var(--surface);
   --bar-track: var(--border-strong);
+  --backdrop: rgb(0 0 0 / 48%);
   /* The place that is shown, in the sidebar. */
   --current: color-mix(in srgb, var(--text) 7%, var(--sidebar));
   accent-color: var(--text);

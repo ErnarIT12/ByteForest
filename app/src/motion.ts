@@ -20,7 +20,34 @@ export function watchLastInput(): () => void {
   };
 }
 
+const token = (name: string) => getComputedStyle(document.documentElement).getPropertyValue(name);
+
 /** Milliseconds that a movement or a fade takes now; 0 when it is not to be seen. */
-export function motionMs(token: '--ease-ui' | '--ease-fade'): number {
-  return parseFloat(getComputedStyle(document.documentElement).getPropertyValue(token)) || 0;
+export function motionMs(name: '--ease-ui' | '--ease-fade'): number {
+  return parseFloat(token(name)) || 0;
+}
+
+/** Leaving is shorter than coming: it was already decided. */
+const LEAVE_MS = 100;
+
+/**
+ * Lets something that is about to be taken off the page fade from how it looks in this moment.
+ * Only a picture of it does: nothing waits for the end, and no click, key or screen reader finds it.
+ */
+export function leaveFading(element: HTMLElement): void {
+  const { opacity, transform } = getComputedStyle(element);
+  if (!motionMs('--ease-fade') || opacity === '0') return;
+  const picture = element.cloneNode(true) as HTMLElement;
+  picture.inert = true;
+  picture.classList.add('leaving');
+  picture.style.transform = transform;
+  document.body.append(picture);
+  // A copy starts at the top of what was scrolled.
+  const copies = picture.querySelectorAll('*');
+  element.querySelectorAll('*').forEach(({ scrollTop }, i) => {
+    if (scrollTop) copies[i].scrollTop = scrollTop;
+  });
+  picture.scrollTop = element.scrollTop;
+  const fade = picture.animate({ opacity: [opacity, '0'] }, { duration: LEAVE_MS, easing: token('--ease-curve') });
+  fade.onfinish = () => picture.remove();
 }
