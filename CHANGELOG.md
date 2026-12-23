@@ -35,6 +35,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 ### Changed
 
 - Updated Tauri to 2.13 (Rust crates and npm packages together).
+- Overview, Scan history and Settings can be opened while the first scan runs. Its progress and **Cancel** are at the top of every view, the status bar says what is being scanned and what was found so far instead of "Ready", and a message tells when it is done.
 - The inspector keeps what can be done with the selected item in sight, however low the window is: **Add to cleanup**, **Move to Recycle Bin…** and a menu with everything else at the bottom, name, size, path and share at the top. It also says how many files and folders a folder contains, lists its file types by size and does not go blank while the next item loads.
 - Below the expanded map a bar shows the selected item with the same actions.
 - The folder tree has more room: the switch above it is there only while two scans are compared. Messages about what was done appear at the lower edge of the window, where they cover no buttons.

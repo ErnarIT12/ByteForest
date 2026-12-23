@@ -25,10 +25,10 @@ export const strings = {
   cancelScan: 'Cancel scan',
   cancelAria: 'Cancel the running scan',
   phase: {
-    Reading: 'Reading MFT',
-    Parsing: 'Parsing',
-    Walking: 'Walking folders',
-    Building: 'Building tree',
+    Reading: 'Reading the file table',
+    Parsing: 'Sorting the files',
+    Walking: 'Reading folders',
+    Building: 'Adding up sizes',
   },
   starting: 'Starting',
   filesSoFar: (count: number) => counted(count, 'file', formatCount(count)),
@@ -226,7 +226,8 @@ export const strings = {
   emptyBody: 'Scan the selected location or choose a folder to explore.',
   emptyChooseLocation: 'Choose a folder below or select a drive in the sidebar.',
   volumeAvailable: 'Available',
-  scanningTitle: (drive: string) => `Scanning ${drive}`,
+  scanningTitle: (location: string) => `Scanning ${location}`,
+  scanReady: (location: string, size: string) => `Scan of ${location} finished: ${size}`,
   scanProgressLabel: 'Scan progress',
 
   // Tree

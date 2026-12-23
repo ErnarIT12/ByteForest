@@ -219,6 +219,30 @@ describe('the view after a scan', () => {
     expect(useAppStore.getState().resultView).toBe('settings');
   });
 
+  it('shows the first scan on the map, from wherever it is started', () => {
+    for (const view of ['overview', 'history', 'settings'] as const) {
+      useAppStore.setState({ resultView: view });
+      useAppStore.getState().beginScan('C');
+      expect(useAppStore.getState().resultView).toBe('map');
+      useAppStore.getState().reset();
+    }
+  });
+
+  it('does not call back whoever went to another view while it ran', () => {
+    for (const view of ['overview', 'history'] as const) {
+      for (const target of ['C', 'D']) {
+        scanned();
+        useAppStore.setState({ resultView: 'map' });
+        useAppStore.getState().beginScan(target);
+        useAppStore.getState().scanResolved(2);
+        useAppStore.setState({ resultView: view });
+        useAppStore.getState().handleDone(done(2));
+        expect(useAppStore.getState().resultView).toBe(view);
+        useAppStore.getState().reset();
+      }
+    }
+  });
+
   it('selects the location of the new result', () => {
     scanned();
     useAppStore.getState().beginScan('D:');

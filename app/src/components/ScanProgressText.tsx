@@ -4,7 +4,7 @@ import { formatSeconds } from '../format';
 import { useAppStore } from '../store';
 import { strings } from '../strings';
 
-/** "Walking folders 43% · 1.2M files · 3.4 s" for the running scan, with a live clock. */
+/** "Reading folders 43% · 1.2M files · 3.4 s" for the running scan, with a live clock. */
 export function ScanProgressText() {
   const progress = useAppStore((s) => s.progress);
   const startedAt = useAppStore((s) => s.scanStartedAt);

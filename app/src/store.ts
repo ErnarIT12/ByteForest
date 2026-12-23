@@ -93,6 +93,8 @@ interface AppState {
   /** Exact target of the running scan: "C:" or a folder path. */
   scanTarget: string | null;
   scanStartedAt: number | null;
+  /** The view that was open when it began. */
+  scanView: AppState['resultView'];
   progress: ScanProgress | null;
   gate: ScanGate;
   /** Id of the last scan that finished (done or error). */
@@ -198,6 +200,7 @@ const initialState: AppState = {
   scanning: false,
   scanTarget: null,
   scanStartedAt: null,
+  scanView: 'overview',
   progress: null,
   gate: { pending: false, current: null, lastKnown: 0 },
   lastFinished: 0,
@@ -235,10 +238,11 @@ function targetAfterFailure({ resultTarget, target }: AppState): string | null {
 }
 
 /** A new scan of the shown location goes on where the user works; any other one opens the map. */
-function viewAfterScan({ resultView, resultTarget, scanTarget }: AppState): AppState['resultView'] {
-  if (resultView === 'settings') return resultView;
+function viewAfterScan({ resultView, scanView, resultTarget, scanTarget }: AppState): AppState['resultView'] {
+  // Whoever went to a view that is not about the result meanwhile is not called back.
+  const left = resultView !== scanView && ['overview', 'history', 'settings'].includes(resultView);
   const again = resultTarget === scanTarget && resultView !== 'overview';
-  return again ? resultView : 'map';
+  return left || again ? resultView : 'map';
 }
 
 /**
@@ -304,10 +308,13 @@ export const useAppStore = create<AppStore>()((set, get) => ({
   },
   setElevated: (elevated) => set({ elevated }),
 
-  beginScan: (target) =>
+  beginScan: (target) => {
+    const { resultView, root } = get();
+    // Whoever starts a scan in Settings wants to see it. The first one fills the map.
+    const view = resultView === 'settings' || root === null ? 'map' : resultView;
     set((s) => ({
-      // Whoever starts a scan in Settings wants to see it.
-      resultView: s.resultView === 'settings' ? 'map' : s.resultView,
+      resultView: view,
+      scanView: view,
       scanning: true,
       scanTarget: target,
       scanStartedAt: Date.now(),
@@ -316,7 +323,8 @@ export const useAppStore = create<AppStore>()((set, get) => ({
       errorTitle: null,
       elevationBarDismissed: false,
       gate: { ...s.gate, pending: true },
-    })),
+    }));
+  },
 
   scanResolved: (scanId) =>
     set((s) => ({
