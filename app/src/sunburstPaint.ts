@@ -216,14 +216,20 @@ export function arcColors(
 
 // ---- Path building ----------------------------------------------------------------------
 
-type PathLike = Pick<Path2D, 'arc' | 'closePath' | 'moveTo'>;
+type PathLike = Pick<Path2D, 'arc' | 'lineTo' | 'moveTo'>;
 
-/** Adds the closed ring segment to `p`; angles are in the canvas frame (0 = 3 o'clock). */
+/**
+ * Adds a ring segment to `p`; angles are in the canvas frame (0 = 3 o'clock). Its last line is
+ * drawn, not closed: Chromium measures all of a path for that, which a path of thousands of
+ * arcs cannot afford.
+ */
 export function traceArc(p: PathLike, cx: number, cy: number, r0: number, r1: number, a0: number, a1: number): void {
-  p.moveTo(cx + r1 * Math.cos(a0), cy + r1 * Math.sin(a0));
+  const x = cx + r1 * Math.cos(a0);
+  const y = cy + r1 * Math.sin(a0);
+  p.moveTo(x, y);
   p.arc(cx, cy, r1, a0, a1, false);
   p.arc(cx, cy, r0, a1, a0, true);
-  p.closePath();
+  p.lineTo(x, y);
 }
 
 /** Canvas-frame start and end angle of arc `i` (the sunburst starts at 12 o'clock). */
@@ -430,6 +436,7 @@ function paintArcMarks(
       const color = toneColor(tone, colors);
       const path = new Path2D();
       traceArc(path, cx, cy, r0, r1, a0, a1);
+      path.closePath();
       if ((a.end - a.start) * r0 < 5 * dpr) {
         // Too thin for an outline: the whole arc takes the mark colour.
         ctx.fillStyle = color;
@@ -489,6 +496,7 @@ export function paintSunburstHighlights(
     // A constant pixel inset at the middle radius, converted to an angle.
     const da = Math.min((a1 - a0) / 2 - 1e-6, inset / Math.max(1, (r0 + r1) / 2));
     traceArc(p, cx, cy, ro0, ro1, a0 + da, a1 - da);
+    p.closePath();
     return p;
   };
   for (const i of queued) {

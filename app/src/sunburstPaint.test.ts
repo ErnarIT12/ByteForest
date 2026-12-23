@@ -239,10 +239,12 @@ function stubContext() {
 }
 
 class FakePath2D {
+  static closed = 0;
   ops = 0;
   moveTo() { this.ops += 1; }
+  lineTo() { this.ops += 1; }
   arc() { this.ops += 1; }
-  closePath() { this.ops += 1; }
+  closePath() { FakePath2D.closed += 1; }
 }
 
 describe('paintSunburst', () => {
@@ -258,7 +260,10 @@ describe('paintSunburst', () => {
       const l = buildSunburstLayout(many, root, 1, 800, 800);
       const { ctx, calls } = stubContext();
       const dark = look('dark', 'category');
+      FakePath2D.closed = 0;
       paintSunburst(ctx, l, dark, colors, null);
+      // Chromium measures the whole path every time: half a second for 8000 arcs.
+      expect(FakePath2D.closed).toBe(0);
       // All files are "video": a single colour group.
       expect(calls.filter((c) => c.startsWith('fill(1)')).length).toBe(1);
       expect(calls.filter((c) => c.startsWith('stroke(1)')).length).toBe(1);
