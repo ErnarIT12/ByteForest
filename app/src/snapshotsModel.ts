@@ -11,10 +11,10 @@ const DAY = 24 * HOUR;
 export function formatRelativeTime(ms: number, now: number): string {
   if (!Number.isFinite(ms) || !Number.isFinite(now)) return '';
   const age = now - ms;
-  if (age < MINUTE) return 'just now';
-  if (age < HOUR) return `${Math.floor(age / MINUTE)} min ago`;
-  if (age < DAY) return `${Math.floor(age / HOUR)} h ago`;
-  if (age < 30 * DAY) return `${Math.floor(age / DAY)} d ago`;
+  if (age < MINUTE) return strings.justNow;
+  if (age < HOUR) return strings.minutesAgo(Math.floor(age / MINUTE));
+  if (age < DAY) return strings.hoursAgo(Math.floor(age / HOUR));
+  if (age < 30 * DAY) return strings.daysAgo(Math.floor(age / DAY));
   return formatUnixMs(ms);
 }
 

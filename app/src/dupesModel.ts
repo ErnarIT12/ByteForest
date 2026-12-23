@@ -24,7 +24,7 @@ export const MIN_SIZES = [
   { label: '10 MB+', value: 10 * 1024 * 1024 },
   { label: '100 MB+', value: 100 * 1024 * 1024 },
   { label: '1 GB+', value: 1024 * 1024 * 1024 },
-  { label: 'Any (> 0 B)', value: 1 },
+  { label: strings.dupesAnySize, value: 1 },
 ] as const;
 
 /** What a finished search found, in a sentence. */

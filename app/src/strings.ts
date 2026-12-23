@@ -39,6 +39,7 @@ export const strings = {
   filesSoFar: (count: number) => counted(count, 'file', formatCount(count)),
 
   fastScan: 'Fast scan (admin)',
+  fastScanLong: 'Fast scan as administrator',
   fastScanAria: 'Fast scan (admin): restart as administrator and scan the selected drive quickly',
   waitingForPermission: 'Waiting for permission…',
   settings: 'Settings',
@@ -231,6 +232,9 @@ export const strings = {
   emptyBody: 'Scan the selected location or choose a folder to explore.',
   emptyChooseLocation: 'Choose a folder below or select a drive in the sidebar.',
   volumeAvailable: 'Available',
+  driveNamed: (letter: string) => `Drive ${letter}`,
+  scanDrive: 'Scan drive',
+  scanFolder: 'Scan folder',
   scanningTitle: (location: string) => `Scanning ${location}`,
   scanReady: (location: string, size: string) => `Scan of ${location} finished: ${size}`,
   scanProgressLabel: 'Scan progress',
@@ -391,7 +395,6 @@ export const strings = {
   fileTypesFailed: 'Could not load file types',
   topExtensions: 'Top extensions',
   noExtension: 'No extension',
-  otherExtensions: 'Other extensions',
   filesTitle: 'Largest files',
   findFiles: 'Find files',
   searchKind: 'What to list',
@@ -744,6 +747,7 @@ export const strings = {
   dupesFileName: 'File name',
   dupesFileNamePlaceholder: 'Filter files',
   dupesMinSize: 'Minimum size',
+  dupesAnySize: 'Any (> 0 B)',
   dupesIncludeHidden: 'Include hidden and system files',
   dupesFind: 'Find duplicates',
   dupesRecheck: 'Re-check',
@@ -807,10 +811,20 @@ export const strings = {
   mapViewSunburst: 'Sunburst',
   scannedAt: (time: string) => `Scanned ${time}`,
   topbarTargetLabel: (target: string) => `Scan target: ${target}`,
+  justNow: 'just now',
+  minutesAgo: (count: number) => `${count} min ago`,
+  hoursAgo: (count: number) => `${count} h ago`,
+  daysAgo: (count: number) => `${count} d ago`,
+
+  // Window buttons
+  windowControls: 'Window controls',
+  windowMinimize: 'Minimize window',
+  windowMaximize: 'Maximize window',
+  windowRestore: 'Restore window',
+  windowClose: 'Close window',
 
   // Overview dashboard
   overviewTitle: 'Overview',
-  overviewSubtitle: 'Live CPU, memory, and storage',
   overviewResources: 'System resources',
   overviewCpu: 'CPU',
   overviewLoad: 'Load',
@@ -830,7 +844,6 @@ export const strings = {
   overviewGroupToggle: (name: string) => `${name} processes`,
   overviewPid: (pid: number) => `PID ${pid}`,
   overviewProcessesEmpty: 'Sampling active processes…',
-  overviewProcessesCount: (count: string) => `Top ${count}`,
   overviewSampling: 'Sampling…',
   overviewError: 'Could not read system metrics',
 
