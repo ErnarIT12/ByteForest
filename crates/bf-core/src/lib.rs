@@ -16,6 +16,7 @@ mod record;
 mod remove;
 mod report;
 mod snapshot;
+mod suggest;
 mod sunburst;
 mod tree;
 mod treemap;
@@ -45,6 +46,7 @@ pub use snapshot::{
     SNAPSHOT_VERSION, Snapshot, SnapshotError, SnapshotHeader, SnapshotLimits, read_snapshot,
     read_snapshot_header, read_snapshot_total, read_snapshot_with_limits, write_snapshot,
 };
+pub use suggest::{CleanupLevel, CleanupRule, SuggestOptions, Suggestion, SuggestionGroup};
 pub use sunburst::{MAX_SUNBURST_DEPTH, OTHER_ARC_ID, SunburstArc, SunburstOptions};
 pub use tree::{DirAgg, NodeId, Tree};
 pub use treemap::{Rect, TreemapOptions, header_fits};
