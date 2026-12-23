@@ -15,7 +15,7 @@
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.scan-totals { display: flex; gap: 24px; margin: 0; }
+.scan-totals { display: flex; flex: none; gap: 24px; margin: 0; white-space: nowrap; }
 .scan-totals div { display: grid; gap: 2px; }
 .scan-totals dt { font-size: 0.75rem; color: var(--text-3); }
 .scan-totals dd { margin: 0; font-weight: 500; font-size: 0.875rem; font-variant-numeric: tabular-nums; }
@@ -97,7 +97,7 @@
   min-height: 0;
   background: var(--surface);
   container-type: inline-size;
-  --tree-cols: minmax(124px, 1fr) 80px 88px 52px 116px;
+  --tree-cols: minmax(7.75rem, 1fr) 5.5rem 5.5rem 3.75rem 7.25rem;
 }
 .tree-header,
 .tree-row {
@@ -225,7 +225,7 @@ span.kind-icon { display: grid; }
   background: var(--bar-fill);
 }
 .percent-text {
-  width: 30px;
+  min-width: 5ch;
   text-align: right;
   color: var(--text-2);
   font-size: 0.75rem;
@@ -234,29 +234,36 @@ span.kind-icon { display: grid; }
 
 /* Comparing with a snapshot adds a change column after the size. */
 .tree-panel.comparing {
-  --tree-cols: minmax(124px, 1fr) 80px 72px 88px 52px 116px;
+  --tree-cols: minmax(7.75rem, 1fr) 5.5rem 5.5rem 5.5rem 3.75rem 7.25rem;
 }
 
-@container tree (max-width: 560px) {
+@container tree (max-width: 35rem) {
   .tree-panel :is(.tree-row, .tree-header) {
-    --tree-cols: minmax(124px, 1fr) 80px 88px 52px;
+    --tree-cols: minmax(7.75rem, 1fr) 5.5rem 5.5rem 3.75rem;
   }
   .tree-panel.comparing :is(.tree-row, .tree-header) {
-    --tree-cols: minmax(124px, 1fr) 80px 72px 88px 52px;
+    --tree-cols: minmax(7.75rem, 1fr) 5.5rem 5.5rem 5.5rem 3.75rem;
   }
   .col-modified {
     display: none;
   }
 }
-@container tree (max-width: 440px) {
+@container tree (max-width: 27.5rem) {
   .tree-panel :is(.tree-row, .tree-header) {
-    --tree-cols: minmax(72px, 1fr) 88px 80px;
+    --tree-cols: minmax(4.5rem, 1fr) 5.5rem 5.25rem;
   }
   .tree-panel.comparing :is(.tree-row, .tree-header) {
-    --tree-cols: minmax(64px, 1fr) 88px 64px 80px;
+    --tree-cols: minmax(4.5rem, 1fr) 5.5rem 5.5rem 5.25rem;
   }
   .col-files {
     display: none;
+  }
+}
+/* Where not all of it fits, what changed is worth more than the share. */
+@container tree (max-width: 23rem) {
+  .tree-panel.comparing .percent { display: none; }
+  .tree-panel.comparing :is(.tree-row, .tree-header) {
+    --tree-cols: minmax(4.5rem, 1fr) 5.5rem 5.5rem;
   }
 }
 

@@ -67,8 +67,9 @@
 .resource-strip > :last-child { border-inline-end: 0; }
 .resource-stat { display: grid; align-content: center; gap: 4px; }
 .resource-stat > span, .resource-meta strong { font: 500 0.875rem/1.25rem var(--font); }
+/* Between the figures there may be a break, but not inside of one. */
 .resource-stat > strong { font: 500 1.75rem/2.25rem var(--mono); }
-.resource-stat strong small { white-space: nowrap; }
+.resource-stat strong > * { display: inline-block; white-space: nowrap; }
 .resource-stat small, .resource-meta span { font: 400 0.75rem/1rem var(--mono); color: var(--text-2); }
 .resource-stat > small { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .resource-stat .cpu-model { font-family: var(--font); }

@@ -790,6 +790,8 @@ export const strings = {
   overviewCpu: 'CPU',
   overviewLoad: 'Load',
   overviewCpuCores: (count: string) => `${count} cores`,
+  overviewMemoryOf: (total: string) => `of ${total}`,
+  overviewUsed: (percent: string) => `${percent} used`,
   overviewMemory: 'Memory',
   overviewDriveFree: (free: string, total: string) => `${free} free of ${total}`,
   overviewScanDrive: (name: string) => `Scan ${name}`,
