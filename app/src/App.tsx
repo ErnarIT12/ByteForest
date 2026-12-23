@@ -31,7 +31,7 @@ export default function App() {
   const view = useAppStore((s) => s.resultView);
   const scanning = useAppStore((s) => s.scanning);
   const [split, setSplit] = useState(0.55);
-  useViewFocus(`${view}:${scanId}`);
+  useViewFocus(`${view}:${scanId}:${scanning}`);
 
   useEffect(() => {
     const signal = { cancelled: false };
@@ -68,7 +68,7 @@ export default function App() {
   const main =
     view === 'settings' ? (
       <SettingsView />
-    ) : !root && (scanning || view === 'map') ? (
+    ) : !root && view === 'map' ? (
       <EmptyState />
     ) : !root && view === 'history' ? (
       <HistoryView />

@@ -3,6 +3,7 @@ import { PlatterRing } from './PlatterRing';
 import { FolderOpen, HardDrive } from 'lucide-react';
 import { Icon } from './Icon';
 import type { VolumeSummary } from '../api';
+import { useScanName } from '../hooks/useResultName';
 import { useAppStore } from '../store';
 import { chooseFolderAndScan } from '../scanController';
 import { formatBytes } from '../format';
@@ -44,6 +45,7 @@ function ScanShare() {
 export function EmptyState() {
   const scanning = useAppStore((s) => s.scanning);
   const scanTarget = useAppStore((s) => s.scanTarget);
+  const scanName = useScanName();
   const target = useAppStore((s) => s.target);
   // Windows keeps other programs from dropping anything on an elevated window.
   const canDrop = useAppStore((s) => s.isMac || s.elevated === false);
@@ -57,7 +59,7 @@ export function EmptyState() {
         {scanning ? (
           <>
             <TreeGlyph size={100} />
-            <h1>{strings.scanningTitle(scanTarget ?? '')}</h1>
+            <h1 title={scanTarget ?? undefined}>{strings.scanningTitle(scanName)}</h1>
             <ScanProgressText />
             <ScanShare />
             <div className="empty-actions">

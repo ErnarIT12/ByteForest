@@ -115,11 +115,13 @@ describe('openLocation', () => {
     expect(api.startScan).toHaveBeenCalledExactlyOnceWith('D:');
   });
 
-  it('does not start over what is being scanned', () => {
+  it('leads to what is being scanned instead of starting it over', () => {
     showing('C:');
     openLocation('D');
+    useAppStore.setState({ resultView: 'overview' });
     openLocation('D');
     expect(api.startScan).toHaveBeenCalledTimes(1);
+    expect(useAppStore.getState().resultView).toBe('map');
   });
 
   it('scans the location that is only shown as a snapshot', () => {

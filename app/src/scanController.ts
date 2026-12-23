@@ -58,16 +58,16 @@ export async function runScan(target: string): Promise<void> {
 }
 
 /**
- * What a click on a location does. Its live result goes on screen without a new scan, a scan
- * of it that runs is left alone, and anything else is scanned.
+ * What a click on a location does. Its live result goes on screen without a new scan, and so
+ * does a scan of it that runs. Anything else is scanned.
  */
 export function openLocation(value: string): void {
   const target = scanTargetFor(value);
   const { resultTarget, resultSource, scanning, scanTarget } = useAppStore.getState();
   const shown = resultTarget === target && resultSource.kind === 'live';
   useAppStore.getState().setTarget(value);
-  if (shown) useAppStore.setState({ resultView: 'map' });
-  else if (!scanning || scanTarget !== target) void runScan(target);
+  if (shown || (scanning && scanTarget === target)) useAppStore.setState({ resultView: 'map' });
+  else void runScan(target);
 }
 
 /** Scans the shown location again; on the overview, reads the drives again. */
