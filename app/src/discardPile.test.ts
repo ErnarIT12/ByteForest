@@ -1,5 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { SCAN_CANCELLED, type BatchTrashResult, type DiscardSummary, type NodeView, type ScanDone } from './api';
+import {
+  MAX_DISCARD_IDS, SCAN_CANCELLED, type BatchTrashResult, type DiscardSummary, type NodeView, type ScanDone,
+} from './api';
 
 const api = vi.hoisted(() => ({
   discardSummary: vi.fn(),
@@ -269,6 +271,47 @@ describe('Discard Pile batch move', () => {
     },
   );
 
+  it('asks about what ByteForest suggested, even with confirmations turned off', async () => {
+    resetSettingsStore({ confirm_before_trash: false });
+    api.moveNodesToTrash.mockResolvedValue({ ...result, moved: [], failed: [] });
+    useDiscardPile.getState().add([4]);
+    useDiscardPile.getState().addSuggested([5, 6]);
+    expect(useDiscardPile.getState().ids).toEqual([4, 5, 6]);
+    await useDiscardPile.getState().requestMoveAll();
+    expect(useDiscardPile.getState().confirming?.count).toBe(3);
+    useDiscardPile.getState().cancelMoveAll();
+    // A list that was emptied starts anew.
+    useDiscardPile.getState().updateBatch([], [4, 5, 6]);
+    useDiscardPile.getState().add([7]);
+    await useDiscardPile.getState().requestMoveAll();
+    expect(api.moveNodesToTrash.mock.calls).toEqual([[1, [7]]]);
+  });
+
+  it('knows which folders are selected, so that their content counts as selected too', async () => {
+    const described = summaryOf(4, 5);
+    described.items[1].is_dir = true;
+    api.discardSummary.mockResolvedValue(described);
+    useDiscardPile.getState().add([4, 5]);
+    await settle();
+    expect([...useDiscardPile.getState().folders]).toEqual(['C:\\n5']);
+    useDiscardPile.getState().clear();
+    expect(useDiscardPile.getState().folders.size).toBe(0);
+  });
+
+  it('says how many items did not fit', async () => {
+    const all = Array.from({ length: MAX_DISCARD_IDS + 2 }, (_, i) => i + 1);
+    useDiscardPile.getState().add(all.slice(0, MAX_DISCARD_IDS - 1));
+    expect(useDiscardPile.getState().overflow).toBeNull();
+    useDiscardPile.getState().add(all);
+    expect(useDiscardPile.getState().ids).toHaveLength(MAX_DISCARD_IDS);
+    expect(useDiscardPile.getState().overflow).toEqual({ left: 2 });
+    useDiscardPile.getState().updateBatch([MAX_DISCARD_IDS + 1], [1]);
+    expect(useDiscardPile.getState().overflow).toBeNull();
+    // The root never counts: it cannot be selected at all.
+    useDiscardPile.getState().add([0, MAX_DISCARD_IDS + 2]);
+    expect(useDiscardPile.getState().overflow).toEqual({ left: 1 });
+  });
+
   it('closes the confirmation when the queue changes behind it', async () => {
     useDiscardPile.getState().add([4, 5]);
     await useDiscardPile.getState().requestMoveAll();
@@ -373,6 +416,33 @@ describe('the queue and a new scan', () => {
     ]);
     expect(pile()).toMatchObject({ ids: [14, 11], left: null });
     expect(pile().summary?.count).toBe(2);
+  });
+
+  it('still knows that something in it was suggested', async () => {
+    resetSettingsStore({ confirm_before_trash: false });
+    pile().addSuggested([4]);
+    await settle();
+    knows({ 'C:\\n4': 14 });
+    pile().bindScan(2, 'C:');
+    await settle();
+    await pile().requestMoveAll();
+    expect(pile().confirming?.count).toBe(1);
+  });
+
+  it('comes back even if the last item of the interrupted batch is still on its way', async () => {
+    let finish: (value: BatchTrashResult) => void = () => {};
+    api.moveNodesToTrash.mockImplementation(() => new Promise((resolve) => { finish = resolve; }));
+    pile().add([4, 5]);
+    await pile().requestMoveAll();
+    const running = pile().confirmMoveAll();
+    await settle();
+    knows({ 'C:\\n5': 15 });
+    pile().bindScan(2, 'C:');
+    await settle();
+    expect(pile()).toMatchObject({ busy: true, ids: [15] });
+    finish({ moved: [], failed: [], stopped: true, bytes: 0, files: 0, dirs: 0 });
+    await running;
+    expect(pile()).toMatchObject({ busy: false, ids: [15] });
   });
 
   it('says how many items are not in the new scan', async () => {

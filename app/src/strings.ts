@@ -398,6 +398,8 @@ export const strings = {
     `${n} ${one ? 'item is' : 'items are'} not in the new scan and left the cleanup list.`,
   discardCopiesLeft: (n: string, one: boolean) =>
     `${n} ${one ? 'duplicate' : 'duplicates'} left the cleanup list because ${one ? 'it has' : 'they have'} to be compared again.`,
+  discardFull: (max: string, left: string, one: boolean) =>
+    `The cleanup list is full at ${max} items. ${left} ${one ? 'item was' : 'items were'} not added.`,
   discardEmpty: 'Add files or folders from the tree or the map, then move them all at once.',
   addToDiscardPile: 'Add to cleanup',
   removeFromDiscardPile: 'Remove from cleanup',

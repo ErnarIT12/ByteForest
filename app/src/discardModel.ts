@@ -66,9 +66,14 @@ export function addIds(
   return next.length === ids.length ? ids : next;
 }
 
-/** `ids` without `id`; returns `ids` itself when it is not queued. */
-export function removeId(ids: readonly number[], id: number): readonly number[] {
-  return ids.includes(id) ? ids.filter((queued) => queued !== id) : ids;
+/** How many of the `wanted` ids found no room in `next`, which `addIds` made out of them. */
+export function leftOut(
+  next: readonly number[],
+  wanted: readonly number[],
+  rootId: number | null,
+): number {
+  const queued = new Set(next);
+  return new Set(wanted.filter((id) => id !== rootId && !queued.has(id))).size;
 }
 
 /** `ids` without `gone`; returns `ids` itself when none of them is queued. */

@@ -1,10 +1,11 @@
 import { useEffect } from 'react';
-import type { Protection } from '../api';
+import { MAX_DISCARD_IDS, type Protection } from '../api';
 import { lossText, outcomeText } from '../discardModel';
 import { useDiscardPile } from '../discardPile';
 import { foundText } from '../dupesModel';
 import { useDupesSearch } from '../dupesSearch';
 import { useFileActions } from '../fileActions';
+import { formatInt } from '../format';
 import { useAppStore, type AppStore } from '../store';
 import { strings } from '../strings';
 
@@ -12,6 +13,8 @@ const NOTICE_MS = 6000;
 
 const refusalText = ({ name, protection }: { name: string; protection: Protection }) =>
   strings.protectedNotice(name, strings.protectedReason[protection]);
+const overflowText = ({ left }: { left: number }) =>
+  strings.discardFull(formatInt(MAX_DISCARD_IDS), formatInt(left), left === 1);
 const asIs = (text: string) => text;
 
 /** Puts `news` on the notice line, unless `view`, which tells it itself, is open. */
@@ -29,6 +32,7 @@ function useNotice<T>(
 /** Says what happened outside the open view, and clears the notice line after a while. */
 export function useNotices(): void {
   useNotice(useDiscardPile((s) => s.refusal), refusalText, null);
+  useNotice(useDiscardPile((s) => s.overflow), overflowText, null);
   useNotice(useDiscardPile((s) => s.outcome), outcomeText, 'cleanup');
   useNotice(useDiscardPile((s) => s.left), lossText, 'cleanup');
   useNotice(useDupesSearch((s) => s.found), foundText, 'dupes');

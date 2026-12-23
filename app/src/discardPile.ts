@@ -15,7 +15,7 @@ import {
   type TrashProgress,
 } from './api';
 import { recallQueue, rememberQueue, type QueueLoss } from './discardMemory';
-import { addIds, affectsMore, pruneIds, removeId, removeIds, type DiscardOutcome } from './discardModel';
+import { addIds, affectsMore, leftOut, pruneIds, removeIds, type DiscardOutcome } from './discardModel';
 import { refreshDrives } from './drives';
 import { useSettingsStore } from './hooks/useSettings';
 import { canChangeDisk, moveBlockedReason } from './snapshotsModel';
@@ -32,6 +32,10 @@ interface DiscardState {
   summary: DiscardSummary | null;
   /** One file of every duplicate group of which no copy would stay. */
   lastCopyIds: ReadonlySet<number>;
+  /** Paths of the queued folders: whatever lies in one of them goes along. */
+  folders: ReadonlySet<string>;
+  /** Something in the queue was suggested by ByteForest, so it always asks before a move. */
+  suggested: boolean;
   /** What the open confirmation is about: exactly these items move when it is accepted. */
   confirming: DiscardSummary | null;
   /** A batch is being moved. */
@@ -42,11 +46,15 @@ interface DiscardState {
   outcome: DiscardOutcome | null;
   /** The last protected place someone tried to queue; a new object per attempt. */
   refusal: { name: string; protection: Protection } | null;
+  /** How many items had no room when something was added last; a new object per attempt. */
+  overflow: { left: number } | null;
   /** What the last new scan of this location cost the queue. */
   left: QueueLoss | null;
 
   has(id: number): boolean;
   add(ids: readonly number[]): void;
+  /** Queues what the user has taken from the suggestions. */
+  addSuggested(ids: readonly number[]): void;
   remove(id: number): void;
   /** Removes `toRemove` and adds `toAdd` in a single batch refresh. */
   updateBatch(toAdd: readonly number[], toRemove: readonly number[]): void;
@@ -75,8 +83,11 @@ const emptyQueue = {
   idSet: new Set<number>() as ReadonlySet<number>,
   summary: null,
   lastCopyIds: new Set<number>() as ReadonlySet<number>,
+  folders: new Set<string>() as ReadonlySet<string>,
+  suggested: false,
   confirming: null,
   refusal: null,
+  overflow: null,
   left: null,
 };
 const idle = { busy: false, stopping: false, progress: null };
@@ -103,19 +114,47 @@ const dropRefreshes = () => {
   newest = { turn: newest.turn + 1, answer: nothing };
 };
 
+/** The state of a queue of `ids`. An emptied one starts anew. */
+const queueOf = (ids: readonly number[]) => ({
+  ids,
+  idSet: new Set(ids),
+  ...(ids.length === 0 && { suggested: false }),
+});
+
 export const useDiscardPile = create<DiscardState>()((set, get) => {
   const setIds = (ids: readonly number[]) => {
     if (ids === get().ids) return;
     // An open confirmation is about the queue as it was.
-    set({ ids, idSet: new Set(ids), confirming: null });
+    set({ ...queueOf(ids), confirming: null });
     void get().refresh();
+  };
+
+  /** Takes `gone` out of the queue, then puts `wanted` into it as far as there is room. */
+  const replace = (gone: readonly number[], wanted: readonly number[], suggested = false) => {
+    const { ids } = get();
+    const { resultSource, rootId } = useAppStore.getState();
+    // A snapshot view is read-only: nothing in it may be queued for deletion.
+    const fresh = canChangeDisk(resultSource) ? wanted : [];
+    const rest = removeIds(ids, new Set(gone));
+    const next = addIds(rest, fresh, rootId);
+    const left = leftOut(next, fresh, rootId);
+    set({
+      overflow: left > 0 ? { left } : null,
+      ...(suggested && next !== rest && { suggested }),
+    });
+    setIds(next);
+  };
+
+  /** The same on behalf of the user, who cannot change what is being moved. */
+  const change: typeof replace = (...what) => {
+    if (get().scanId !== null && !get().busy) replace(...what);
   };
 
   /** Asks the backend about the queue and drops what it does not list. */
   const describeQueue = async (turn: number): Promise<DiscardSummary | null> => {
     const { scanId, ids } = get();
     if (scanId === null || ids.length === 0) {
-      set({ summary: null, lastCopyIds: emptyQueue.lastCopyIds });
+      set({ summary: null, lastCopyIds: emptyQueue.lastCopyIds, folders: emptyQueue.folders });
       return null;
     }
     // An error means that the scan changed under us; `bindScan` resets the queue.
@@ -127,8 +166,8 @@ export const useDiscardPile = create<DiscardState>()((set, get) => {
     set({
       summary,
       lastCopyIds: new Set(summary.last_copies.map((file) => file.id)),
-      ids: pruned,
-      idSet: pruned === ids ? get().idSet : new Set(pruned),
+      folders: new Set(summary.items.filter((item) => item.is_dir).map((item) => item.path)),
+      ...(pruned !== ids && queueOf(pruned)),
       ...(refused && { refusal: { name: refused.name, protection: refused.protection } }),
     });
     return summary;
@@ -138,7 +177,7 @@ export const useDiscardPile = create<DiscardState>()((set, get) => {
   const bringBack = async (scanId: number, location: string) => {
     const before = await recallQueue(location, scanId);
     if (!before || get().scanId !== scanId) return;
-    setIds(addIds(get().ids, before.ids, useAppStore.getState().rootId));
+    replace([], before.ids, before.suggested);
     if (before.loss.missing + before.loss.copies > 0) set({ left: before.loss });
   };
 
@@ -169,8 +208,7 @@ export const useDiscardPile = create<DiscardState>()((set, get) => {
           useAppStore.getState().applyBatchRemoval(result, chain);
         }
         if (get().scanId === scanId) {
-          const rest = removeIds(get().ids, new Set(result.moved.map((item) => item.id)));
-          set({ ids: rest, idSet: new Set(rest) });
+          set(queueOf(removeIds(get().ids, new Set(result.moved.map((item) => item.id)))));
         }
         outcome = {
           moved: result.moved.length,
@@ -200,26 +238,10 @@ export const useDiscardPile = create<DiscardState>()((set, get) => {
 
     has: (id) => get().idSet.has(id),
 
-    add: (ids) => {
-      if (get().scanId === null || get().busy) return;
-      // A snapshot view is read-only: nothing in it may be queued for deletion.
-      if (!canChangeDisk(useAppStore.getState().resultSource)) return;
-      setIds(addIds(get().ids, ids, useAppStore.getState().rootId));
-    },
-
-    remove: (id) => {
-      if (get().busy) return;
-      setIds(removeId(get().ids, id));
-    },
-
-    updateBatch: (toAdd, toRemove) => {
-      if (get().scanId === null || get().busy) return;
-      let next = toRemove.length > 0 ? removeIds(get().ids, new Set(toRemove)) : get().ids;
-      if (toAdd.length > 0 && canChangeDisk(useAppStore.getState().resultSource)) {
-        next = addIds(next, toAdd, useAppStore.getState().rootId);
-      }
-      setIds(next);
-    },
+    add: (ids) => change([], ids),
+    addSuggested: (ids) => change([], ids, true),
+    remove: (id) => change([id], []),
+    updateBatch: (toAdd, toRemove) => change(toRemove, toAdd),
 
     clear: () => {
       if (get().busy) return;
@@ -230,7 +252,7 @@ export const useDiscardPile = create<DiscardState>()((set, get) => {
     bindScan: (scanId, location) => {
       const shown = get();
       if (shown.scanId === scanId) return;
-      if (shown.location !== null) rememberQueue(shown.location, shown.idSet, shown.summary);
+      if (shown.location !== null) rememberQueue(shown.location, shown);
       dropRefreshes();
       // A batch that is still running ends on its own and reports then.
       set({ ...emptyQueue, idSet: new Set(), scanId, location });
@@ -248,10 +270,11 @@ export const useDiscardPile = create<DiscardState>()((set, get) => {
       if (get().busy || moveBlockedReason(useAppStore.getState())) return;
       const described = await get().refresh();
       if (!described || described.count === 0 || get().busy) return;
-      const { confirm_before_trash } = useSettingsStore.getState().settings;
-      // Losing every copy of a file, or more than the list shows, is worth a question
-      // whatever the setting says.
-      if (confirm_before_trash || described.last_copies_total > 0 || described.items.some(affectsMore)) {
+      // Whatever the setting says, these are worth a question: something that ByteForest chose,
+      // losing every copy of a file, and more than the list shows.
+      const ask = useSettingsStore.getState().settings.confirm_before_trash || get().suggested
+        || described.last_copies_total > 0 || described.items.some(affectsMore);
+      if (ask) {
         set({ confirming: described, outcome: null });
       } else {
         await move(described);
@@ -282,8 +305,8 @@ export function toggleQueued(id: number): void {
   else pile.add([id]);
 }
 
-/** Selects a queued item in the folder tree and the map (like opening a search result). */
-export async function revealQueued(id: number): Promise<void> {
+/** Selects an item in the folder tree and the map (like opening a search result). */
+export async function showInTree(id: number): Promise<void> {
   const scanId = useDiscardPile.getState().scanId;
   if (scanId === null) return;
   try {

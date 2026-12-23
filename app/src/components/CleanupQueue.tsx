@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import type { DiscardItem, FailedItem } from '../api';
 import { lossText, outcomeText } from '../discardModel';
-import { revealQueued, useDiscardPile } from '../discardPile';
+import { showInTree, useDiscardPile } from '../discardPile';
 import { formatBytes, formatInt } from '../format';
 import { useAppStore } from '../store';
 import { strings } from '../strings';
@@ -61,7 +61,7 @@ function QueueList({ items, busy }: { items: readonly DiscardItem[]; busy: boole
           <li key={item.id} className="queue-row">
             <button type="button" className="queue-item" title={item.path}
               aria-label={strings.discardShowItem(item.name, item.path)}
-              onClick={() => void revealQueued(item.id)}>
+              onClick={() => void showInTree(item.id)}>
               <Icon icon={item.is_dir ? Folder : File}
                 className={`kind-icon ${item.is_dir ? 'folder' : 'file'}`} />
               <span className="queue-name">{item.path}</span>
