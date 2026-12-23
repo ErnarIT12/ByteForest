@@ -15,6 +15,7 @@ import {
   type HashProgress,
 } from './api';
 import { DEFAULT_MIN_SIZE, type KeepRule } from './dupesModel';
+import { messageOf } from './problems';
 import { useAppStore } from './store';
 import { strings } from './strings';
 
@@ -95,7 +96,7 @@ export const useDupesSearch = create<DupesSearch>()((set, get) => ({
     try {
       await started;
     } catch (error) {
-      if (get().job?.id === id) set({ job: null, error: String(error) });
+      if (get().job?.id === id) set({ job: null, error: messageOf(error) });
     }
   },
 

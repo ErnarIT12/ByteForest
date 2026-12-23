@@ -10,6 +10,7 @@ import {
 import { useDiscardPile } from '../discardPile';
 import { oldestFirst, planAutoSelect, type Keep } from '../dupesModel';
 import { useDupesSearch } from '../dupesSearch';
+import { messageOf } from '../problems';
 import { useAppStore } from '../store';
 import { useIncludeHiddenDefault } from './useSettings';
 
@@ -68,7 +69,7 @@ export function useDuplicates(scanId: number) {
           if (alive) setAnswer({ scanId, key, info, result });
         },
         (error: unknown) => {
-          if (alive) setAnswer({ scanId, key, error: String(error) });
+          if (alive) setAnswer({ scanId, key, error: messageOf(error) });
         },
       );
     }, delay);

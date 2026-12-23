@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { topChanges, type ChangeEntry, type ChangeList } from '../api';
 import { changesSummary, deltaCell } from '../diffView';
 import { formatBytes, formatDelta, formatInt } from '../format';
+import { messageOf } from '../problems';
 import { useAppStore } from '../store';
 import { strings } from '../strings';
 
@@ -58,7 +59,7 @@ export function ChangesList({ scanId, active, first, onOpen, opening, navigation
     let alive = true;
     topChanges(scanId, LIMIT).then(
       (list) => { if (alive) setLoaded({ key, list }); },
-      (error: unknown) => { if (alive) setLoaded({ key, error: String(error) }); },
+      (error: unknown) => { if (alive) setLoaded({ key, error: messageOf(error) }); },
     );
     return () => { alive = false; };
   }, [active, comparing, current, key, scanId]);

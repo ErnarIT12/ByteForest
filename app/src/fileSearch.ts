@@ -12,6 +12,7 @@ import {
   type SearchResults,
   type SearchSort,
 } from './api';
+import { messageOf } from './problems';
 import {
   FOLDER_KINDS,
   FOLDER_KIND_IDS,
@@ -98,7 +99,7 @@ export const useFileSearch = create<FileSearch>()((set, get) => {
       answer = { found: { ...await searchFiles(scanId, filter), kind, sort }, error: null };
     } catch (error) {
       // Without a question the same one is asked again next time.
-      answer = { found: null, error: String(error), question: '' };
+      answer = { found: null, error: messageOf(error), question: '' };
     }
     const now = get();
     if (now.question !== question) return;

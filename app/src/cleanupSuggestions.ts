@@ -4,6 +4,7 @@
  */
 import { create } from 'zustand';
 import { cleanupSuggestions, type CleanupGroup, type CleanupRule } from './api';
+import { messageOf } from './problems';
 
 interface SuggestionsState {
   /** The result that was asked about last, and the state of its tree. */
@@ -28,7 +29,7 @@ export const useSuggestions = create<SuggestionsState>()((set, get) => {
     try {
       answer = { groups: await cleanupSuggestions(scanId), error: null };
     } catch (error) {
-      answer = { groups: null, error: String(error) };
+      answer = { groups: null, error: messageOf(error) };
     }
     const now = get();
     if (now.scanId === scanId && now.generation === generation) set(answer);

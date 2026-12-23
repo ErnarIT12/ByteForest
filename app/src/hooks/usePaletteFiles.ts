@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { searchFiles, type SearchKind, type SearchResults } from '../api';
 import { enoughToSearch } from '../paletteModel';
+import { messageOf } from '../problems';
 import { useAppStore } from '../store';
 
 /** Pause in typing before the search starts. */
@@ -44,7 +45,7 @@ export function usePaletteFiles(text: string) {
           if (wanted) setLast({ to: question, files: { scanId, name, found: { folders, files } }, error: null });
         },
         (error: unknown) => {
-          if (wanted) setLast({ to: question, files: null, error: String(error) });
+          if (wanted) setLast({ to: question, files: null, error: messageOf(error) });
         },
       );
     }, TYPING_MS);
