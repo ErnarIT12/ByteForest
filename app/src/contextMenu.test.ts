@@ -137,6 +137,13 @@ describe('deleteKeyIntent', () => {
     expect(deleteKeyIntent({ key: 'Delete', shiftKey: true, repeat: true })).toBeNull();
     expect(deleteKeyIntent({ key: 'Delete', shiftKey: false, repeat: true })).toBeNull();
   });
+  it('asks to trash on Cmd+Backspace too, since many Macs have no Delete key', () => {
+    const press = { key: 'Backspace', shiftKey: false, metaKey: true };
+    expect(deleteKeyIntent(press)).toBe('trash');
+    expect(deleteKeyIntent({ ...press, repeat: true })).toBeNull();
+    expect(deleteKeyIntent({ ...press, shiftKey: true })).toBeNull();
+    expect(deleteKeyIntent({ ...press, altKey: true })).toBeNull();
+  });
   it('ignores other keys and modified Delete', () => {
     expect(deleteKeyIntent({ key: 'Backspace', shiftKey: false })).toBeNull();
     expect(deleteKeyIntent({ key: 'Delete', shiftKey: false, ctrlKey: true })).toBeNull();
