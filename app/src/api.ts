@@ -133,6 +133,8 @@ export interface ScanProgress {
   dirs: number;
   bytes: number;
   phase: Phase;
+  /** How much of the scan is done, from 0 to 1; null when nothing tells. */
+  share: number | null;
 }
 
 export interface ScanStats {

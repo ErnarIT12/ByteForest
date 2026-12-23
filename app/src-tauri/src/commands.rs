@@ -19,6 +19,7 @@ use bf_scan::{CancelToken, ScanError, ScanRoot, ScanStats, VolumeSummary, native
 use serde::Serialize;
 use tauri::{AppHandle, Emitter, Manager, State};
 
+use crate::autosnap::{self, FinishedScan};
 use crate::dialogs::file_dialog;
 use crate::dto::{
     BaselineInfo, ChangesDto, ExcludedInfo, NodeViewDto, ScanDone, ScanErrorEvent,
@@ -420,7 +421,8 @@ fn run_scan(app: AppHandle, scan_id: u64, root: ScanRoot, token: CancelToken, se
     let label = scan_label(&root);
     let outcome = catch_unwind(AssertUnwindSafe(|| {
         let real_root = real_root(&root);
-        let result = bf_scan::scan_auto(&root, None, &progress, &token);
+        let expected = autosnap::items_of_last_scan(&app, &label);
+        let result = bf_scan::scan_auto(&root, expected, &progress, &token);
         // What changed during the scan counts too.
         let settings = match store::load_default_path() {
             Ok(now) if !now.damaged => now.settings,
@@ -470,11 +472,16 @@ fn finish_scan(
 ) {
     match result {
         Ok((mut tree, mut stats)) if !token.is_cancelled() => {
+            let seen = stats.files.saturating_add(stats.dirs);
             let excluded = exclude_from_scan(&mut tree, &mut stats, &label, &settings.exclusions);
             let tree = Arc::new(tree);
-            let for_autosave = Arc::clone(&tree);
-            let autosave_label = label.clone();
             let finished_unix_ms = unix_ms_now();
+            let to_save = FinishedScan {
+                tree: Arc::clone(&tree),
+                target: label.clone(),
+                finished_unix_ms,
+                seen,
+            };
             let mut stored = false;
             let root = tree.view(tree.root());
             tracing::info!(
@@ -503,13 +510,8 @@ fn finish_scan(
             });
             // A superseded or cancelled scan stores nothing and is not saved either.
             if stored && settings.auto_snapshot_keep > 0 {
-                crate::autosnap::spawn_auto_save(
-                    app.clone(),
-                    for_autosave,
-                    autosave_label,
-                    finished_unix_ms,
-                    usize::from(settings.auto_snapshot_keep),
-                );
+                let keep = usize::from(settings.auto_snapshot_keep);
+                autosnap::spawn_auto_save(app.clone(), to_save, keep);
             }
         }
         Ok(_) | Err(ScanError::Cancelled) => {

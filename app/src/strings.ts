@@ -212,6 +212,7 @@ export const strings = {
   emptyChooseLocation: 'Choose a folder below or select a drive in the sidebar.',
   volumeAvailable: 'Available',
   scanningTitle: (drive: string) => `Scanning ${drive}`,
+  scanProgressLabel: 'Scan progress',
 
   // Tree
   treeLabel: 'Folders and files',

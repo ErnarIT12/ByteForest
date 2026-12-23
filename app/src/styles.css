@@ -434,6 +434,15 @@ main:focus-visible {
 .topbar .settings > .icon-btn { color: var(--text); }
 .topbar .settings > .icon-btn:hover { background: var(--hover); }
 .topbar .progress-text, .topbar .progress-phase { color: var(--text); }
+/* One line high: when space runs out, the clock and then the count wrap out of sight. */
+.topbar .progress-text {
+  flex-flow: row wrap;
+  flex-shrink: 3;
+  min-width: min-content;
+  height: 1.25rem;
+  overflow: hidden;
+  line-height: 1.25rem;
+}
 .topbar-target {
   min-width: 0;
   max-width: 260px;
@@ -467,7 +476,6 @@ main:focus-visible {
   .topbar-controls .fast-scan-button { display: none; }
   .topbar .palette-button { min-width: 0; padding: 0 var(--space-2); }
   .palette-button > span { display: none; }
-  .topbar .progress-text { white-space: normal; line-height: 1.1; }
   .caption-buttons button { width: 36px; }
 }
 .caption-name {
@@ -507,9 +515,19 @@ main:focus-visible {
   white-space: nowrap;
 }
 .progress-phase {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
   color: var(--text);
 }
+/* Two digits wide from the start, so that nothing behind it moves at 10%. */
+.progress-share {
+  display: inline-block;
+  min-width: 3ch;
+  text-align: right;
+}
 .spinner {
+  flex: none;
   width: 14px;
   height: 14px;
   border: 2px solid var(--surface-raised);
@@ -620,6 +638,7 @@ main:focus-visible {
 .crash { display: grid; grid-template-rows: auto minmax(0, 1fr); height: 100%; }
 .empty-card .crash-message { font: 400 0.8125rem/1.25rem var(--mono); user-select: text; }
 .empty-card .progress-text { margin: 12px 0 0; }
+.scan-share { height: 4px; margin-top: 16px; }
 :root:not([data-reduced-motion="true"]) .empty-card,
 :root:not([data-reduced-motion="true"]) .app > .explorer {
   animation: workspace-enter 300ms var(--ease-curve);

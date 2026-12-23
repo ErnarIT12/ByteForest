@@ -8,6 +8,7 @@ import { chooseFolderAndScan } from '../scanController';
 import { formatBytes } from '../format';
 import { scanTargetFor } from '../scanTargets';
 import { strings } from '../strings';
+import { ProgressBar } from './ProgressBar';
 import { ScanButton } from './ScanButton';
 import { ScanProgressText } from './ScanProgressText';
 import { TreeGlyph } from './TreeGlyph';
@@ -25,6 +26,16 @@ export function VolumeUsage({ drive }: { drive: VolumeSummary }) {
         <strong>{formatBytes(free)}</strong>
         <small>{formatBytes(used)} used of {formatBytes(drive.total)}</small>
       </div>
+    </div>
+  );
+}
+
+/** The space for the bar is always there, so that the button below stays in place. */
+function ScanShare() {
+  const share = useAppStore((s) => s.progress?.share ?? null);
+  return (
+    <div className="scan-share">
+      {share !== null && <ProgressBar label={strings.scanProgressLabel} value={share} />}
     </div>
   );
 }
@@ -48,6 +59,7 @@ export function EmptyState() {
             <TreeGlyph size={100} />
             <h1>{strings.scanningTitle(scanTarget ?? '')}</h1>
             <ScanProgressText />
+            <ScanShare />
             <div className="empty-actions">
               <ScanButton />
             </div>
