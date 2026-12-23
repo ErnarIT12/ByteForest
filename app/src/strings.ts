@@ -8,6 +8,7 @@ export const strings = {
   scan: 'Scan',
   rescan: 'Refresh scan',
   cancel: 'Cancel',
+  close: 'Close',
   scanAria: 'Scan the selected drive',
   cancelAria: 'Cancel the running scan',
   phase: {
@@ -117,6 +118,19 @@ export const strings = {
   quitApp: 'Quit ByteForest',
   quitFailed: 'Could not quit ByteForest',
   quitWhileMoving: 'Items are still being moved. Quit again to stop the move and close ByteForest.',
+  shortcutsTitle: 'Keyboard shortcuts',
+  shortcutsDesc: 'Every key that works in ByteForest',
+  shortcutsShow: 'Show shortcuts',
+  shortcutsEverywhere: 'Everywhere',
+  shortcutsInFolders: 'Disk map and folder tree',
+  shortcutsInLists: 'Largest files and Cleanup',
+  shortcutMove: 'Move through the folders',
+  shortcutOpenFolder: 'Open the selected folder',
+  shortcutRow: 'Previous or next row',
+  shortcutTenRows: 'Jump ten rows',
+  shortcutEnds: 'First or last row',
+  shortcutSelect: 'Select a row',
+  shortcutSelectRange: 'Select all rows up to this one',
   /** How the keys are written that have no sign of their own. */
   keyNames: {
     ' ': 'Space',

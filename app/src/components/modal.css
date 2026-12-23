@@ -20,9 +20,9 @@
   overscroll-behavior: contain;
 }
 
-.modal h2 {
+.modal h1 {
   margin: 0 0 8px;
-  font-size: 1rem;
+  font: 500 1rem/1.4 var(--font);
 }
 
 .modal p {

@@ -26,6 +26,7 @@ export {
   HardDrive,
   History,
   House,
+  Keyboard,
   Layers,
   LayoutGrid,
   LogOut,

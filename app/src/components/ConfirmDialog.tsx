@@ -18,7 +18,7 @@ export function ConfirmDialog({ idBase, title, busy, confirmLabel, onCancel, onC
   const cancel = useRef<HTMLButtonElement>(null);
   return (
     <Modal alert labelledBy={`${idBase}-title`} describedBy={`${idBase}-body`} first={cancel} onCancel={onCancel}>
-      <h2 id={`${idBase}-title`}>{title}</h2>
+      <h1 id={`${idBase}-title`}>{title}</h1>
       <div id={`${idBase}-body`}>{children}</div>
       {/* Not `disabled`, which would take the focus away from the button that was pressed. */}
       <div className="modal-actions">

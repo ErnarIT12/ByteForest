@@ -14,6 +14,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - Select a range in Largest files and in the suggestions of Cleanup: tick one row, then another with Shift held. A checkbox above the files selects all rows that are shown.
 - **Back** and **Forward** above every view lead through the views and folders that were shown, also with Alt+← and Alt+→ (⌘[ and ⌘]) and, on Windows, with the side buttons of the mouse. Folders that are gone by then are left out, and nothing is selected on arrival.
 - Shortcuts for every view (Ctrl+1 to Ctrl+6, ⌘1 to ⌘6 on a Mac), for Settings (Ctrl+,), **Choose folder…** (Ctrl+O) and the search in Largest files (Ctrl+F). Tooltips name them.
+- F1 lists all keyboard shortcuts; the list is in Settings › About as well.
 - ⌘⌫ asks to move the selected item to the Trash, as in the Finder. Many Macs have no Delete key.
 - `byteforest suggest` lists what could go in a folder or on a drive: caches, build output, crash dumps, old installers and more, with sizes and paths, also as JSON. It only reads.
 - Drop a folder anywhere on the window to scan it. While it hovers, ByteForest says what will happen; files, several items and network folders are refused with a reason. (Windows does not let anything be dropped while ByteForest runs as administrator.)
