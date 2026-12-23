@@ -48,6 +48,11 @@ interface FileActionsState {
   openMenu(scanId: number, id: number, x: number, y: number): Promise<void>;
   closeMenu(): void;
   runMenuAction(action: MenuAction): void;
+  /**
+   * Does `action` with an item of the result `scanId`. With `ask` a move is confirmed even if
+   * the settings say that it need not be.
+   */
+  act(action: MenuAction, scanId: number, details: NodeDetails, ask?: boolean): void;
   /** Shows a node in Finder or File Explorer. */
   reveal(scanId: number, id: number): void;
   /** Opens the confirmation dialog for moving `id` to the Recycle Bin / Trash. */
@@ -100,13 +105,13 @@ export const useFileActions = create<FileActionsState>()((set, get) => {
     }
   };
 
-  const trashOrConfirm = async (scanId: number, details: NodeDetails) => {
+  const trashOrConfirm = async (scanId: number, details: NodeDetails, ask = false) => {
     const app = useAppStore.getState();
     if (app.resultScanId !== scanId) return;
     const blocked = moveBlockedReason(app);
     if (blocked) {
       set({ notice: blocked });
-    } else if (useSettingsStore.getState().settings.confirm_before_trash || affectsMore(details)) {
+    } else if (ask || useSettingsStore.getState().settings.confirm_before_trash || affectsMore(details)) {
       set({ confirm: { scanId, details, busy: false } });
     } else {
       await executeTrash(scanId, details);
@@ -137,9 +142,12 @@ export const useFileActions = create<FileActionsState>()((set, get) => {
     runMenuAction: (action) => {
       const menu = get().menu;
       if (!menu) return;
-      const { scanId, details } = menu;
-      const id = details.node.id;
       set({ menu: null });
+      get().act(action, menu.scanId, menu.details);
+    },
+
+    act: (action, scanId, details, ask) => {
+      const id = details.node.id;
       switch (action) {
         case 'open':
           void locateNode(scanId, id).then(
@@ -174,7 +182,7 @@ export const useFileActions = create<FileActionsState>()((set, get) => {
           if (useAppStore.getState().resultScanId === scanId) useDiscardPile.getState().remove(id);
           break;
         case 'trash':
-          void exclusive(() => trashOrConfirm(scanId, details));
+          void exclusive(() => trashOrConfirm(scanId, details, ask));
           break;
       }
     },
