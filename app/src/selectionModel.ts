@@ -42,3 +42,14 @@ export function pickedIn(
     within: inside.size,
   };
 }
+
+/**
+ * The rows that one click with Shift changes: those from the row ticked last, `from`, to the
+ * row `id` in the order `ids`, or `id` alone when `from` is not in the list.
+ */
+export function rangeTo(ids: readonly number[], from: number | null, id: number): readonly number[] {
+  const start = from === null ? -1 : ids.indexOf(from);
+  const end = ids.indexOf(id);
+  if (start < 0 || end < 0) return [id];
+  return ids.slice(Math.min(start, end), Math.max(start, end) + 1);
+}

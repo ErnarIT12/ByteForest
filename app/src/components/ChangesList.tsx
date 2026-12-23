@@ -66,12 +66,12 @@ export function ChangesList({ scanId, active, first, onOpen, opening, navigation
   const list = current?.list;
   const cut = first !== undefined && (list?.changes.length ?? 0) > first;
   return (
-    <section className="file-search changes" aria-label={strings.changesMode}>
-      <p className="file-result-summary" role="status">
+    <section className="changes" aria-label={strings.changesMode}>
+      <p className="changes-summary" role="status">
         {opening ? strings.searchLocating : !current ? strings.changesLoading : list && changesSummary(list)}
       </p>
       {(navigationError || current?.error) && (
-        <p className="file-result-summary" role="alert">
+        <p className="changes-summary" role="alert">
           {navigationError || `${strings.changesFailed}: ${current?.error}`}
         </p>
       )}

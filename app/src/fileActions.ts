@@ -47,6 +47,8 @@ interface FileActionsState {
   openMenu(scanId: number, id: number, x: number, y: number): Promise<void>;
   closeMenu(): void;
   runMenuAction(action: MenuAction): void;
+  /** Shows a node in Finder or File Explorer. */
+  reveal(scanId: number, id: number): void;
   /** Opens the confirmation dialog for moving `id` to the Recycle Bin / Trash. */
   requestTrash(scanId: number, id: number): Promise<void>;
   cancelTrash(): void;
@@ -175,6 +177,8 @@ export const useFileActions = create<FileActionsState>()((set, get) => {
           break;
       }
     },
+
+    reveal: (scanId, id) => void perform(scanId, id, revealNodeInFileManager),
 
     requestTrash: async (scanId, id) => {
       const blocked = moveBlockedReason(useAppStore.getState());

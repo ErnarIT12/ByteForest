@@ -1,7 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { setTreemapColorMode, useTreemapColorMode } from '../hooks/useTreemapColorMode';
 import { locateNode, type ChangeEntry, type LocationStep, type NodeView } from '../api';
-import { formatBytes, formatInt } from '../format';
 import { useAppStore } from '../store';
 import { Breadcrumbs } from './Breadcrumbs';
 import { ChangesList } from './ChangesList';
@@ -10,8 +9,9 @@ import { SnapshotBanner } from './SnapshotBanner';
 import { HistoryView } from './HistoryView';
 import { CleanupView } from './CleanupView';
 import { DuplicatesView } from './DuplicatesView';
-import { FileSearch } from './FileSearch';
+import { FilesView } from './FilesView';
 import { NodeDetailsPanel } from './NodeDetailsPanel';
+import { ScanTotals } from './ScanTotals';
 import { strings } from '../strings';
 import { MapViewToggle } from './MapViewToggle';
 import { Splitter } from './Splitter';
@@ -58,15 +58,13 @@ export function Explorer({ root, scanId, split, onSplitChange }: {
 }) {
   const [treeShare, setTreeShare] = useState(0.43);
   const view = useAppStore((s) => s.resultView);
-  const search = view === 'files';
   const comparing = useAppStore((s) => s.baseline !== null);
   const colorMode = useTreemapColorMode();
-  const presetSeq = useAppStore((s) => s.searchPreset?.seq ?? 0);
   const revealSeq = useAppStore((s) => (s.reveal?.showTree ? s.reveal.seq : 0));
 
-  // Keyed local state resets cleanly when the view, search preset, or reveal request changes
-  // without calling `setState` synchronously during render.
-  const resetKey = `${presetSeq}:${revealSeq}`;
+  // Keyed local state resets cleanly when the view or the reveal request changes without
+  // calling `setState` synchronously during render.
+  const resetKey = String(revealSeq);
   const navKey = `${view}:${resetKey}`;
   const [mapOnlyState, setMapOnlyState] = useState({ key: resetKey, value: false });
   const [changesState, setChangesState] = useState({ key: resetKey, value: false });
@@ -89,25 +87,17 @@ export function Explorer({ root, scanId, split, onSplitChange }: {
   // The Changes view only exists while comparing.
   const changes = changesMode && comparing;
   // The list of changes takes the room of the details, which are about one item of the tree.
-  const inspecting = !search && !mapOnly && !changes;
+  const inspecting = !mapOnly && !changes;
 
   // Drops a pending "locate file" request so it cannot switch the pane back.
   useEffect(() => {
     request.current += 1;
-  }, [presetSeq, view]);
+  }, [view]);
 
-  const showSearch = (value: boolean) => {
+  const showPane = (list: 'tree' | 'changes') => {
     request.current += 1;
     setNavState({ key: navKey, opening: false, error: null });
-    useAppStore.setState({ resultView: value ? 'files' : 'map' });
-    setChangesMode(false);
-  };
-
-  const showChanges = () => {
-    request.current += 1;
-    setNavState({ key: navKey, opening: false, error: null });
-    useAppStore.setState({ resultView: 'map' });
-    setChangesMode(true);
+    setChangesMode(list === 'changes');
   };
 
   const openResult = async (
@@ -138,6 +128,10 @@ export function Explorer({ root, scanId, split, onSplitChange }: {
     change.status === 'removed' ? useAppStore.getState().showFolder : undefined,
   );
 
+  if (view === 'files') return (
+    <FilesView scanId={scanId} root={root} opening={opening} navigationError={error}
+      onOpen={(id) => void openResult(id)} />
+  );
   if (view === 'dupes') return (
     <DuplicatesView key={scanId} scanId={scanId} root={root} onOpen={(id) => void openResult(id)}
       opening={opening} navigationError={error} />
@@ -148,23 +142,19 @@ export function Explorer({ root, scanId, split, onSplitChange }: {
   if (view === 'cleanup') return <CleanupView scanId={scanId} />;
   return (
     <main
-      className={search ? "explorer files-expanded" : mapOnly ? "explorer map-expanded" : "explorer"}
+      className={mapOnly ? 'explorer map-expanded' : 'explorer'}
       // Flexible tracks share the width split : (1 - split) whatever the content; the
       // minimums keep both panes usable in a narrow window.
-      style={{ gridTemplateColumns: search || mapOnly ? 'minmax(0, 1fr)' : `minmax(300px, ${split}fr) 8px minmax(300px, ${1 - split}fr)`,
-        gridTemplateRows: search || mapOnly ? undefined
+      style={{ gridTemplateColumns: mapOnly ? 'minmax(0, 1fr)' : `minmax(300px, ${split}fr) 8px minmax(300px, ${1 - split}fr)`,
+        gridTemplateRows: mapOnly ? undefined
           : inspecting ? `auto minmax(110px, ${treeShare}fr) 8px minmax(100px, ${1 - treeShare}fr)`
             : 'auto minmax(0, 1fr)' }}
     >
       <header className="scan-heading">
-        <h1 title={root.name}>{search ? 'Largest files' : root.name}</h1>
-        <dl className="scan-totals">
-          <div><dt>Scanned</dt><dd>{formatBytes(root.size)}</dd></div>
-          <div><dt>Files</dt><dd>{formatInt(root.files)}</dd></div>
-          <div><dt>Folders</dt><dd>{formatInt(root.dirs)}</dd></div>
-        </dl>
+        <h1 title={root.name}>{root.name}</h1>
+        <ScanTotals root={root} />
       </header>
-      {!search && <section className="map-panel">
+      <section className="map-panel">
         <div className="map-toolbar">
           <MapViewToggle />
           <Breadcrumbs />
@@ -182,30 +172,26 @@ export function Explorer({ root, scanId, split, onSplitChange }: {
         {colorMode === 'category' && <TreemapLegend />}
         {comparing && <DiffLegend />}
         <DiskMapCanvas />
-      </section>}
-      {!search && !mapOnly && <Splitter value={split} min={0.45} max={0.82} onChange={onSplitChange} />}
-      <section id="result-browser" hidden={mapOnly && !search} className="explorer-sidebar" aria-label="Scan results">
+      </section>
+      {!mapOnly && <Splitter value={split} min={0.45} max={0.82} onChange={onSplitChange} />}
+      <section id="result-browser" hidden={mapOnly} className="explorer-sidebar" aria-label="Scan results">
         <SnapshotBanner />
         <CompareBanner />
-        {!search && <div className="explorer-modes" role="group" aria-label="Result view">
-          <button type="button" ref={treeButton} aria-pressed={!search && !changes} onClick={() => showSearch(false)}>Tree</button>
+        <div className="explorer-modes" role="group" aria-label="Result view">
+          <button type="button" ref={treeButton} aria-pressed={!changes} onClick={() => showPane('tree')}>Tree</button>
           {comparing && (
-            <button type="button" aria-pressed={changes} onClick={showChanges}>{strings.changesMode}</button>
+            <button type="button" aria-pressed={changes} onClick={() => showPane('changes')}>{strings.changesMode}</button>
           )}
-        </div>}
-        <div className="explorer-view" hidden={search || changes}>
+        </div>
+        <div className="explorer-view" hidden={changes}>
           <TreePanel root={root} scanId={scanId} />
         </div>
-        {!search && changes && (
+        {changes && (
           <div className="explorer-view">
             <ChangesList scanId={scanId} active={changes} opening={opening} navigationError={error}
               onOpen={openChange} />
           </div>
         )}
-        <div className="explorer-view" hidden={!search}>
-          <FileSearch scanId={scanId} active={search} opening={opening} navigationError={error}
-            onOpen={(id) => void openResult(id)} />
-        </div>
       </section>
       {inspecting && <Splitter horizontal value={treeShare} min={0.25} max={0.8} onChange={setTreeShare} />}
       {inspecting && <InspectorPane scanId={scanId} rootId={root.id} scanSize={root.size} />}

@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-const api = vi.hoisted(() => ({ nodeDetails: vi.fn() }));
+const api = vi.hoisted(() => ({ nodeDetails: vi.fn(), revealNodeInFileManager: vi.fn() }));
 vi.mock('./api', async (importOriginal) => ({ ...(await importOriginal<object>()), ...api }));
 
 import { openMenuOn, useFileActions } from './fileActions';
@@ -34,5 +34,15 @@ describe('openMenuOn', () => {
     openMenuOn(null, 7)(click());
     await settle();
     expect(useFileActions.getState().menu).toBeNull();
+  });
+});
+
+describe('reveal', () => {
+  it('names the scan that the row belongs to and tells why it did not work', async () => {
+    api.revealNodeInFileManager.mockRejectedValue('scan results have changed');
+    useFileActions.getState().reveal(1, 7);
+    await settle();
+    expect(api.revealNodeInFileManager).toHaveBeenCalledWith(1, 7);
+    expect(useFileActions.getState().notice).toBe('scan results have changed');
   });
 });

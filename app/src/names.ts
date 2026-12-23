@@ -28,6 +28,13 @@ export function splitPath(path: string): { head: string; parent: string; name: s
   return { head: path.slice(0, cut), parent: path.slice(cut, name), name: path.slice(name) };
 }
 
+/** The folder that `path` is in: `"/home/me/a.txt" → "/home/me"` and `"C:\\a.txt" → "C:\\"`. */
+export function folderOf(path: string): string {
+  const { head, parent } = splitPath(path);
+  const folder = head + parent;
+  return /^(?:[A-Za-z]:\\|\/)$/.test(folder) ? folder : folder.slice(0, -1);
+}
+
 /**
  * The end of `path` with as many whole folders as fit into `max` characters; "…" stands for
  * the rest: `"/home/me/app/target" → "…/app/target"`. The name itself is never cut.

@@ -10,6 +10,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 - **Cleanup** suggests what could go: caches, build output, unfinished downloads, old installers, AI models and more, with sizes and paths, sorted by how much thought it needs. What is safe can be selected all at once, the rest one by one. For what only the system or its own program can remove, such as a hibernation file or a virtual disk, it says how. Nothing is selected in advance, and a selection with suggestions always asks before it moves.
 - The lists in Cleanup can be used with the arrow keys, Page Up and Page Down, Home and End, and the focus stays in the list when an item is taken out.
+- **Largest files** can show only what has not changed for six months, one, two or five years, and sorts by name, last change or size, over everything that matches and not only the rows on screen. For folders the newest change of anything inside counts, so an old project is found wherever it lies.
+- Select a range in Largest files: tick one row, then another with Shift held. A checkbox above the files selects all rows that are shown.
 - `byteforest suggest` lists what could go in a folder or on a drive: caches, build output, crash dumps, old installers and more, with sizes and paths, also as JSON. It only reads.
 - Drop a folder anywhere on the window to scan it. While it hovers, ByteForest says what will happen; files, several items and network folders are refused with a reason. (Windows does not let anything be dropped while ByteForest runs as administrator.)
 - Moving many items to the Recycle Bin / Trash shows how far it is and can be stopped between two items. The rest stays selected.
@@ -21,7 +23,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - Updated Tauri to 2.13 (Rust crates and npm packages together).
 - After moving an item to the Recycle Bin / Trash, its neighbour in the list is selected, so several items can be removed in a row from the keyboard.
 - F5 and Ctrl+R (⌘R) scan the shown location again; on Overview they read the drives again. They never interrupt a scan, a cleanup or a duplicate search.
-- The quick searches in Largest files no longer include `.git`: such a folder holds the history of a project, not something to clean up.
+- Largest files leaves more room for the list. Its filters take one row and the types of files, now with how much there is of each, another. **Files / Folders** switches between the two lists; the quick searches for caches and build folders are filters of the second one. They no longer include `.git`: such a folder holds the history of a project, not something to clean up.
+- The rows in Largest files are one press of Tab away and are walked through with the arrow keys. It used to take hundreds of presses to get past them. Filters, order and place in the list stay when you look at something else, and the filters also after a new scan.
 - Clicking a location whose scan is on screen opens its map instead of scanning it again; the button next to the location rescans it. A click on the location that is being scanned no longer starts the scan over.
 
 ### Fixed

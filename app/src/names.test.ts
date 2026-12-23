@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { shortenPath, spellControls, splitPath } from './names';
+import { folderOf, shortenPath, spellControls, splitPath } from './names';
 
 describe('spellControls', () => {
   it('leaves ordinary names of any script alone', () => {
@@ -14,6 +14,17 @@ describe('spellControls', () => {
     expect(spellControls('a\nb\tc\u0000')).toBe('a[U+000A]b[U+0009]c[U+0000]');
     expect(spellControls('set\u200Bup\u2060.exe\uFEFF')).toBe('set[U+200B]up[U+2060].exe[U+FEFF]');
     expect(spellControls('a\u2028b')).toBe('a[U+2028]b');
+  });
+});
+
+describe('folderOf', () => {
+  it('names the folder of an entry without the separator, unless that is the root itself', () => {
+    expect(folderOf('/home/me/a.txt')).toBe('/home/me');
+    expect(folderOf('/home/a.txt')).toBe('/home');
+    expect(folderOf('/a.txt')).toBe('/');
+    expect(folderOf('C:\\Users\\me\\a.txt')).toBe('C:\\Users\\me');
+    expect(folderOf('C:\\Data\\a.txt')).toBe('C:\\Data');
+    expect(folderOf('C:\\a.txt')).toBe('C:\\');
   });
 });
 

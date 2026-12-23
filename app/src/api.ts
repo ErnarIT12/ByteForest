@@ -202,9 +202,16 @@ export interface FileFilter {
   names?: string[];
   /** Any-of extensions (files only). */
   extensions?: string[];
+  /** Only what had not changed for this many days when it was scanned; a folder with all in it. */
+  unchanged_days?: number;
+  sort?: SearchSort;
+  /** Rows wanted, 1000 at most. With 0 only the totals are of interest. */
+  limit?: number;
 }
 
 export type SearchKind = 'files' | 'folders';
+export type SearchSort =
+  | 'size_desc' | 'size_asc' | 'modified_asc' | 'modified_desc' | 'name_asc' | 'name_desc';
 
 export interface FileMatch {
   id: number;
@@ -213,6 +220,8 @@ export interface FileMatch {
   /** Total size for folders. */
   size: number;
   is_dir: boolean;
+  /** FILETIME of the last change, for a folder of anything in it; 0 when it is unknown. */
+  modified: number;
 }
 
 export interface SearchResults {

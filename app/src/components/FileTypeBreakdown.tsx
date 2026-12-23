@@ -1,8 +1,8 @@
 import { useEffect, useState } from 'react';
 import { folderBreakdown, type Breakdown, type FileCategory } from '../api';
 import { formatBytes, formatInt, formatPercent } from '../format';
+import { openFilesIn } from '../fileSearch';
 import { useEffectiveTheme, useMapPalette } from '../hooks/useSettings';
-import { useAppStore } from '../store';
 import { strings } from '../strings';
 import { categoryColor } from '../metals';
 
@@ -32,8 +32,7 @@ export function FileTypeBreakdown({ scanId, id, name }: { scanId: number; id: nu
 
   const current = loaded?.key === key ? loaded : null;
   const breakdown = current?.breakdown;
-  const search = (filters: { category?: FileCategory; extension?: string }) =>
-    useAppStore.getState().openSearch({ ...filters, under: { id, name } });
+  const search = (only: { category?: FileCategory; extension?: string }) => openFilesIn({ id, name }, only);
   const share = (bytes: number) =>
     breakdown && breakdown.total_bytes > 0 ? (100 * bytes) / breakdown.total_bytes : 0;
 

@@ -16,12 +16,13 @@ function rowOf(target: Element): { row: HTMLElement; index: number } | null {
  * `data-row`, and only the controls of the row `active` get a `tabIndex` of 0.
  *
  * When the row that has the focus goes away, the focus moves to the one that takes its place;
- * `continueAt` names another one, for a control below the list that goes away.
+ * `continueAt` names another one, for a control below the list that goes away. `content` tells
+ * lists apart that are shown one after another: Tab leads to the first row of a new one.
  */
-export function useRowKeys<T extends HTMLElement>(count: number) {
+export function useRowKeys<T extends HTMLElement>(count: number, content = '') {
   const list = useRef<T>(null);
-  const [at, setAt] = useState(0);
-  const active = Math.min(at, Math.max(0, count - 1));
+  const [at, setAt] = useState({ content, index: 0 });
+  const active = at.content === content ? Math.min(at.index, Math.max(0, count - 1)) : 0;
   /** The control that had the focus last: the number of its row and its place in it. */
   const focused = useRef<{ index: number; place: number } | null>(null);
 
@@ -55,7 +56,7 @@ export function useRowKeys<T extends HTMLElement>(count: number) {
         if (!found) return;
         const place = [...found.row.querySelectorAll<Element>(CONTROLS)].indexOf(target);
         focused.current = { index: found.index, place };
-        setAt(found.index);
+        setAt({ content, index: found.index });
       },
       // Not called for a control that React removes: then the user did not leave the list.
       onBlur: () => {

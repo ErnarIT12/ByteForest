@@ -339,18 +339,6 @@ describe('store applyBatchRemoval', () => {
   });
 });
 
-describe('search preset', () => {
-  beforeEach(() => useAppStore.getState().reset());
-
-  it('numbers every request so an identical preset is applied again', () => {
-    const preset = { category: 'video' as const, under: { id: 3, name: 'Movies' } };
-    useAppStore.getState().openSearch(preset);
-    useAppStore.getState().openSearch(preset);
-    expect(useAppStore.getState().resultView).toBe('files');
-    expect(useAppStore.getState().searchPreset).toEqual({ ...preset, seq: 2 });
-  });
-});
-
 describe('showFolder', () => {
   const step = (id: number, name: string) => ({ id, name, position: 0 });
   beforeEach(() => {

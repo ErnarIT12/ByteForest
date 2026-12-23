@@ -298,6 +298,11 @@ export const useDiscardPile = create<DiscardState>()((set, get) => {
   };
 });
 
+/** Adds all `ids` to the pile, or takes them out of it. */
+export function setQueued(ids: readonly number[], on: boolean): void {
+  useDiscardPile.getState().updateBatch(on ? ids : [], on ? [] : ids);
+}
+
 /** Adds `id` to the pile, or removes it when it is queued already. */
 export function toggleQueued(id: number): void {
   const pile = useDiscardPile.getState();
