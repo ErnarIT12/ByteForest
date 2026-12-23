@@ -165,6 +165,8 @@ button.crumb:hover {
   border-radius: 4px;
   border: 1px solid var(--border-strong);
 }
+/* A contrast theme of Windows takes the colors of a page away, but not those of the map. */
+.legend-swatch, .legend-mark { forced-color-adjust: none; }
 .map-hint { color: var(--text-3); font-size: 0.75rem; }
 @media (max-width: 1120px) { .map-hint { display: none; } }
 
