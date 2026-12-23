@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { CleanupGroup, CleanupItem, CleanupRule } from './api';
-import { folderAbove, idsOf, pickedIn, ruleText, sectionsOf } from './cleanupModel';
+import { idsOf, ruleText, sectionsOf } from './cleanupModel';
 
 const item = (id: number, path: string, bytes = 1): CleanupItem => ({
   id, path, bytes, name: path.slice(path.lastIndexOf('/') + 1), is_dir: true, newest: 0,
@@ -38,44 +38,11 @@ describe('sectionsOf', () => {
   });
 });
 
-describe('folderAbove', () => {
-  it('finds the selected folder that an entry lies in, at any depth', () => {
-    const folders = new Set(['/home/me/api', 'C:\\Users\\me']);
-    expect(folderAbove('/home/me/api/target', folders)).toBe('/home/me/api');
-    expect(folderAbove('/home/me/api/a/b/target', folders)).toBe('/home/me/api');
-    expect(folderAbove('C:\\Users\\me\\AppData\\Local\\Temp', folders)).toBe('C:\\Users\\me');
-  });
-
-  it('does not take a similar name, the entry itself or something in it for one', () => {
-    const folders = new Set(['/home/me/api']);
-    expect(folderAbove('/home/me/api-2/target', folders)).toBeNull();
-    expect(folderAbove('/home/me/api', folders)).toBeNull();
-    expect(folderAbove('/home/me', folders)).toBeNull();
-    // Here a backslash belongs to the name.
-    expect(folderAbove('/home/me/api\\target', folders)).toBeNull();
-  });
-});
-
-describe('pickedIn', () => {
-  const three = group([item(1, '/a/one'), item(2, '/a/two'), item(3, '/b/three')]);
-
-  it('counts what is selected and what goes with a selected folder, every item once', () => {
-    expect(pickedIn(three, new Set(), new Set())).toEqual({ total: 3, selected: 0, within: 0 });
-    expect(pickedIn(three, new Set([1, 9]), new Set())).toEqual({ total: 3, selected: 1, within: 0 });
-    expect(pickedIn(three, new Set([3]), new Set(['/a']))).toEqual({ total: 3, selected: 3, within: 2 });
-    expect(pickedIn(three, new Set([1]), new Set(['/a']))).toEqual({ total: 3, selected: 2, within: 2 });
-  });
-
-  it('counts the items of a large group that are not listed', () => {
-    const large = group([item(1, '/a/one')], { ids: [1, 2, 3], count: 3 });
-    expect(idsOf(large)).toEqual([1, 2, 3]);
-    expect(pickedIn(large, new Set([2, 3]), new Set(['/a']))).toEqual({ total: 3, selected: 3, within: 1 });
-  });
-
-  it('counts the listed items of a group that is not taken all at once', () => {
+describe('idsOf', () => {
+  it('names all items of a group that can be taken at once and the listed ones of another', () => {
+    expect(idsOf(group([item(1, '/a/one')], { ids: [1, 2, 3], count: 3 }))).toEqual([1, 2, 3]);
     const review = group([item(1, '/a/one'), item(2, '/a/two')], { level: 'review', rule: 'ai_models' });
     expect(idsOf(review)).toEqual([1, 2]);
-    expect(pickedIn(review, new Set([2]), new Set())).toEqual({ total: 2, selected: 1, within: 0 });
   });
 });
 

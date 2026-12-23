@@ -1,12 +1,13 @@
 import { memo, useId, useMemo, useState } from 'react';
 import type { CleanupGroup, CleanupItem } from '../api';
-import { folderAbove, idsOf, pickedIn, ruleText, type Picked } from '../cleanupModel';
+import { idsOf, ruleText } from '../cleanupModel';
 import { useSuggestions } from '../cleanupSuggestions';
 import { showInTree, useDiscardPile } from '../discardPile';
 import { useFileActions } from '../fileActions';
 import { formatBytes, formatFiletime, formatInt } from '../format';
 import { useRowKeys } from '../hooks/useRowKeys';
 import { spellControls } from '../names';
+import { folderAbove, pickedIn, type Picked } from '../selectionModel';
 import { useAppStore } from '../store';
 import { strings } from '../strings';
 import { Chevron } from './Chevron';
@@ -20,7 +21,7 @@ const PAGE_SIZE = 100;
 function usePicked(groups: readonly CleanupGroup[]): Picked {
   const ids = useDiscardPile((s) => s.idSet);
   const folders = useDiscardPile((s) => s.folders);
-  return useMemo(() => groups.map((group) => pickedIn(group, ids, folders)).reduce(
+  return useMemo(() => groups.map((group) => pickedIn(idsOf(group), group.items, ids, folders)).reduce(
     (sum, one) => ({
       total: sum.total + one.total,
       selected: sum.selected + one.selected,
