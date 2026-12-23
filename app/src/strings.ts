@@ -116,6 +116,7 @@ export const strings = {
   settingsQuitDesc: 'Close ByteForest immediately',
   quitApp: 'Quit ByteForest',
   quitFailed: 'Could not quit ByteForest',
+  quitWhileMoving: 'Items are still being moved. Quit again to stop the move and close ByteForest.',
   /** How the keys are written that have no sign of their own. */
   keyNames: {
     ' ': 'Space',
