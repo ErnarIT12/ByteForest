@@ -277,6 +277,8 @@ export interface TrashResult {
   dirs: number;
   /** Parent of the removed node. */
   parent: number;
+  /** The neighbour in the parent's size order; null when the folder is empty now. */
+  next: number | null;
 }
 /** Moves a node to the Recycle Bin / Trash; the path is resolved by the backend from the tree. */
 export const moveNodeToTrash = (scanId: number, node: number) =>

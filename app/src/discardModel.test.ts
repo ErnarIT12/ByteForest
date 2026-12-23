@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { addIds, pruneIds, removeId, removeIds, survivingSelection } from './discardModel';
+import { addIds, pruneIds, removeId, removeIds } from './discardModel';
 
 describe('addIds', () => {
   it('appends new ids once and keeps the order', () => {
@@ -47,17 +47,5 @@ describe('pruneIds', () => {
 
   it('empties the queue for an empty summary', () => {
     expect(pruneIds([1, 2], { items: [] })).toEqual([]);
-  });
-});
-
-describe('survivingSelection', () => {
-  it('picks the node above the first removed link', () => {
-    expect(survivingSelection([0, 4, 8, 12], new Set([8]))).toBe(4);
-    expect(survivingSelection([0, 4, 8, 12], new Set([12, 4]))).toBe(0);
-  });
-
-  it('is null when nothing on the chain was removed or the chain is unknown', () => {
-    expect(survivingSelection([0, 4], new Set([9]))).toBeNull();
-    expect(survivingSelection(null, new Set([4]))).toBeNull();
   });
 });

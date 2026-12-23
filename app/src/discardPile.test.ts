@@ -213,6 +213,26 @@ describe('trash confirmations', () => {
     expect(api.moveNodesToTrash).toHaveBeenCalledWith(1, [4, 5]);
   });
 
+  it('ignores a second request while the first one is still running', async () => {
+    resetSettingsStore({ confirm_before_trash: false });
+    api.nodeDetails.mockImplementation((_scan: number, id: number) =>
+      Promise.resolve({ node: { ...root, id }, path: 'C:\\demo' }));
+    let finish: (result: unknown) => void = () => {};
+    api.moveNodeToTrash.mockImplementation(() => new Promise((resolve) => { finish = resolve; }));
+    const first = useFileActions.getState().requestTrash(1, 4);
+    await settle();
+    await useFileActions.getState().requestTrash(1, 5);
+    expect(api.moveNodeToTrash).toHaveBeenCalledTimes(1);
+    finish({ bytes: 1, files: 1, dirs: 0, parent: 0, next: null });
+    await first;
+    // Free again once the first move is over.
+    void useFileActions.getState().requestTrash(1, 5);
+    await settle();
+    expect(api.moveNodeToTrash).toHaveBeenCalledTimes(2);
+    finish({ bytes: 1, files: 1, dirs: 0, parent: 0, next: null });
+    await settle();
+  });
+
   for (const confirm of [true, false]) {
     for (const source of ['menu', 'shortcut']) {
       it(`${source} respects confirm_before_trash=${confirm}`, async () => {

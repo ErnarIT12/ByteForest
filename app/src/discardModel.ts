@@ -42,17 +42,3 @@ export function pruneIds(
   const alive = new Set(summary.items.map((item) => item.id));
   return ids.every((id) => alive.has(id)) ? ids : ids.filter((id) => alive.has(id));
 }
-
-/**
- * The selection after removing `removed` nodes. `chain` is the path root..selection taken
- * before the removal: the node just above the first removed link survives. Null when the
- * selection is unaffected or unknown.
- */
-export function survivingSelection(
-  chain: readonly number[] | null,
-  removed: ReadonlySet<number>,
-): number | null {
-  if (!chain) return null;
-  const hit = chain.findIndex((id) => removed.has(id));
-  return hit > 0 ? chain[hit - 1] : null;
-}

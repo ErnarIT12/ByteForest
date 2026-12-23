@@ -159,7 +159,7 @@ export const useDiscardPile = create<DiscardState>()((set, get) => {
       if (scanId === null || !summary || summary.count === 0 || busy) return;
       set({ busy: true });
       const nodes = summary.items.map((item) => item.id);
-      // The path root..selection, to find a surviving ancestor if the selection disappears.
+      // The path root..selection, to tell whether the selection goes with something above it.
       const selected = useAppStore.getState().selectedId;
       let chain: number[] | null = null;
       if (selected !== null) {
