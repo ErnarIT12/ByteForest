@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { folderLabel, locationOf, scanTargetFor } from './scanTargets';
+import { driveName, folderLabel, locationOf, scanTargetFor } from './scanTargets';
 
 describe('scanTargetFor', () => {
   it('turns a drive letter into a drive root', () => {
@@ -19,6 +19,20 @@ describe('locationOf', () => {
     expect(locationOf('c:\\')).toBe('C');
     expect(locationOf('C:\\Users\\me')).toBe('C:\\Users\\me');
     expect(locationOf('/Volumes/Data')).toBe('/Volumes/Data');
+  });
+});
+
+describe('driveName', () => {
+  const drive = { label: '', fs: 'NTFS', total: 1000, free: 100 };
+
+  it('names a drive by its letter and label', () => {
+    expect(driveName({ ...drive, letter: 'C', label: 'System' })).toBe('C: System');
+    expect(driveName({ ...drive, letter: 'D' })).toBe('D:');
+  });
+
+  it('names a volume without a letter by its label or folder', () => {
+    expect(driveName({ ...drive, path: '/', label: 'Macintosh HD' })).toBe('Macintosh HD');
+    expect(driveName({ ...drive, path: '/Volumes/Work' })).toBe('Work');
   });
 });
 
