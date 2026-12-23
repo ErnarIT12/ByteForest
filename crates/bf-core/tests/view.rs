@@ -269,14 +269,14 @@ fn largest_files_searches_the_whole_tree_with_a_bounded_result() {
         min_size: 50,
         ..Default::default()
     };
-    let found = tree.largest_files(&filter, 1);
+    let found = tree.search(&filter, 1);
     let (total, hits) = (found.total, found.ids);
     assert_eq!(total, 2);
     assert_eq!(tree.name(hits[0]), "Backup-é.ZIP");
-    let none = tree.largest_files(&filter, 0);
+    let none = tree.search(&filter, 0);
     assert_eq!((none.total, none.ids), (2, Vec::new()));
 
-    let top = tree.largest_files(&bf_core::FileFilter::default(), 3).ids;
+    let top = tree.search(&bf_core::FileFilter::default(), 3).ids;
     assert_eq!(
         top.iter()
             .map(|&id| tree.total(id).size)

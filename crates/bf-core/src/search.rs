@@ -1,6 +1,6 @@
 //! Search for files and folders in the whole tree.
 
-use std::cmp::Reverse;
+use std::cmp::{Ordering, Reverse};
 use std::collections::BinaryHeap;
 use std::path::Path;
 
@@ -9,6 +9,7 @@ use serde::Deserialize;
 use crate::category::{FileCategory, category_of};
 use crate::flags::NodeFlags;
 use crate::tree::{NodeId, Tree};
+use crate::view::cmp_names_ignoring_case;
 
 /// What a search looks for.
 #[derive(Deserialize, Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -19,6 +20,20 @@ pub enum SearchKind {
     Files,
     /// Outermost folders, sized by their whole subtree.
     Folders,
+}
+
+/// Which matches come first. Equal ones follow by size, the largest first.
+#[derive(Deserialize, Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[serde(rename_all = "snake_case")]
+pub enum SearchSort {
+    #[default]
+    SizeDesc,
+    /// What has not changed for the longest time first, without a known date last.
+    ModifiedAsc,
+    /// The latest change first, without a known date last.
+    ModifiedDesc,
+    /// Case-insensitive name, A to Z.
+    NameAsc,
 }
 
 /// Search filters over the entire tree.
@@ -45,28 +60,70 @@ pub struct FileFilter {
     /// Any-of extensions (files only), with or without a leading dot.
     #[serde(default)]
     pub extensions: Vec<String>,
+    /// Only what was last changed before this FILETIME, a folder with everything inside. What
+    /// has no known date is left out.
+    #[serde(skip)]
+    pub changed_before: Option<i64>,
+    #[serde(default)]
+    pub sort: SearchSort,
 }
 
-/// Result of [`Tree::largest_files`].
+/// Result of [`Tree::search`].
 #[derive(Debug, Default, PartialEq, Eq)]
 pub struct SearchOutcome {
     /// Number of matches.
     pub total: usize,
     /// Sum of the sizes of all matches, not only the returned ones.
     pub total_bytes: u64,
-    /// The largest matches, biggest first.
+    /// The matches that come first in the wanted order.
     pub ids: Vec<NodeId>,
 }
 
-/// Keeps the `limit` largest matches and totals over all of them.
-struct Collector {
+/// Where a match stands in the wanted order: what is smaller comes first. All ranks of one
+/// search are of the same kind.
+#[derive(PartialEq, Eq, PartialOrd, Ord)]
+enum Rank<'a> {
+    /// The size alone decides.
+    Size,
+    /// `true` for an unknown date, which comes last.
+    Oldest(bool, i64),
+    /// An unknown date is 0 and comes last by itself.
+    Newest(Reverse<i64>),
+    Name(IgnoringCase<'a>),
+}
+
+struct IgnoringCase<'a>(&'a str);
+
+impl Ord for IgnoringCase<'_> {
+    fn cmp(&self, other: &Self) -> Ordering {
+        cmp_names_ignoring_case(self.0, other.0)
+    }
+}
+
+impl PartialOrd for IgnoringCase<'_> {
+    fn partial_cmp(&self, other: &Self) -> Option<Ordering> {
+        Some(self.cmp(other))
+    }
+}
+
+impl PartialEq for IgnoringCase<'_> {
+    fn eq(&self, other: &Self) -> bool {
+        self.cmp(other).is_eq()
+    }
+}
+
+impl Eq for IgnoringCase<'_> {}
+
+/// Keeps the `limit` matches that come first and totals over all of them.
+struct Collector<'a> {
     limit: usize,
     total: usize,
     total_bytes: u64,
-    heap: BinaryHeap<Reverse<(u64, Reverse<u32>)>>,
+    /// The last of the kept matches is on top.
+    heap: BinaryHeap<(Rank<'a>, Reverse<u64>, u32)>,
 }
 
-impl Collector {
+impl<'a> Collector<'a> {
     fn new(limit: usize) -> Self {
         Self {
             limit,
@@ -76,14 +133,16 @@ impl Collector {
         }
     }
 
-    fn push(&mut self, raw: u32, size: u64) {
+    fn push(&mut self, raw: u32, size: u64, rank: Rank<'a>) {
         self.total += 1;
         self.total_bytes = self.total_bytes.saturating_add(size);
-        let key = Reverse((size, Reverse(raw)));
+        let found = (rank, Reverse(size), raw);
         if self.heap.len() < self.limit {
-            self.heap.push(key);
-        } else if self.heap.peek().is_some_and(|smallest| key < *smallest) {
-            *self.heap.peek_mut().expect("heap with an existing minimum") = key;
+            self.heap.push(found);
+        } else if let Some(mut last) = self.heap.peek_mut()
+            && found < *last
+        {
+            *last = found;
         }
     }
 
@@ -95,7 +154,7 @@ impl Collector {
                 .heap
                 .into_sorted_vec()
                 .into_iter()
-                .map(|Reverse((_, Reverse(raw)))| NodeId(raw))
+                .map(|(_, _, raw)| NodeId(raw))
                 .collect(),
         }
     }
@@ -129,8 +188,8 @@ fn extension_in(ext: &str, wanted: &[String]) -> bool {
 
 impl Tree {
     /// Finds files (or outermost folders) matching `filter`: the exact count, the summed
-    /// size of every match, and the `limit` largest.
-    pub fn largest_files(&self, filter: &FileFilter, limit: usize) -> SearchOutcome {
+    /// size of every match, and the first `limit` of them in the order `filter.sort`.
+    pub fn search(&self, filter: &FileFilter, limit: usize) -> SearchOutcome {
         let name = filter.name.trim().to_lowercase();
         let mut extensions: Vec<String> = filter
             .extensions
@@ -151,6 +210,12 @@ impl Tree {
             (names.is_empty() || names.iter().any(|n| n.eq_ignore_ascii_case(filename)))
                 && contains_lowercase(filename, &name)
         };
+        let rank = |id: NodeId, changed: i64| match filter.sort {
+            SearchSort::SizeDesc => Rank::Size,
+            SearchSort::ModifiedAsc => Rank::Oldest(changed == 0, changed),
+            SearchSort::ModifiedDesc => Rank::Newest(Reverse(changed)),
+            SearchSort::NameAsc => Rank::Name(IgnoringCase(self.name(id))),
+        };
         let mut out = Collector::new(limit);
         let under = match filter.under {
             None => None,
@@ -160,8 +225,14 @@ impl Tree {
             Some(_) => return out.finish(),
         };
         if filter.kind == SearchKind::Folders {
+            // Looking up the latest change reads the whole folder.
+            let needs_dates = filter.changed_before.is_some()
+                || matches!(
+                    filter.sort,
+                    SearchSort::ModifiedAsc | SearchSort::ModifiedDesc
+                );
             // Explicit stack: trees can be very deep. A match is not descended into, so only
-            // the outermost match of a nested chain counts.
+            // the outermost match of a nested chain counts, and no folder is read twice.
             let mut stack: Vec<u32> = match under {
                 Some(under) => vec![under],
                 None => self.children_raw(0).collect(),
@@ -173,10 +244,19 @@ impl Tree {
                     continue;
                 }
                 let size = self.total(id).size;
-                if size >= filter.min_size && name_ok(self.name(id)) {
-                    out.push(raw, size);
-                } else {
+                if size < filter.min_size || !name_ok(self.name(id)) {
                     stack.extend(self.children_raw(raw));
+                    continue;
+                }
+                let (changed, all_known) = match needs_dates {
+                    true => self.latest_change(id),
+                    false => (0, true),
+                };
+                if filter
+                    .changed_before
+                    .is_none_or(|before| all_known && changed < before)
+                {
+                    out.push(raw, size, rank(id, changed));
                 }
             }
             return out.finish();
@@ -186,6 +266,13 @@ impl Tree {
             let size = self.size[id.idx()];
             let flags = self.flags(id);
             if flags.intersects(NodeFlags::DIR | NodeFlags::REMOVED) || size < filter.min_size {
+                return;
+            }
+            let changed = self.mtime(id).max(0);
+            if filter
+                .changed_before
+                .is_some_and(|before| changed == 0 || changed >= before)
+            {
                 return;
             }
             let filename = self.name(id);
@@ -206,7 +293,7 @@ impl Tree {
             {
                 return;
             }
-            out.push(raw, size);
+            out.push(raw, size, rank(id, changed));
         };
         match under {
             None => (1..self.len() as u32).for_each(&mut consider),

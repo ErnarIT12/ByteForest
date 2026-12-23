@@ -653,7 +653,7 @@ pub async fn search_files(
 ) -> Result<SearchResults, String> {
     let tree = current_tree(&state, Some(scan_id))?;
     tauri::async_runtime::spawn_blocking(move || {
-        let found = tree.largest_files(&filter, 200);
+        let found = tree.search(&filter, 200);
         let files = found
             .ids
             .into_iter()
