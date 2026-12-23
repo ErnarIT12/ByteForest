@@ -3,6 +3,7 @@ import { deleteKeyIntent, isContextMenuKey } from '../contextMenu';
 import { useDiscardPile } from '../discardPile';
 import { useFileActions } from '../fileActions';
 import { MIDDLE, NOTHING, type ArrowKey, type MapShape } from '../mapShape';
+import { joinPath } from '../names';
 import { guardWritable } from '../readOnly';
 import { useAppStore } from '../store';
 
@@ -13,9 +14,13 @@ const ARROWS: readonly string[] = ['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowD
 
 export interface Hover {
   i: number;
-  /** The pointer, in CSS pixels from the corner of the map. */
+  /** The pointer in the window. */
   x: number;
   y: number;
+  /** The middle of the map in the window. */
+  middle: { x: number; y: number };
+  /** Path of the folder that the item is in. */
+  folder: string;
 }
 
 /**
@@ -61,10 +66,30 @@ export function useMapInput(shape: MapShape | null, selected: number) {
     if (item && resultScanId !== null) void useFileActions.getState().openMenu(resultScanId, item.id, x, y);
   };
 
-  const pointIn = (event: MouseEvent<HTMLElement>) => {
+  /** Index of what is under the pointer. */
+  const under = (event: MouseEvent<HTMLElement>) => {
     const { left, top } = event.currentTarget.getBoundingClientRect();
-    const [x, y] = [event.clientX - left, event.clientY - top];
-    return { i: shape?.at(x, y) ?? NOTHING, x, y };
+    return shape?.at(event.clientX - left, event.clientY - top) ?? NOTHING;
+  };
+
+  const onMouseMove = (event: MouseEvent<HTMLElement>) => {
+    const i = under(event);
+    const path = openPath();
+    // From the scanned location the middle of the sunburst leads nowhere.
+    if (!shape || !path || i === NOTHING || (i === MIDDLE && path.length <= 1)) {
+      setOver(null);
+      return;
+    }
+    const { left, top, width, height } = event.currentTarget.getBoundingClientRect();
+    const way = i === MIDDLE ? path : shape.way(i, path);
+    setOver({
+      shape,
+      i,
+      x: event.clientX,
+      y: event.clientY,
+      middle: { x: left + width / 2, y: top + height / 2 },
+      folder: joinPath(way.slice(0, -1).map(({ name }) => name)),
+    });
   };
 
   const onKeyDown = (event: KeyboardEvent<HTMLElement>) => {
@@ -105,14 +130,10 @@ export function useMapInput(shape: MapShape | null, selected: number) {
     hover,
     props: {
       onKeyDown,
-      onMouseMove: (event: MouseEvent<HTMLElement>) => {
-        const at = pointIn(event);
-        const idle = at.i === NOTHING || (at.i === MIDDLE && useAppStore.getState().focusPath.length <= 1);
-        setOver(idle || !shape ? null : { shape, ...at });
-      },
+      onMouseMove,
       onMouseLeave: () => setOver(null),
       onClick: (event: MouseEvent<HTMLElement>) => {
-        const { i } = pointIn(event);
+        const i = under(event);
         if (i === MIDDLE) useAppStore.getState().goUp();
         else if (event.detail !== 2) select(i);
         else if (shape?.item(i)?.is_dir) enter(i);
@@ -121,7 +142,7 @@ export function useMapInput(shape: MapShape | null, selected: number) {
       /** Selects what is under the pointer, then opens the menu. */
       onContextMenu: (event: MouseEvent<HTMLElement>) => {
         event.preventDefault();
-        const { i } = pointIn(event);
+        const i = under(event);
         select(i);
         openMenu(i, event.clientX, event.clientY);
       },
@@ -132,7 +153,7 @@ export function useMapInput(shape: MapShape | null, selected: number) {
         lastWheel.current = now;
         if (within) return;
         if (event.deltaY > 0) useAppStore.getState().goUp();
-        else comeCloser(pointIn(event).i);
+        else comeCloser(under(event));
       },
     },
   };

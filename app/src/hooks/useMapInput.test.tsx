@@ -38,7 +38,7 @@ function inputOf(selected = NOTHING, drawn: MapShape | null = shape) {
     return null;
   }
   renderToStaticMarkup(<Probe />);
-  const map = { getBoundingClientRect: () => ({ left: 100, top: 50 }) };
+  const map = { getBoundingClientRect: () => ({ left: 100, top: 50, width: 400, height: 300 }) };
   const event = (over: object) => {
     const preventDefault = vi.fn();
     return { currentTarget: map, target: map, preventDefault, ...over };

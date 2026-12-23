@@ -193,7 +193,6 @@ export const cancelScan = () => invoke<void>('cancel_scan');
 export const getChildren = (node: number, sort: SortKey, offset: number, limit: number, scanId?: number) =>
   invoke<NodeView[]>('get_children', { node, sort, offset, limit, scanId });
 export const getNode = (node: number) => invoke<NodeView>('get_node', { node });
-export const getPath = (node: number) => invoke<string>('get_path', { node });
 export interface FileFilter {
   name: string;
   extension: string;

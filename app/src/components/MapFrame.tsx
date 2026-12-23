@@ -3,11 +3,11 @@ import { formatBytes } from '../format';
 import type { useMapInput } from '../hooks/useMapInput';
 import { strings } from '../strings';
 import type { DrawingSize } from './MapLayers';
-import { TreemapTooltip, type TooltipSubject } from './TreemapTooltip';
+import { MapTooltip, type TooltipSubject } from './MapTooltip';
 
 /** What both maps have around their drawing: the keyboard focus, what is said about them and the tooltip. */
 export function MapFrame({
-  ref, label, kind, size, input: { hover, props }, selected, hovered, generation, viewSize, note, children,
+  ref, label, kind, size, input: { hover, props }, selected, hovered, viewSize, keepMiddle, note, children,
 }: {
   ref: Ref<HTMLDivElement>;
   label: string;
@@ -18,9 +18,10 @@ export function MapFrame({
   selected: TooltipSubject | null;
   /** What is under the pointer, if there is something to tell about it. */
   hovered: TooltipSubject | null;
-  generation: number;
   /** Size of the open folder, for shares. */
   viewSize: number;
+  /** The middle has something to read that the tooltip is not to hide. */
+  keepMiddle?: boolean;
   /** Text in the middle: why there is nothing to see. */
   note: string | null;
   children: ReactNode;
@@ -47,16 +48,8 @@ export function MapFrame({
           )}
       </div>
       {note && <div className="treemap-note">{note}</div>}
-      {hover && hovered && size && (
-        <TreemapTooltip
-          rect={hovered}
-          generation={generation}
-          viewSize={viewSize}
-          x={hover.x}
-          y={hover.y}
-          flipX={hover.x > (size.width / size.dpr) * 0.6}
-          flipY={hover.y > (size.height / size.dpr) * 0.6}
-        />
+      {hover && hovered && (
+        <MapTooltip subject={hovered} hover={hover} viewSize={viewSize} keepMiddle={keepMiddle} />
       )}
     </div>
   );

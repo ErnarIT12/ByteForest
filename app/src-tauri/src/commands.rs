@@ -620,14 +620,6 @@ pub fn get_node(state: State<'_, AppState>, node: u32) -> Result<NodeViewDto, St
     Ok(NodeViewDto::new(tree.view(id), diff.as_deref(), &tree))
 }
 
-/// Full path of a node.
-#[tauri::command(async)]
-pub fn get_path(state: State<'_, AppState>, node: u32) -> Result<String, String> {
-    let tree = current_tree(&state, None)?;
-    let id = node_id_checked(&tree, node)?;
-    Ok(display_path(&tree, id))
-}
-
 /// Walks toward the root without recursion, even for extremely deep trees.
 pub(crate) fn lineage(tree: &Tree, id: NodeId) -> impl Iterator<Item = NodeId> + '_ {
     std::iter::successors(Some(id), |&item| tree.parent(item))

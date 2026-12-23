@@ -100,7 +100,6 @@ export function TreemapCanvas() {
       input={input}
       selected={selected > 0 ? layout?.rects[selected] ?? null : null}
       hovered={layout?.rects[hovered] ?? null}
-      generation={generation}
       viewSize={layout?.rects[0]?.size ?? 0}
       note={failed ?? (layout && layout.rects.length <= 1 && !tooSmall ? strings.treemapEmpty : null)}
     >

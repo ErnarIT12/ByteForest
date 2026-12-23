@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { folderOf, sharedFolders, spellControls, splitPath } from './names';
+import { folderOf, joinPath, sharedFolders, spellControls, splitPath } from './names';
 
 describe('spellControls', () => {
   it('leaves ordinary names of any script alone', () => {
@@ -42,6 +42,16 @@ describe('splitPath', () => {
     expect(splitPath('C:\\hiberfil.sys')).toEqual({ head: '', parent: 'C:\\', name: 'hiberfil.sys' });
     expect(splitPath('name')).toEqual({ head: '', parent: '', name: 'name' });
     expect(splitPath('')).toEqual({ head: '', parent: '', name: '' });
+  });
+});
+
+describe('joinPath', () => {
+  it('writes a path the way the scanned system does', () => {
+    expect(joinPath(['C:', 'Users', 'me'])).toBe('C:\\Users\\me');
+    expect(joinPath(['C:\\', 'Users'])).toBe('C:\\Users');
+    expect(joinPath(['/', 'home', 'me'])).toBe('/home/me');
+    expect(joinPath(['/home/me', 'a\\b'])).toBe('/home/me/a\\b');
+    expect(joinPath(['C:'])).toBe('C:');
   });
 });
 
