@@ -32,6 +32,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - The cleanup list survives a new scan of the same location: its items are found again by path, and ByteForest says how many are gone. Files listed as duplicates have to be compared again first.
 - A duplicate search that a new scan interrupts ends right away and says why, instead of showing its progress forever.
 - The shortcut for quitting works on keyboards without Latin letters, such as Russian.
+- A settings file that cannot be read no longer counts as missing. Nothing is saved over it, and a scan does not start without knowing which folders to leave out.
+- A damaged settings file is kept as `settings.json.bad`, and ByteForest says that it uses the defaults. A power cut right after a change no longer damages the file.
 - If the interface fails, the window says what happened and can be reloaded. It used to stay empty, on Windows without even a close button.
 - Long names no longer push sizes and buttons out of the Cleanup view, and lists with thousands of items open quickly. A long path no longer pushes the values out of the inspector.
 
