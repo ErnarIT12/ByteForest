@@ -23,9 +23,6 @@ import { MapLayers, type Paint } from './MapLayers';
 export function TreemapCanvas() {
   const focusId = useAppStore((s) => s.focusId);
   const selectedId = useAppStore((s) => s.selectedId);
-  const searchFilename = useAppStore((s) =>
-    s.reveal?.path.at(-1) === s.selectedId ? s.reveal?.filename : undefined,
-  );
   const generation = useAppStore((s) => s.generation);
   const queuedIds = useDiscardPile((s) => s.idSet);
   const look = useMapLook();
@@ -90,21 +87,21 @@ export function TreemapCanvas() {
     });
   }), [layout, hovered, selected, queued]);
 
-  const tooSmall = layout?.rects[0]?.id === focusId && searchFilename && selected < 0;
   return (
     <MapFrame
       ref={frame}
       label={strings.treemapLabel}
       kind={strings.treemapRoleDescription}
+      folderId={layout?.rects[0]?.id}
       size={layout}
       input={input}
       selected={selected > 0 ? layout?.rects[selected] ?? null : null}
       hovered={layout?.rects[hovered] ?? null}
       viewSize={layout?.rects[0]?.size ?? 0}
-      note={failed ?? (layout && layout.rects.length <= 1 && !tooSmall ? strings.treemapEmpty : null)}
+      empty={layout !== null && layout.rects.length <= 1}
+      failed={failed}
     >
       <MapLayers size={layout} paint={paint} marks={marks} />
-      {tooSmall && <div className="treemap-note" title={searchFilename}>Selected: {searchFilename}</div>}
     </MapFrame>
   );
 }
