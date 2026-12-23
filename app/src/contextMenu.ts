@@ -174,8 +174,9 @@ export function buildSnapshotEntries(opts: { comparing: boolean }): MenuEntry[] 
 
 /**
  * What a Delete key press on a focused item means: `queue` adds it to the Discard Pile (no
- * deletion), Shift+Delete asks to move it to the Recycle Bin / Trash right away. A held key
- * means nothing: every item takes a press of its own.
+ * deletion), Shift+Delete asks to move it to the Recycle Bin / Trash right away, and so does
+ * Cmd+Backspace, as in the Finder: many Macs have no Delete key. A held key means nothing:
+ * every item takes a press of its own.
  */
 export function deleteKeyIntent(e: {
   key: string;
@@ -185,7 +186,9 @@ export function deleteKeyIntent(e: {
   altKey?: boolean;
   metaKey?: boolean;
 }): 'queue' | 'trash' | null {
-  if (e.key !== 'Delete' || e.repeat || e.ctrlKey || e.altKey || e.metaKey) return null;
+  if (e.repeat || e.ctrlKey || e.altKey) return null;
+  if (e.metaKey) return e.key === 'Backspace' && !e.shiftKey ? 'trash' : null;
+  if (e.key !== 'Delete') return null;
   return e.shiftKey ? 'trash' : 'queue';
 }
 
