@@ -1,27 +1,39 @@
 import { useEffect } from 'react';
 import { MAX_DISCARD_IDS, type Protection } from '../api';
+import type { QueueLoss } from '../discardMemory';
 import { lossText, outcomeText, type DiscardOutcome } from '../discardModel';
 import { useDiscardPile } from '../discardPile';
 import { foundText } from '../dupesModel';
 import { useDupesSearch } from '../dupesSearch';
 import { useFileActions } from '../fileActions';
 import { formatBytes, formatInt } from '../format';
+import { shortName } from '../names';
 import { useAppStore, type AppStore } from '../store';
 import { strings } from '../strings';
 import { resultName } from './useResultName';
 
 const NOTICE_MS = 6000;
 
-const refusalText = ({ name, protection }: { name: string; protection: Protection }) =>
-  strings.protectedNotice(name, strings.protectedReason[protection]);
-const overflowText = ({ left }: { left: number }) =>
-  strings.discardFull(formatInt(MAX_DISCARD_IDS), left);
-const movedText = (outcome: DiscardOutcome) => outcomeText(outcome, useAppStore.getState().isMac);
-const asIs = (text: string) => text;
-const scannedText = () => {
+const say = (text: string) => useFileActions.getState().setNotice(text);
+const tellRefusal = ({ name, protection }: { name: string; protection: Protection }) =>
+  say(strings.protectedNotice(shortName(name), strings.protectedReason[protection]));
+const tellOverflow = ({ left }: { left: number }) => say(strings.discardFull(formatInt(MAX_DISCARD_IDS), left));
+const tellLoss = (loss: QueueLoss) => say(lossText(loss));
+const tellFound = (found: { groups: number; bytes: number }) => say(foundText(found));
+const tellScanned = () => {
   const s = useAppStore.getState();
-  return strings.scanReady(resultName(s), formatBytes(s.root?.size ?? 0));
+  say(strings.scanReady(shortName(resultName(s)), formatBytes(s.root?.size ?? 0)));
 };
+export function tellMoved(outcome: DiscardOutcome): void {
+  const { isMac, reportProblem } = useAppStore.getState();
+  if (outcome.error === null) say(outcomeText(outcome, isMac));
+  else reportProblem(strings.moveItemsFailed, outcome.error);
+}
+/** Another scan ends a search as well, and that is nothing that went wrong. */
+export function tellSearchEnded(error: string): void {
+  if (error === strings.dupesInterrupted) say(error);
+  else useAppStore.getState().reportProblem(strings.dupesFailed, error);
+}
 
 /** The scan that is on the screen, unless it is a saved one. */
 const liveResult = (s: AppStore) => (s.resultSource.kind === 'live' ? s.resultScanId : null);
@@ -33,27 +45,26 @@ const inCleanup = (view: AppStore['resultView']) => view === 'cleanup';
 const inDupes = (view: AppStore['resultView']) => view === 'dupes';
 const nowhere = () => false;
 
-/** Puts `news` on the notice line, unless a view is open that tells it itself. */
-function useNotice<T>(
+/** Does `tell` with `news`, unless a view is open that tells it itself. */
+function useNews<T>(
   news: T | null,
-  text: (news: T) => string,
+  tell: (news: T) => void,
   told: (view: AppStore['resultView']) => boolean,
 ): void {
   useEffect(() => {
-    if (news === null || told(useAppStore.getState().resultView)) return;
-    useFileActions.getState().setNotice(text(news));
-  }, [news, text, told]);
+    if (news !== null && !told(useAppStore.getState().resultView)) tell(news);
+  }, [news, tell, told]);
 }
 
 /** Says what happened outside the open view, and clears the notice line after a while. */
 export function useNotices(): void {
-  useNotice(useAppStore(liveResult), scannedText, notSilent);
-  useNotice(useDiscardPile((s) => s.refusal), refusalText, nowhere);
-  useNotice(useDiscardPile((s) => s.overflow), overflowText, nowhere);
-  useNotice(useDiscardPile((s) => s.outcome), movedText, inCleanup);
-  useNotice(useDiscardPile((s) => s.left), lossText, inCleanup);
-  useNotice(useDupesSearch((s) => s.found), foundText, inDupes);
-  useNotice(useDupesSearch((s) => s.error), asIs, inDupes);
+  useNews(useAppStore(liveResult), tellScanned, notSilent);
+  useNews(useDiscardPile((s) => s.refusal), tellRefusal, nowhere);
+  useNews(useDiscardPile((s) => s.overflow), tellOverflow, nowhere);
+  useNews(useDiscardPile((s) => s.outcome), tellMoved, inCleanup);
+  useNews(useDiscardPile((s) => s.left), tellLoss, inCleanup);
+  useNews(useDupesSearch((s) => s.found), tellFound, inDupes);
+  useNews(useDupesSearch((s) => s.error), tellSearchEnded, inDupes);
 
   const notice = useFileActions((s) => s.notice);
   useEffect(() => {

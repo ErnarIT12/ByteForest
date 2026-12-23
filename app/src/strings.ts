@@ -217,7 +217,7 @@ export const strings = {
 
   // Report export
   exportReport: 'Export report…',
-  reportExported: (path: string) => `Report saved to ${path}`,
+  reportExported: (name: string) => `Report saved as ${name}`,
   reportExportFailed: 'Could not export the report',
 
   // Elevation hint bar
@@ -353,7 +353,14 @@ export const strings = {
   movedToTrash: (name: string, bin: string) =>
     `Moved "${name}" to the ${bin}. The space is free once it is emptied.`,
   openTrash: (isMac: boolean) => (isMac ? 'Open Trash' : 'Open Recycle Bin'),
-  trashFailed: (reason: string) => `Could not move the item: ${reason}`,
+  openTrashFailed: (bin: string) => `Could not open the ${bin}`,
+  openMenuFailed: 'Could not open the menu',
+  openFolderFailed: 'Could not open the folder',
+  showItemFailed: 'Could not show the item',
+  copyPathFailed: 'Could not copy the path',
+  moveFailed: (name: string) => `Could not move "${name}"`,
+  moveItemFailed: 'Could not move the item',
+  moveItemsFailed: 'Could not move the items',
   noNativePath: 'This entry has no usable filesystem path.',
   working: 'Working…',
 
@@ -449,7 +456,7 @@ export const strings = {
   snapshotSave: 'Save snapshot…',
   snapshotCompare: 'Compare with snapshot…',
   snapshotStop: 'Stop comparing',
-  snapshotSaved: (path: string) => `Snapshot saved to ${path}`,
+  snapshotSaved: (name: string) => `Snapshot saved as ${name}`,
   snapshotSaveFailed: 'Could not save the snapshot',
   snapshotCompareFailed: 'Could not compare with the snapshot',
   changedSince: (net: string, when: string) => `${net} since ${when}`,
@@ -754,6 +761,7 @@ export const strings = {
   /** The running search, shown in the status bar while another view is open. */
   dupesStatus: (step: number, percent: number) => `Duplicates: step ${step} of 2, ${percent}%`,
   dupesStatusHint: 'Open Duplicates',
+  dupesFailed: 'Could not finish the duplicate search',
   dupesInterrupted: 'The duplicate search stopped because another scan was started or opened.',
   dupesFinished: (groups: number, reclaimable: string) =>
     `Duplicate search finished: ${counted(groups, 'group')}, ${reclaimable} reclaimable.`,

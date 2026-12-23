@@ -282,7 +282,7 @@ describe('quitting', () => {
     api.quitApp.mockRejectedValue('no');
     press({ key: 'q', ctrlKey: true });
     await vi.waitFor(() => expect(app().problem?.title).toBe(strings.quitFailed));
-    expect(app().problem?.text).toBe('no');
+    expect(app().problem?.text).toBe('No.');
   });
 });
 

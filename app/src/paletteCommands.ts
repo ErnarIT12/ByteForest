@@ -204,7 +204,7 @@ export function foundGroups({ scanId, name, found }: PaletteFiles, text: string)
           size: file.size,
           icon: fileGlyph(file.name, file.is_dir),
           run: () => void showNode(scanId, file.id)
-            .catch((error: unknown) => useFileActions.getState().setNotice(String(error))),
+            .catch((error: unknown) => useAppStore.getState().reportProblem(strings.showItemFailed, error)),
         })),
         ...(files.length > 0 && total > listed.length ? [{
           id: `all-${kind}`,
