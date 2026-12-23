@@ -77,7 +77,6 @@ export interface RevealRequest {
 export interface SearchPreset {
   /** Bumped for every request so the same preset can be applied again. */
   seq: number;
-  caches?: boolean;
   category?: FileCategory;
   extension?: string;
   /** Folder the search is limited to. */

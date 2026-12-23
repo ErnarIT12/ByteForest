@@ -12,14 +12,29 @@ export function spellControls(name: string): string {
     `[U+${char.charCodeAt(0).toString(16).toUpperCase().padStart(4, '0')}]`);
 }
 
+/** What parts the names in `path`. Below a root like "/" a backslash is an ordinary character. */
+export const separatorIn = (path: string): string => (path.startsWith('/') ? '/' : '\\');
+
+/**
+ * `path` in three parts: its name, the folder it is in, and what comes before them:
+ * `"/home/me/app/target" → { head: "/home/me/", parent: "app/", name: "target" }`.
+ */
+export function splitPath(path: string): { head: string; parent: string; name: string } {
+  const separator = separatorIn(path);
+  const name = path.lastIndexOf(separator) + 1;
+  const parent = name > 1 ? path.lastIndexOf(separator, name - 2) + 1 : 0;
+  // A lone root in front is no beginning worth a part of its own.
+  const cut = parent > 1 ? parent : 0;
+  return { head: path.slice(0, cut), parent: path.slice(cut, name), name: path.slice(name) };
+}
+
 /**
  * The end of `path` with as many whole folders as fit into `max` characters; "…" stands for
  * the rest: `"/home/me/app/target" → "…/app/target"`. The name itself is never cut.
  */
 export function shortenPath(path: string, max: number): string {
   if (path.length <= max) return path;
-  // Below a root like "/" a backslash is an ordinary character.
-  const separator = path.startsWith('/') ? '/' : '\\';
+  const separator = separatorIn(path);
   const last = path.lastIndexOf(separator);
   if (last < 0) return path;
   let from = path.indexOf(separator);

@@ -8,7 +8,7 @@ import { ChangesList } from './ChangesList';
 import { CompareBanner } from './CompareBanner';
 import { SnapshotBanner } from './SnapshotBanner';
 import { HistoryView } from './HistoryView';
-import { CleanupQueue } from './CleanupQueue';
+import { CleanupView } from './CleanupView';
 import { DuplicatesView } from './DuplicatesView';
 import { FileSearch } from './FileSearch';
 import { NodeDetailsPanel } from './NodeDetailsPanel';
@@ -145,21 +145,7 @@ export function Explorer({ root, scanId, split, onSplitChange }: {
   if (view === 'history') return (
     <HistoryView scanId={scanId} opening={opening} navigationError={error} onOpen={openChange} />
   );
-  if (view === 'cleanup') return (
-    <main className="explorer cleanup-view">
-      <header className="scan-heading"><h1>Cleanup</h1></header>
-      <section className="cleanup-content">
-        <section className="cleanup-card">
-          <h2>Cache folders</h2>
-          <p>Find common cache folder names in this scan. Review their paths before choosing what to move.</p>
-          <button type="button" className="btn" onClick={() => useAppStore.getState().openSearch({
-            under: { id: root.id, name: root.name }, caches: true,
-          })}>Find cache folders</button>
-        </section>
-        <CleanupQueue />
-      </section>
-    </main>
-  );
+  if (view === 'cleanup') return <CleanupView scanId={scanId} />;
   return (
     <main
       className={search ? "explorer files-expanded" : mapOnly ? "explorer map-expanded" : "explorer"}

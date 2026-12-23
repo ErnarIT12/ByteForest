@@ -328,6 +328,61 @@ export interface BatchTrashResult {
   dirs: number;
 }
 
+/**
+ * How much thought a suggestion needs: programs create it again by themselves, getting it back
+ * takes a download or a decision, or only the system or its own program can remove it.
+ */
+export type CleanupLevel = 'safe' | 'review' | 'manual';
+
+/** Why something is suggested for cleanup. */
+export type CleanupRule =
+  | 'temp_files'
+  | 'browser_cache'
+  | 'app_cache'
+  | 'package_cache'
+  | 'build_output'
+  | 'crash_dumps'
+  | 'partial_downloads'
+  | 'dependencies'
+  | 'game_engine_cache'
+  | 'ai_models'
+  | 'old_installers'
+  | 'previous_windows'
+  | 'hibernation'
+  | 'recycle_bin'
+  | 'update_downloads'
+  | 'virtual_disks'
+  | 'device_backups';
+
+/** A file or folder that could go. */
+export interface CleanupItem {
+  id: number;
+  name: string;
+  path: string;
+  /** Space it takes on the disk. */
+  bytes: number;
+  is_dir: boolean;
+  /** The latest known change of anything in it, as a FILETIME; 0 when no date is known. */
+  newest: number;
+}
+
+/** Everything one rule found; no item lies inside another one. */
+export interface CleanupGroup {
+  rule: CleanupRule;
+  level: CleanupLevel;
+  /** Space of all items, also of those that are not listed. */
+  bytes: number;
+  count: number;
+  /** The largest items. */
+  items: CleanupItem[];
+  /** What can be selected all at once; empty unless the group is safe. */
+  ids: number[];
+}
+
+/** What could be cleaned up in the result `scanId`, a scan or a snapshot. Only reads. */
+export const cleanupSuggestions = (scanId: number) =>
+  invoke<CleanupGroup[]>('cleanup_suggestions', { scanId });
+
 /** One entry of the Discard Pile as the backend sees it. */
 export interface DiscardItem extends Unseen {
   id: number;
