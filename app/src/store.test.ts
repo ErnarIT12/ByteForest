@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { SCAN_CANCELLED, type NodeView, type OpenedSnapshot, type ScanDone } from './api';
-import { acceptEvent, useAppStore } from './store';
+import { acceptEvent, useAppStore, type AppStore } from './store';
 
 const node = (id: number, name: string): NodeView => ({
   id,
@@ -150,6 +150,46 @@ describe('scan target', () => {
     useAppStore.getState().handleError({ scan_id: 1, message: 'boom' });
     expect(useAppStore.getState().errorTitle).toBeNull();
     expect(useAppStore.getState().error).toBe('boom');
+  });
+});
+
+describe('the view after a scan', () => {
+  beforeEach(() => useAppStore.getState().reset());
+
+  /** Scans "C" (shown afterwards), goes to `view` and scans `target`. */
+  const viewAfter = (view: AppStore['resultView'], target: string) => {
+    scanned();
+    useAppStore.setState({ resultView: view });
+    useAppStore.getState().beginScan(target);
+    useAppStore.getState().scanResolved(2);
+    useAppStore.getState().handleDone(done(2));
+    const after = useAppStore.getState().resultView;
+    useAppStore.getState().reset();
+    return after;
+  };
+
+  it('stays where the user works when the same location is scanned again', () => {
+    for (const view of ['map', 'files', 'dupes', 'cleanup', 'settings'] as const) {
+      expect(viewAfter(view, 'C')).toBe(view);
+    }
+  });
+
+  it('opens the map for another location, from Overview and from Scan history', () => {
+    for (const view of ['map', 'files', 'dupes', 'cleanup', 'overview', 'history'] as const) {
+      expect(viewAfter(view, 'D')).toBe('map');
+    }
+    expect(viewAfter('overview', 'C')).toBe('map');
+    expect(viewAfter('history', 'C')).toBe('map');
+    expect(viewAfter('settings', 'D')).toBe('settings');
+  });
+
+  it('selects the location of the new result', () => {
+    scanned();
+    useAppStore.getState().beginScan('D:');
+    useAppStore.getState().scanResolved(2);
+    useAppStore.getState().setTarget('C');
+    useAppStore.getState().handleDone(done(2));
+    expect(useAppStore.getState().target).toBe('D');
   });
 });
 

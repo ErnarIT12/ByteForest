@@ -16,7 +16,13 @@ vi.mock('./api', () => ({
 }));
 
 import * as api from './api';
-import { chooseFolderAndScan, listenToScanEvents, loadEnvironment, requestElevation } from './scanController';
+import {
+  chooseFolderAndScan,
+  listenToScanEvents,
+  loadEnvironment,
+  openLocation,
+  requestElevation,
+} from './scanController';
 import { useAppStore } from './store';
 
 const drive = { letter: 'C', label: '', fs: 'NTFS', total: 100, free: 50 };
@@ -47,6 +53,51 @@ describe('chooseFolderAndScan', () => {
     await chooseFolderAndScan();
     expect(api.startScan).toHaveBeenCalledExactlyOnceWith('C:/Demo');
     expect(useAppStore.getState().target).toBe('C:/Demo');
+  });
+});
+
+describe('openLocation', () => {
+  /** The app after a scan of `target` has finished. */
+  const showing = (target: string) => {
+    const s = useAppStore.getState();
+    s.beginScan(target);
+    s.scanResolved(1);
+    useAppStore.setState({
+      scanning: false, resultTarget: target, resultScanId: 1, resultSource: { kind: 'live' },
+      resultView: 'files',
+    });
+  };
+
+  it('scans a location that is not on screen', () => {
+    showing('C:');
+    openLocation('D');
+    expect(api.startScan).toHaveBeenCalledExactlyOnceWith('D:');
+    expect(useAppStore.getState()).toMatchObject({ target: 'D', scanTarget: 'D:' });
+  });
+
+  it('opens the map of the one on screen, also while another is scanned', () => {
+    showing('C:');
+    openLocation('C');
+    expect(useAppStore.getState()).toMatchObject({ target: 'C', resultView: 'map', scanning: false });
+    openLocation('D');
+    useAppStore.setState({ resultView: 'files' });
+    openLocation('C');
+    expect(useAppStore.getState()).toMatchObject({ target: 'C', resultView: 'map', scanTarget: 'D:' });
+    expect(api.startScan).toHaveBeenCalledExactlyOnceWith('D:');
+  });
+
+  it('does not start over what is being scanned', () => {
+    showing('C:');
+    openLocation('D');
+    openLocation('D');
+    expect(api.startScan).toHaveBeenCalledTimes(1);
+  });
+
+  it('scans the location that is only shown as a snapshot', () => {
+    showing('C:');
+    useAppStore.setState({ resultSource: { kind: 'snapshot', created_unix_ms: 1 } });
+    openLocation('C');
+    expect(api.startScan).toHaveBeenCalledExactlyOnceWith('C:');
   });
 });
 

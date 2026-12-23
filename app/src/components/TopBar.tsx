@@ -13,16 +13,20 @@ export function TopBar() {
   const scanning = useAppStore((s) => s.scanning);
   const isMac = useAppStore((s) => s.isMac);
   const target = useAppStore((s) => s.target);
+  const scanTarget = useAppStore((s) => s.scanTarget);
   const source = useAppStore((s) => s.resultSource);
   const resultTarget = useAppStore((s) => s.resultTarget);
   const lastScan = useAppStore((s) => s.recentScans.find((entry) => entry.target === s.resultTarget));
   const isSnapshot = source.kind === 'snapshot';
   const onSettings = view === 'settings';
   const onOverview = !scanning && view === 'overview';
-  // A snapshot view shows what the snapshot holds, not the sidebar selection.
-  const shownTarget = isSnapshot && resultTarget !== null
-    ? resultTarget
-    : target === null ? null : scanTargetFor(target);
+  // Next to the progress stands what is being scanned; a snapshot view shows what the snapshot
+  // holds, not the sidebar selection.
+  const shownTarget = scanning
+    ? scanTarget
+    : isSnapshot && resultTarget !== null
+      ? resultTarget
+      : target === null ? null : scanTargetFor(target);
   return (
     <header className="topbar" data-tauri-drag-region>
       {onSettings ? (
