@@ -106,8 +106,11 @@
   text-align: left;
   transition: background-color var(--ease-ui), border-color var(--ease-ui), color var(--ease-ui);
 }
-.sidebar-item:hover { background: var(--hover); }
-.sidebar-item:active { background: var(--pressed); }
+.sidebar-item:hover:not(:disabled) { background: var(--hover); }
+.sidebar-item:active:not(:disabled) { background: var(--pressed); }
+.sidebar-item:disabled { color: var(--text-3); }
+/* On the rail the icon is all there is to see. */
+.sidebar-item:disabled .sidebar-icon { opacity: 0.45; }
 .sidebar-item[aria-current="true"],
 .sidebar-item[aria-current="page"] {
   border-color: var(--border-strong);
