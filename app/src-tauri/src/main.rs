@@ -10,6 +10,7 @@ mod duplicates;
 mod elevation;
 mod logging;
 mod places;
+mod relocate;
 mod settings;
 mod state;
 mod system_overview;
@@ -51,6 +52,7 @@ fn main() {
             commands::search_files,
             commands::folder_breakdown,
             commands::locate_node,
+            relocate::find_nodes,
             commands::node_details,
             commands::application_icon,
             commands::copy_node_path,

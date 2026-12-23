@@ -320,6 +320,8 @@ export interface DiscardItem {
   /** Total size for folders. */
   size: number;
   is_dir: boolean;
+  /** The duplicate finder compared this file, which only holds for the scan it is part of. */
+  verified_copy: boolean;
 }
 
 /** Identical files that would all go with the queue. */
@@ -344,6 +346,15 @@ export interface DiscardSummary {
 
 /** Most node ids the Discard Pile commands accept at once. */
 export const MAX_DISCARD_IDS = 10_000;
+
+/** An entry as an earlier scan described it. */
+export interface KnownEntry {
+  path: string;
+  is_dir: boolean;
+}
+/** The node of each entry in the result `scanId`; null for one that is gone or changed its kind. */
+export const findNodes = (scanId: number, entries: KnownEntry[]) =>
+  invoke<(number | null)[]>('find_nodes', { scanId, entries });
 
 /** Describes the queued nodes: outermost, still existing ones only. */
 export const discardSummary = (scanId: number, nodes: number[]) =>

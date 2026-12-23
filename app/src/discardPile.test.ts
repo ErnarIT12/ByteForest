@@ -9,11 +9,13 @@ const api = vi.hoisted(() => ({
   cancelTrash: vi.fn(),
   onTrashProgress: vi.fn(),
   locateNode: vi.fn(),
+  findNodes: vi.fn(),
 }));
 vi.mock('./api', async (importOriginal) => ({ ...(await importOriginal<object>()), ...api }));
 
 import { resetSettingsStore } from './hooks/useSettings';
 import { useFileActions } from './fileActions';
+import { forgetQueues } from './discardMemory';
 import { useDiscardPile } from './discardPile';
 import { useAppStore } from './store';
 
@@ -45,7 +47,9 @@ const done: ScanDone = {
 };
 
 const summaryOf = (...ids: number[]): DiscardSummary => ({
-  items: ids.map((id) => ({ id, name: `n${id}`, path: `C:\\n${id}`, size: 100, is_dir: false })),
+  items: ids.map((id) => ({
+    id, name: `n${id}`, path: `C:\\n${id}`, size: 100, is_dir: false, verified_copy: false,
+  })),
   count: ids.length,
   bytes: ids.length * 100,
   refused: [],
@@ -65,8 +69,9 @@ beforeEach(() => {
   app.beginScan('C');
   app.scanResolved(1);
   useAppStore.getState().handleDone(done);
-  useDiscardPile.getState().bindScan(null);
-  useDiscardPile.getState().bindScan(1);
+  useDiscardPile.getState().bindScan(null, null);
+  forgetQueues();
+  useDiscardPile.getState().bindScan(1, 'C:');
   api.discardSummary.mockImplementation((_scan: number, nodes: number[]) =>
     Promise.resolve(summaryOf(...nodes)),
   );
@@ -127,13 +132,6 @@ describe('Discard Pile queue', () => {
     expect(useDiscardPile.getState().refusal).toEqual({ name: 'Windows', protection: 'system' });
   });
 
-  it('starts empty for another scan result', () => {
-    useDiscardPile.getState().add([4]);
-    useDiscardPile.getState().bindScan(2);
-    expect(useDiscardPile.getState().ids).toEqual([]);
-    expect(useDiscardPile.getState().scanId).toBe(2);
-  });
-
   it('can be filled while a scan runs, but moves nothing', async () => {
     useAppStore.getState().beginScan('C');
     useDiscardPile.getState().add([4, 5]);
@@ -149,7 +147,7 @@ describe('Discard Pile queue', () => {
   });
 
   it('ignores adds while no result is bound', () => {
-    useDiscardPile.getState().bindScan(null);
+    useDiscardPile.getState().bindScan(null, null);
     useDiscardPile.getState().add([4]);
     expect(useDiscardPile.getState().ids).toEqual([]);
   });
@@ -327,13 +325,118 @@ describe('Discard Pile batch move', () => {
     await useDiscardPile.getState().requestMoveAll();
     const running = useDiscardPile.getState().confirmMoveAll();
     await settle();
-    useDiscardPile.getState().bindScan(null);
+    useDiscardPile.getState().bindScan(2, 'D:');
     expect(useDiscardPile.getState().busy).toBe(true);
     finish({ ...result, stopped: true });
     await running;
-    useDiscardPile.getState().bindScan(2);
     expect(useDiscardPile.getState()).toMatchObject({ busy: false, ids: [] });
     expect(useDiscardPile.getState().outcome).toMatchObject({ moved: 2, stopped: true });
+  });
+});
+
+describe('the queue and a new scan', () => {
+  const pile = () => useDiscardPile.getState();
+  /** The nodes of the entries whose path is known to the new scan. */
+  const knows = (nodes: Record<string, number>) =>
+    api.findNodes.mockImplementation((_scan: number, entries: { path: string }[]) =>
+      Promise.resolve(entries.map((entry) => nodes[entry.path] ?? null)));
+
+  it('comes back by path when the same location is scanned again', async () => {
+    pile().add([4, 5]);
+    await settle();
+    knows({ 'C:\\n4': 14, 'C:\\n5': 11 });
+    pile().bindScan(2, 'C:');
+    expect(pile()).toMatchObject({ scanId: 2, ids: [] });
+    await settle();
+    expect(api.findNodes).toHaveBeenCalledExactlyOnceWith(2, [
+      { path: 'C:\\n4', is_dir: false },
+      { path: 'C:\\n5', is_dir: false },
+    ]);
+    expect(pile()).toMatchObject({ ids: [14, 11], left: null });
+    expect(pile().summary?.count).toBe(2);
+  });
+
+  it('says how many items are not in the new scan', async () => {
+    pile().add([4, 5, 6]);
+    await settle();
+    knows({ 'C:\\n5': 9 });
+    pile().bindScan(2, 'C:');
+    await settle();
+    expect(pile()).toMatchObject({ ids: [9], left: { missing: 2, copies: 0 } });
+    pile().clear();
+    expect(pile().left).toBeNull();
+  });
+
+  it('drops duplicates, because their comparison belongs to the old scan', async () => {
+    const compared = summaryOf(4, 5);
+    compared.items[1].verified_copy = true;
+    api.discardSummary.mockResolvedValue(compared);
+    pile().add([4, 5]);
+    await settle();
+    knows({ 'C:\\n4': 4, 'C:\\n5': 5 });
+    api.discardSummary.mockResolvedValue(summaryOf(4));
+    pile().bindScan(2, 'C:');
+    await settle();
+    expect(pile()).toMatchObject({ ids: [4], left: { missing: 0, copies: 1 } });
+  });
+
+  it('waits while another location or a snapshot is shown', async () => {
+    pile().add([4]);
+    await settle();
+    knows({ 'C:\\n4': 24, 'D:\\n4': 99 });
+    pile().bindScan(2, 'D:');
+    await settle();
+    expect(pile().ids).toEqual([]);
+    expect(api.findNodes).not.toHaveBeenCalled();
+    pile().bindScan(3, null);
+    await settle();
+    expect(pile().ids).toEqual([]);
+    pile().bindScan(4, 'C:');
+    await settle();
+    expect(pile().ids).toEqual([24]);
+  });
+
+  it('keeps what was added before the old items were found', async () => {
+    pile().add([4]);
+    await settle();
+    let answer: (nodes: (number | null)[]) => void = () => {};
+    api.findNodes.mockImplementation(() => new Promise((resolve) => { answer = resolve; }));
+    pile().bindScan(2, 'C:');
+    pile().add([7]);
+    answer([14]);
+    await settle();
+    expect(pile().ids).toEqual([7, 14]);
+  });
+
+  it('never fills the queue of a result that is no longer shown', async () => {
+    pile().add([4]);
+    await settle();
+    let answer: (nodes: (number | null)[]) => void = () => {};
+    api.findNodes.mockImplementation(() => new Promise((resolve) => { answer = resolve; }));
+    pile().bindScan(2, 'C:');
+    pile().bindScan(3, 'D:');
+    answer([14]);
+    await settle();
+    expect(pile()).toMatchObject({ scanId: 3, ids: [], left: null });
+  });
+
+  it('stays empty once it was cleared or moved', async () => {
+    pile().add([4]);
+    await settle();
+    pile().clear();
+    pile().bindScan(2, 'C:');
+    await settle();
+    expect(pile().ids).toEqual([]);
+    expect(api.findNodes).not.toHaveBeenCalled();
+  });
+
+  it('says so when the old items cannot be looked up', async () => {
+    pile().add([4]);
+    await settle();
+    api.findNodes.mockRejectedValue('the results have changed');
+    pile().bindScan(2, 'C:');
+    await settle();
+    expect(pile()).toMatchObject({ ids: [], left: { missing: 1, copies: 0 } });
   });
 });
 

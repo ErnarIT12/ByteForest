@@ -9,6 +9,7 @@ mod category;
 mod diff;
 mod dupes;
 mod exclude;
+mod find;
 mod flags;
 mod protect;
 mod record;

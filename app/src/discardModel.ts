@@ -1,5 +1,6 @@
 /** Pure helpers behind the Discard Pile: the queue of node ids and what a batch did with it. */
 import { MAX_DISCARD_IDS, type FailedItem } from './api';
+import type { QueueLoss } from './discardMemory';
 import { formatBytes, formatInt } from './format';
 import { strings } from './strings';
 
@@ -24,6 +25,15 @@ export function outcomeText({ moved, bytes, failed, stopped, error }: DiscardOut
       : strings.discardNothingMoved,
     failed.length > 0 && strings.discardNotMoved(formatInt(failed.length)),
     stopped && strings.discardRestQueued,
+  ];
+  return parts.filter(Boolean).join(' ');
+}
+
+/** What a new scan cost the queue, in a sentence or two. */
+export function lossText({ missing, copies }: QueueLoss): string {
+  const parts = [
+    missing > 0 && strings.discardMissing(formatInt(missing), missing === 1),
+    copies > 0 && strings.discardCopiesLeft(formatInt(copies), copies === 1),
   ];
   return parts.filter(Boolean).join(' ');
 }

@@ -24,6 +24,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - After a cancelled or failed scan the previous result stays usable: its items can be moved, compared and checked for duplicates again, and a snapshot comparison stays open. Cancelling at the last moment no longer replaces the result after all.
 - While a scan runs, the shown items can still be collected for cleanup. Moving them waits for the end of the scan, and the menu, the inspector and Cleanup say so.
 - Scanning the shown location again keeps Largest files, Duplicates or Cleanup open, and a scan that finishes never leaves Settings.
+- The cleanup list survives a new scan of the same location: its items are found again by path, and ByteForest says how many are gone. Files listed as duplicates have to be compared again first.
 - A duplicate search that a new scan interrupts ends right away instead of showing its progress forever.
 - Long names no longer push sizes and buttons out of the Cleanup view, and lists with thousands of items open quickly.
 

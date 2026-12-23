@@ -353,6 +353,11 @@ export const strings = {
   statusSnapshot: (files: string, dirs: string) =>
     `Snapshot · ${files} files, ${dirs} folders`,
   discardTitle: 'Selected for cleanup',
+  /** What a new scan of the same location cost the queue. */
+  discardMissing: (n: string, one: boolean) =>
+    `${n} ${one ? 'item is' : 'items are'} not in the new scan and left the cleanup list.`,
+  discardCopiesLeft: (n: string, one: boolean) =>
+    `${n} ${one ? 'duplicate' : 'duplicates'} left the cleanup list because ${one ? 'it has' : 'they have'} to be compared again.`,
   discardEmpty: 'Add files or folders from the tree or the map, then move them all at once.',
   addToDiscardPile: 'Add to cleanup',
   removeFromDiscardPile: 'Remove from cleanup',

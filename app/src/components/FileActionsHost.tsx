@@ -1,6 +1,6 @@
 import { useEffect, useRef } from 'react';
 import { buildMenuEntries } from '../contextMenu';
-import { outcomeText } from '../discardModel';
+import { lossText, outcomeText } from '../discardModel';
 import { useDiscardPile } from '../discardPile';
 import { useFileActions } from '../fileActions';
 import { formatBytes, formatInt } from '../format';
@@ -26,6 +26,7 @@ export function FileActionsHost() {
   const confirmingBatch = useDiscardPile((s) => s.confirming !== null);
   const outcome = useDiscardPile((s) => s.outcome);
   const refusal = useDiscardPile((s) => s.refusal);
+  const left = useDiscardPile((s) => s.left);
 
   useEffect(() => {
     if (!refusal) return;
@@ -39,11 +40,15 @@ export function FileActionsHost() {
     return () => window.clearTimeout(timer);
   }, [notice]);
 
-  // The Cleanup view shows the result of a batch itself; elsewhere the notice line does.
+  // The Cleanup view shows what happened to the queue itself; elsewhere the notice line does.
   useEffect(() => {
     if (!outcome || useAppStore.getState().resultView === 'cleanup') return;
     useFileActions.getState().setNotice(outcomeText(outcome));
   }, [outcome]);
+  useEffect(() => {
+    if (!left || useAppStore.getState().resultView === 'cleanup') return;
+    useFileActions.getState().setNotice(lossText(left));
+  }, [left]);
 
   return (
     <>
