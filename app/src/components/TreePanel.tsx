@@ -22,6 +22,7 @@ export function TreePanel({ root, scanId }: { root: NodeView; scanId: number }) 
   const selectedId = useAppStore((s) => s.selectedId);
   const focusId = useAppStore((s) => s.focusId);
   const reveal = useAppStore((s) => s.reveal);
+  const emptiedFolder = useAppStore((s) => s.invalidation?.parentId ?? null);
   const select = useAppStore((s) => s.select);
   const comparing = useAppStore((s) => s.baseline !== null);
   const queued = useDiscardPile((s) => s.idSet);
@@ -114,9 +115,11 @@ export function TreePanel({ root, scanId }: { root: NodeView; scanId: number }) 
   /**
    * Row of the keyboard cursor: the selected node, or, when it is not in the list (not loaded
    * or collapsed away), its deepest visible ancestor on the last reveal path, then the focus.
+   * After a removal that left nothing selected, the folder the item was in: the next arrow key
+   * continues there, but the folder is not selected and so not a target itself.
    */
   const cursorRow = (): number => {
-    if (selectedId === null) return -1;
+    if (selectedId === null) return emptiedFolder === null ? -1 : (rowIndex.get(emptiedFolder) ?? -1);
     const direct = rowIndex.get(selectedId);
     if (direct !== undefined) return direct;
     const path = reveal?.path ?? [];

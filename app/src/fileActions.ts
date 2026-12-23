@@ -34,6 +34,8 @@ interface ConfirmState {
 interface FileActionsState {
   menu: MenuState | null;
   confirm: ConfirmState | null;
+  /** A single move is being prepared or runs; further requests are ignored. */
+  trashing: boolean;
   /** Feedback line (success or failure) of the last action. */
   notice: string;
   /** Distinguishes overlapping `openMenu` lookups; only the latest one opens. */
@@ -80,6 +82,17 @@ export const useFileActions = create<FileActionsState>()((set, get) => {
     }
   };
 
+  /** Runs `job` unless a move is already being prepared, confirmed or carried out. */
+  const exclusive = async (job: () => Promise<void>) => {
+    if (get().trashing || get().confirm || useDiscardPile.getState().busy) return;
+    set({ trashing: true });
+    try {
+      await job();
+    } finally {
+      set({ trashing: false });
+    }
+  };
+
   const trashOrConfirm = async (scanId: number, details: NodeDetails) => {
     const app = useAppStore.getState();
     if (app.resultScanId !== scanId) return;
@@ -95,6 +108,7 @@ export const useFileActions = create<FileActionsState>()((set, get) => {
   return {
     menu: null,
     confirm: null,
+    trashing: false,
     notice: '',
     request: 0,
 
@@ -152,7 +166,7 @@ export const useFileActions = create<FileActionsState>()((set, get) => {
           if (useAppStore.getState().resultScanId === scanId) useDiscardPile.getState().remove(id);
           break;
         case 'trash':
-          void trashOrConfirm(scanId, details);
+          void exclusive(() => trashOrConfirm(scanId, details));
           break;
       }
     },
@@ -162,14 +176,16 @@ export const useFileActions = create<FileActionsState>()((set, get) => {
         set({ notice: strings.snapshotReadOnly });
         return;
       }
-      set({ notice: '' });
-      try {
-        const details = await nodeDetails(scanId, id);
-        set({ menu: null });
-        await trashOrConfirm(scanId, details);
-      } catch (error) {
-        set({ notice: message(error) });
-      }
+      await exclusive(async () => {
+        set({ notice: '' });
+        try {
+          const details = await nodeDetails(scanId, id);
+          set({ menu: null });
+          await trashOrConfirm(scanId, details);
+        } catch (error) {
+          set({ notice: message(error) });
+        }
+      });
     },
 
     cancelTrash: () => {

@@ -112,6 +112,10 @@ describe('deleteKeyIntent', () => {
     expect(deleteKeyIntent({ key: 'Delete', shiftKey: false })).toBe('queue');
     expect(deleteKeyIntent({ key: 'Delete', shiftKey: true })).toBe('trash');
   });
+  it('ignores a held key, so one press never removes several items', () => {
+    expect(deleteKeyIntent({ key: 'Delete', shiftKey: true, repeat: true })).toBeNull();
+    expect(deleteKeyIntent({ key: 'Delete', shiftKey: false, repeat: true })).toBeNull();
+  });
   it('ignores other keys and modified Delete', () => {
     expect(deleteKeyIntent({ key: 'Backspace', shiftKey: false })).toBeNull();
     expect(deleteKeyIntent({ key: 'Delete', shiftKey: false, ctrlKey: true })).toBeNull();

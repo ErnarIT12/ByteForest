@@ -23,7 +23,6 @@ import {
   type UserFolder,
   type VolumeSummary,
 } from './api';
-import { survivingSelection } from './discardModel';
 import { loadMapView, saveMapView, type MapView } from './mapView';
 import { addRecentScan, loadRecentScans, saveRecentScans, type RecentScan } from './recentScans';
 import { locationOf } from './scanTargets';
@@ -187,10 +186,10 @@ interface AppActions {
   applyRemoval(id: number, result: TrashResult): void;
   /**
    * Applies a batch move to the trash in one pass. `selectionChain` is the path root..selection
-   * from before the move; it finds the surviving ancestor when the selection was inside a
-   * removed folder.
+   * from before the move (null when unknown): the selection stays only when nothing on it was
+   * removed.
    */
-  applyBatchRemoval(result: BatchTrashResult, selectionChain?: number[] | null): void;
+  applyBatchRemoval(result: BatchTrashResult, selectionChain: readonly number[] | null): void;
   /** Starts (info) or stops (null) comparing; views refetch to pick up the changes. */
   setBaseline(info: BaselineInfo | null): void;
   /** Asks the explorer to show the file search with the filters of `preset`. */
@@ -508,23 +507,21 @@ export const useAppStore = create<AppStore>()((set, get) => ({
     if (!s.root) return;
     set({
       ...shrink(s, result, new Set([id])),
-      selectedId: result.parent,
+      // Never the parent: the next Shift+Delete would then take the whole folder.
+      selectedId: result.next,
       invalidation: { seq: (s.invalidation?.seq ?? 0) + 1, nodeId: id, parentId: result.parent },
     });
   },
 
-  applyBatchRemoval: (result, selectionChain = null) => {
+  applyBatchRemoval: (result, selectionChain) => {
     const s = get();
     if (!s.root || result.moved.length === 0) return;
     const removed = new Set(result.moved.map((m) => m.id));
-    const direct = result.moved.find((m) => m.id === s.selectedId);
-    const selectedId = direct
-      ? direct.parent
-      : (survivingSelection(selectionChain, removed) ?? s.selectedId);
+    const kept = selectionChain !== null && !selectionChain.some((id) => removed.has(id));
     const first = result.moved[0];
     set({
       ...shrink(s, result, removed),
-      selectedId,
+      selectedId: kept ? s.selectedId : null,
       invalidation: {
         seq: (s.invalidation?.seq ?? 0) + 1,
         nodeId: first.id,

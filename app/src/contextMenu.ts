@@ -172,16 +172,18 @@ export function buildSnapshotEntries(opts: { comparing: boolean }): MenuEntry[] 
 
 /**
  * What a Delete key press on a focused item means: `queue` adds it to the Discard Pile (no
- * deletion), Shift+Delete asks to move it to the Recycle Bin / Trash right away.
+ * deletion), Shift+Delete asks to move it to the Recycle Bin / Trash right away. A held key
+ * means nothing: every item takes a press of its own.
  */
 export function deleteKeyIntent(e: {
   key: string;
   shiftKey: boolean;
+  repeat?: boolean;
   ctrlKey?: boolean;
   altKey?: boolean;
   metaKey?: boolean;
 }): 'queue' | 'trash' | null {
-  if (e.key !== 'Delete' || e.ctrlKey || e.altKey || e.metaKey) return null;
+  if (e.key !== 'Delete' || e.repeat || e.ctrlKey || e.altKey || e.metaKey) return null;
   return e.shiftKey ? 'trash' : 'queue';
 }
 

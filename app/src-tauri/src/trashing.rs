@@ -6,7 +6,7 @@
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
-use bf_core::{NodeFlags, NodeId, Protection, Tree, diff};
+use bf_core::{NodeFlags, NodeId, Protection, SortKey, Tree, diff};
 use serde::Serialize;
 use tauri::State;
 
@@ -23,8 +23,11 @@ pub struct TrashResult {
     bytes: u64,
     files: u64,
     dirs: u64,
-    /// Parent of the removed node; the UI selects it afterwards.
+    /// Parent of the removed node.
     parent: u32,
+    /// The neighbour in the parent's size order, which the UI selects afterwards. `None` when
+    /// the folder is empty now: selecting the folder would make it the next target.
+    next: Option<u32>,
 }
 
 /// One node a batch moved to the trash and removed from the tree.
@@ -333,16 +336,32 @@ fn remove_all(tree: &mut Tree, ids: &[u32]) -> Vec<MovedItem> {
     moved
 }
 
+/// The child of `parent` that took the place of a removed one: what followed it by size, or
+/// what came before if it was the last.
+fn neighbour(tree: &Tree, parent: u32, position: Option<usize>) -> Option<u32> {
+    let position = position?;
+    let at = |offset: usize| {
+        tree.children(NodeId(parent), SortKey::SizeDesc, offset, 1)
+            .first()
+            .map(|child| child.id)
+    };
+    at(position).or_else(|| at(position.checked_sub(1)?))
+}
+
 /// What the baseline needs after a removal: the snapshot tree and the changed live tree.
 type BaselineRecompute = Option<(Arc<Tree>, Arc<Tree>)>;
 
+/// What a removal changed in memory.
+struct Applied {
+    moved: Vec<MovedItem>,
+    /// See [`TrashResult::next`]; only looked up for a single item.
+    next: Option<u32>,
+    recompute: BaselineRecompute,
+}
+
 /// Removes `ids` (already moved to the trash) from the shared tree under the scan, tree and
 /// baseline locks, taken once for the whole batch.
-fn apply_removals(
-    state: &AppState,
-    scan_id: u64,
-    ids: &[u32],
-) -> Result<(Vec<MovedItem>, BaselineRecompute), String> {
+fn apply_removals(state: &AppState, scan_id: u64, ids: &[u32]) -> Result<Applied, String> {
     let slot = state
         .scan
         .lock()
@@ -362,7 +381,17 @@ fn apply_removals(
         return Err(SNAPSHOT_READ_ONLY.to_owned());
     }
     // Copy-on-write: clones the tree only if a reader still holds the previous `Arc`.
-    let moved = remove_all(Arc::make_mut(&mut scan.tree), ids);
+    let tree = Arc::make_mut(&mut scan.tree);
+    let position = match ids {
+        [only] => node_id_checked(tree, *only)
+            .ok()
+            .and_then(|id| tree.child_position(id, SortKey::SizeDesc)),
+        _ => None,
+    };
+    let moved = remove_all(tree, ids);
+    let next = moved
+        .first()
+        .and_then(|item| neighbour(tree, item.parent, position));
     // The comparison must reflect the removal; it is recomputed off the locks.
     let recompute = if moved.is_empty() {
         None
@@ -376,7 +405,11 @@ fn apply_removals(
             .map(|b| (Arc::clone(&b.base), Arc::clone(&scan.tree)))
     };
     drop(slot);
-    Ok((moved, recompute))
+    Ok(Applied {
+        moved,
+        next,
+        recompute,
+    })
 }
 
 /// Moves a node to the Recycle Bin / Trash and removes it from the in-memory tree.
@@ -389,9 +422,9 @@ pub async fn move_node_to_trash(
     let path = trash_target_live(&state, scan_id, node)?;
     trash_path(path).await?;
 
-    let (moved, recompute) = apply_removals(&state, scan_id, &[node])?;
-    let item = moved.into_iter().next().ok_or("unknown node")?;
-    if let Some((base, current)) = recompute {
+    let applied = apply_removals(&state, scan_id, &[node])?;
+    let item = applied.moved.into_iter().next().ok_or("unknown node")?;
+    if let Some((base, current)) = applied.recompute {
         refresh_baseline(&state, scan_id, base, current).await;
     }
     Ok(TrashResult {
@@ -399,6 +432,7 @@ pub async fn move_node_to_trash(
         files: item.files,
         dirs: item.dirs,
         parent: item.parent,
+        next: applied.next,
     })
 }
 
@@ -453,7 +487,8 @@ pub async fn move_nodes_to_trash(
     let (moved, recompute) = if moved_ids.is_empty() {
         (Vec::new(), None)
     } else {
-        apply_removals(&state, scan_id, &moved_ids)?
+        let applied = apply_removals(&state, scan_id, &moved_ids)?;
+        (applied.moved, applied.recompute)
     };
     if let Some((base, current)) = recompute {
         refresh_baseline(&state, scan_id, base, current).await;
@@ -640,6 +675,27 @@ mod tests {
         assert_eq!((moved[0].bytes, moved[0].files, moved[0].dirs), (20, 1, 1));
         assert_eq!(tree.total(tree.root()).size, 10);
         assert!(remove_all(&mut tree, &[3, 5]).is_empty());
+    }
+
+    #[test]
+    fn the_neighbour_by_size_is_offered_after_a_removal() {
+        // Largest first: 5 top.bin (100), 1 dir (30).
+        let mut tree = nested_tree();
+        let position = tree.child_position(NodeId(5), SortKey::SizeDesc);
+        remove_all(&mut tree, &[5]);
+        assert_eq!(neighbour(&tree, 0, position), Some(1));
+
+        // Nothing follows the smallest item, so the one before it is offered.
+        let mut tree = nested_tree();
+        let position = tree.child_position(NodeId(1), SortKey::SizeDesc);
+        remove_all(&mut tree, &[1]);
+        assert_eq!(neighbour(&tree, 0, position), Some(5));
+
+        // An emptied folder has no neighbour; its parent is never offered instead.
+        let mut tree = nested_tree();
+        let position = tree.child_position(NodeId(4), SortKey::SizeDesc);
+        remove_all(&mut tree, &[4]);
+        assert_eq!(neighbour(&tree, 3, position), None);
     }
 
     #[test]
