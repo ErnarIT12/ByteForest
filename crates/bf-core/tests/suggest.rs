@@ -4,7 +4,9 @@ use std::collections::HashMap;
 use std::time::{Duration, Instant};
 
 use bf_core::CleanupRule::{self, *};
-use bf_core::{CleanupLevel, EntryRecord, NodeFlags, NodeId, SuggestOptions, Tree, TreeBuilder};
+use bf_core::{
+    CleanupLevel, EntryRecord, ExclusionSet, NodeFlags, NodeId, SuggestOptions, Tree, TreeBuilder,
+};
 
 const DAY: i64 = 864_000_000_000;
 const NOW: i64 = 134_000_000_000_000_000;
@@ -748,6 +750,30 @@ fn links_and_what_is_not_on_the_disk_are_never_suggested() {
     let node = tree.cleanup_suggestions(&OPTIONS)[0].items[0].id;
     tree.remove_subtree(node).unwrap();
     assert_eq!(suggested(&tree), []);
+}
+
+#[test]
+fn what_holds_more_than_the_scan_saw_is_not_suggested() {
+    let without_plans = |disk: Disk| {
+        let mut tree = disk.tree.finish();
+        tree.apply_exclusions(&ExclusionSet::from_patterns(&["*.psd"], "D:", true), true);
+        suggested(&tree)
+    };
+    let projects = Disk::of("D:", &["a/Cargo.toml", "a/target/x", "b/Cargo.toml"]);
+    let found = without_plans(projects.file("b/target/x").file("b/target/plan.psd"));
+    assert_eq!(found, [(BuildOutput, "a/target".to_owned())]);
+    // What the system frees by itself is only pointed at.
+    let bin = Disk::of("D:", &["$Recycle.Bin/x", "$Recycle.Bin/plan.psd"]);
+    let found = without_plans(bin);
+    assert_eq!(found, [(RecycleBin, "$Recycle.Bin".to_owned())]);
+}
+
+#[test]
+fn what_holds_files_from_the_cloud_is_not_suggested() {
+    let found = Disk::of("D:", &["a/Cargo.toml", "a/target/x"])
+        .put("a/target/y", 0, NOW - 90 * DAY, NodeFlags::CLOUD)
+        .suggested();
+    assert_eq!(found, []);
 }
 
 #[test]

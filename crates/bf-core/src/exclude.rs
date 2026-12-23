@@ -174,7 +174,8 @@ pub struct Excluded {
 impl Tree {
     /// Removes every node matching `set`, keeping only outermost matches (the contents of an
     /// excluded folder are not visited). The root is never excluded. Totals of all ancestors
-    /// are reduced and sort caches reset.
+    /// are reduced, sort caches reset and the ancestors marked [`NodeFlags::INCOMPLETE`]:
+    /// whatever happens to them on the disk happens to the excluded items as well.
     ///
     /// Cost: one pass over the surviving nodes; each node is compared with every name glob
     /// and with the path rules still alive on its parent chain, without allocating per node.
@@ -277,12 +278,14 @@ impl Tree {
         }
     }
 
-    /// Subtracts `removed` from `dir` and all its ancestors and resets their sort caches.
+    /// Subtracts `removed` from `dir` and all its ancestors, resets their sort caches and marks
+    /// them as incomplete.
     fn subtract_from_chain(&mut self, dir: u32, removed: &Excluded) {
         let mut cur = dir;
         let mut steps = 0usize;
         while cur != NONE && (cur as usize) < self.len() && steps <= self.len() {
             steps += 1;
+            self.flags[cur as usize].insert(NodeFlags::INCOMPLETE);
             let slot = self.dir_index[cur as usize];
             if slot != NONE {
                 let agg = &mut self.aggs[slot as usize];

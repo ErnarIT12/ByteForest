@@ -72,6 +72,17 @@ impl TreeBuilder {
         self.add_node(&rec);
     }
 
+    /// Notes that the folder `key` holds something that is not pushed: it was not to be read or
+    /// could not be. The folder must have been pushed before; other keys are ignored.
+    pub fn mark_incomplete(&mut self, key: u64) {
+        if let Some(&index) = self.index_of_key.get(&key) {
+            let flags = &mut self.flags[index as usize];
+            if flags.contains(NodeFlags::DIR) {
+                flags.insert(NodeFlags::INCOMPLETE);
+            }
+        }
+    }
+
     /// Number of nodes so far, including the root.
     pub fn len(&self) -> usize {
         self.parent_key.len()
@@ -149,6 +160,8 @@ impl TreeBuilder {
                     }
                 }
             };
+            let passed_up = self.flags[v] & NodeFlags::PASSED_UP;
+            self.flags[p as usize].insert(passed_up);
             let parent_agg = &mut aggs[dir_index[p as usize] as usize];
             parent_agg.size = parent_agg.size.saturating_add(contribution.size);
             parent_agg.alloc = parent_agg.alloc.saturating_add(contribution.alloc);

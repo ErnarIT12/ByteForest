@@ -160,6 +160,24 @@ fn totals_of_every_ancestor_are_reduced() {
     assert_eq!(after.size, 17 + 30 + 5000);
 }
 
+/// The names of all folders that hold more than the tree shows.
+fn incomplete(t: &Tree) -> Vec<&str> {
+    (0..t.len() as u32)
+        .map(NodeId)
+        .filter(|&id| t.flags(id).contains(NodeFlags::INCOMPLETE))
+        .map(|id| t.name(id))
+        .collect()
+}
+
+#[test]
+fn every_folder_above_what_was_left_out_is_incomplete() {
+    let mut t = sample();
+    t.apply_exclusions(&set(&["*.tmp"], "C:"), true);
+    assert_eq!(incomplete(&t), ["C:", "Users", "alice", "src"]);
+    t.apply_exclusions(&set(&[r"C:\Windows\WinSxS"], "C:"), true);
+    assert_eq!(incomplete(&t), ["C:", "Users", "Windows", "alice", "src"]);
+}
+
 #[test]
 fn root_is_never_excluded() {
     let mut t = sample();
@@ -180,6 +198,7 @@ fn no_match_changes_nothing() {
     assert_eq!(t.total(t.root()), before);
     let empty = t.apply_exclusions(&ExclusionSet::default(), true);
     assert_eq!(empty.items, 0);
+    assert!(incomplete(&t).is_empty());
 }
 
 #[test]
