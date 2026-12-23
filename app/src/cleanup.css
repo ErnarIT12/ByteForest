@@ -42,10 +42,12 @@ p.move-note.danger {
   font-size: 0.75rem;
   white-space: pre;
 }
-.path-text > span { overflow: hidden; text-overflow: ellipsis; }
-.path-head { flex: 0 1000000 auto; color: var(--text-2); }
-.path-parent { flex: 0 1 auto; }
-.path-name { flex: none; max-width: 100%; }
+.path-head, .path-parent { display: flex; }
+:is(.path-head, .path-parent) > span, .path-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+/* The next part gives way only when the one before it cannot any more. */
+.path-head { flex: 0 1e12 auto; color: var(--text-2); }
+.path-parent { flex: 0 1e6 auto; }
+.path-name { flex: 0 1 auto; }
 
 /* Cleanup screen: what could go beside what was selected */
 
