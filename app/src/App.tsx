@@ -13,10 +13,9 @@ import { StatusBar } from './components/StatusBar';
 import { TopBar } from './components/TopBar';
 import { listenToDupesEvents } from './dupesSearch';
 import { listenToScanEvents, loadEnvironment } from './scanController';
-import { isTypingTarget } from './keys';
-import { handleQuitShortcut } from './quitShortcut';
+import { handleShortcut } from './shortcuts';
 import { useAppStore } from './store';
-import { handleBrowserMenu, handleReloadKeys } from './webviewGuard';
+import { handleBrowserMenu } from './webviewGuard';
 
 /** Window shell: full-height sidebar, minimal right-pane top bar, active view and status bar. */
 export default function App() {
@@ -37,25 +36,14 @@ export default function App() {
   useEffect(() => loadEnvironment(), []);
 
   useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      if (handleReloadKeys(e) || handleQuitShortcut(e, useAppStore.getState().isMac)) return;
-      if (
-        e.key === 'Backspace' &&
-        !isTypingTarget(e.target) &&
-        useAppStore.getState().resultView !== 'settings'
-      ) {
-        e.preventDefault();
-        useAppStore.getState().goUp();
-      }
-    };
     const onMenu = (e: MouseEvent) => {
       // Developers reach "Inspect" with Shift.
       if (!(import.meta.env.DEV && e.shiftKey)) handleBrowserMenu(e, window.getSelection());
     };
-    window.addEventListener('keydown', onKey);
+    window.addEventListener('keydown', handleShortcut);
     window.addEventListener('contextmenu', onMenu);
     return () => {
-      window.removeEventListener('keydown', onKey);
+      window.removeEventListener('keydown', handleShortcut);
       window.removeEventListener('contextmenu', onMenu);
     };
   }, []);
