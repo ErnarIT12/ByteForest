@@ -15,6 +15,7 @@ mod logging;
 mod places;
 mod relocate;
 mod scan_log;
+mod search;
 mod settings;
 mod state;
 mod system_overview;
@@ -53,7 +54,7 @@ fn main() {
             commands::get_children,
             commands::get_node,
             commands::get_path,
-            commands::search_files,
+            search::search_files,
             commands::folder_breakdown,
             cleanup::cleanup_suggestions,
             commands::locate_node,
