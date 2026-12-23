@@ -2,7 +2,8 @@
 import type { UserFolder, VolumeSummary } from './api';
 import { Download, FileText, Folder, FolderOpen, HardDrive, House, Monitor, type LucideIcon } from './components/Icon';
 import { formatBytes } from './format';
-import { driveName, folderLabel } from './scanTargets';
+import { driveName, folderLabel, locationOf, scanTargetFor } from './scanTargets';
+import { sameScanTarget } from './snapshotsModel';
 import { strings } from './strings';
 
 export interface Location {
@@ -47,6 +48,10 @@ function ofUserFolder(folder: UserFolder): Location {
   };
 }
 
+function ofFolder(path: string): Location {
+  return { value: path, name: folderLabel(path), detail: '', title: path, icon: FolderOpen, used: null };
+}
+
 /** Drives, the user's folders, and `target` when it is neither. */
 export function locationsOf(
   drives: readonly VolumeSummary[],
@@ -55,12 +60,18 @@ export function locationsOf(
 ): Location[] {
   const known = [...drives.map(ofDrive), ...userFolders.map(ofUserFolder)];
   if (!target || known.some(({ value }) => value === target)) return known;
-  return [...known, {
-    value: target,
-    name: folderLabel(target),
-    detail: '',
-    title: target,
-    icon: FolderOpen,
-    used: null,
-  }];
+  return [...known, ofFolder(target)];
+}
+
+/** How the location that a scan of `target` was about is called, and whether it is a folder. */
+export function locationScanned(
+  target: string,
+  drives: readonly VolumeSummary[],
+  userFolders: readonly UserFolder[],
+): Pick<Location, 'name' | 'icon'> & { isFolder: boolean } {
+  const { name, icon, used } = locationsOf(drives, userFolders, null)
+    .find(({ value }) => sameScanTarget(scanTargetFor(value), target)) ?? ofFolder(target);
+  // "D:" is a drive even when none is connected as that.
+  const isFolder = used === null && locationOf(target) === target;
+  return { name, icon: isFolder ? icon : HardDrive, isFolder };
 }

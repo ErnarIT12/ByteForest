@@ -576,16 +576,17 @@ export const clearBaseline = () => invoke<void>('clear_baseline');
 export const topChanges = (scanId: number, limit: number) =>
   invoke<ChangeList>('top_changes', { scanId, limit });
 
-/** An automatic snapshot saved after a scan (stored in the app data folder). */
-export interface AutoSnapshot {
-  /** File name; the handle the other snapshot commands take. */
-  id: string;
+/** A finished scan that is remembered. */
+export interface PastScan {
   /** What was scanned: "C:" or a folder path. */
-  label: string;
-  created_unix_ms: number;
-  node_count: number;
-  /** Total size of the scan; null until the snapshot was read for it. */
+  target: string;
+  finished_unix_ms: number;
+  /** Total size; null until the snapshot was read for it. */
   bytes: number | null;
+  /** Null when nobody noted it. */
+  method: ScanMethod | null;
+  /** Its automatic snapshot, which the commands below take, as long as there is one. */
+  snapshot: string | null;
 }
 
 /** Where the shown result came from; a snapshot result is read-only. */
@@ -605,15 +606,15 @@ export interface OpenedSnapshot {
   source: { kind: 'snapshot'; created_unix_ms: number };
 }
 
-/** Saved automatic snapshots, newest first. */
-export const listAutoSnapshots = () => invoke<AutoSnapshot[]>('list_auto_snapshots');
+/** The scans that are remembered, newest first. */
+export const listPastScans = () => invoke<PastScan[]>('list_past_scans');
 /** Makes the snapshot the current (read-only) result. Rejects while a scan is running. */
 export const openSnapshot = (id: string) => invoke<OpenedSnapshot>('open_snapshot', { id });
 /** Compares the live result with a saved snapshot. */
 export const compareWithAutoSnapshot = (scanId: number, id: string) =>
   invoke<BaselineInfo>('compare_with_auto_snapshot', { scanId, id });
 export const deleteAutoSnapshot = (id: string) => invoke<void>('delete_auto_snapshot', { id });
-/** Fires after automatic snapshots were added, pruned or deleted. */
+/** Fires after a scan was recorded or its snapshot was deleted. */
 export const onSnapshotsChanged = (cb: () => void): Promise<UnlistenFn> =>
   listen('snapshots-changed', () => cb());
 

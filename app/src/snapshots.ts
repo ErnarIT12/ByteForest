@@ -7,9 +7,9 @@ import {
   openSnapshot,
   saveSnapshot,
 } from './api';
-import { useAutoSnapshots } from './autoSnapshots';
 import type { MenuAction } from './contextMenu';
 import { useFileActions } from './fileActions';
+import { usePastScans } from './pastScans';
 import { runScan } from './scanController';
 import { canOpenSnapshot } from './snapshotsModel';
 import { useAppStore } from './store';
@@ -74,14 +74,14 @@ export async function compareWithAutoSnapshotId(id: string): Promise<void> {
   }
 }
 
-/** Deletes a saved automatic snapshot; the list refreshes through the back end's event. */
+/** Deletes a saved automatic snapshot. Afterwards the list is up to date. */
 export async function removeAutoSnapshot(id: string): Promise<void> {
   try {
     await deleteAutoSnapshot(id);
   } catch (error) {
     fail(strings.snapshotDeleteFailed, error);
   }
-  void useAutoSnapshots.getState().refresh();
+  await usePastScans.getState().refresh();
 }
 
 /** Scans again the location a snapshot view shows. */

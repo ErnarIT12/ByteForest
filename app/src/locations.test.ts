@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { UserFolder, VolumeSummary } from './api';
-import { House } from './components/Icon';
-import { locationsOf } from './locations';
+import { FolderOpen, HardDrive, House } from './components/Icon';
+import { locationScanned, locationsOf } from './locations';
 
 const GB = 1024 ** 3;
 const drives: VolumeSummary[] = [
@@ -23,5 +23,20 @@ describe('locationsOf', () => {
       .toMatchObject({ value: 'D:\\Data\\old', name: 'old', title: 'D:\\Data\\old' });
     expect(locationsOf(drives, folders, 'C:\\Users\\me\\Downloads')).toHaveLength(3);
     expect(locationsOf([], [], null)).toEqual([]);
+  });
+});
+
+describe('locationScanned', () => {
+  const named = (target: string) => locationScanned(target, drives, folders);
+
+  it('finds the drive or folder that was scanned', () => {
+    expect(named('C:')).toMatchObject({ name: 'C: System', icon: HardDrive, isFolder: false });
+    expect(named('/users/me')).toMatchObject({ name: 'Home folder', icon: House, isFolder: true });
+    expect(named('c:\\users\\me\\downloads')).toMatchObject({ name: 'Downloads', isFolder: true });
+  });
+
+  it('has a name for a place that is not there now', () => {
+    expect(named('F:')).toMatchObject({ name: 'F:', icon: HardDrive, isFolder: false });
+    expect(named('D:\\Data\\old')).toMatchObject({ name: 'old', icon: FolderOpen, isFolder: true });
   });
 });

@@ -204,18 +204,18 @@ describe('read-only snapshot view', () => {
 
 describe('buildSnapshotRowEntries', () => {
   it('offers open, compare and a danger delete', () => {
-    const entries = buildSnapshotRowEntries({ compareReason: null });
+    const entries = buildSnapshotRowEntries({ openReason: null, compareReason: null });
     expect(entries.map((e) => (e.type === 'item' ? e.action : '-'))).toEqual([
       'snapshotRowOpen', 'snapshotRowCompare', '-', 'snapshotRowDelete',
     ]);
     expect(entries.at(-1)).toMatchObject({ danger: true });
-    expect(entries[1]).toMatchObject({ disabled: false });
+    expect(entries.every((e) => e.type !== 'item' || !e.disabled)).toBe(true);
   });
 
-  it('disables compare with the reason', () => {
-    expect(buildSnapshotRowEntries({ compareReason: 'Rescan to compare.' })[1]).toMatchObject({
-      disabled: true,
-      title: 'Rescan to compare.',
-    });
+  it('says why something cannot be done now', () => {
+    const [open, compare, , remove] = buildSnapshotRowEntries({ openReason: 'Busy.', compareReason: 'Rescan first.' });
+    expect(open).toMatchObject({ disabled: true, title: 'Busy.' });
+    expect(compare).toMatchObject({ disabled: true, title: 'Rescan first.' });
+    expect(remove).toMatchObject({ disabled: false });
   });
 });

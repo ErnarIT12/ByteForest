@@ -1,11 +1,10 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useMemo, useState } from 'react';
 import { useDiscardPile } from '../discardPile';
 import { formatCount, formatInt } from '../format';
 import { useDiscardSync } from '../hooks/useDiscardSync';
 import { setSidebarCollapsed, useSidebarCollapsed } from '../hooks/useSidebarCollapsed';
 import { useMediaQuery } from '../hooks/useMediaQuery';
 import { useShortcutHint } from '../hooks/useShortcutHint';
-import { watchAutoSnapshots } from '../autoSnapshots';
 import { locationsOf, type Location } from '../locations';
 import { chooseFolderAndScan, openLocation } from '../scanController';
 import { DRIVE_WARN_PCT } from '../overviewModel';
@@ -126,8 +125,6 @@ export function Sidebar() {
     if (narrow) setCompactOverride({ narrow, expanded: rail });
     else setSidebarCollapsed(!rail);
   };
-
-  useEffect(() => watchAutoSnapshots(), []);
 
   const locations = useMemo(() => locationsOf(drives ?? [], userFolders, target), [drives, userFolders, target]);
 

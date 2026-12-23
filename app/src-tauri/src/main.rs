@@ -89,7 +89,7 @@ fn main() {
             duplicates::get_cached_duplicates,
             duplicates::start_duplicates,
             duplicates::cancel_duplicates,
-            autosnap::list_auto_snapshots,
+            autosnap::list_past_scans,
             autosnap::open_snapshot,
             autosnap::compare_with_auto_snapshot,
             autosnap::delete_auto_snapshot,

@@ -233,8 +233,8 @@ function targetAfterFailure({ resultTarget, target }: AppState): string | null {
 /** A new scan of the shown location goes on where the user works; any other one opens the map. */
 function viewAfterScan({ resultView, resultTarget, scanTarget }: AppState): AppState['resultView'] {
   if (resultView === 'settings') return resultView;
-  const working = resultView === 'files' || resultView === 'dupes' || resultView === 'cleanup';
-  return working && resultTarget === scanTarget ? resultView : 'map';
+  const again = resultTarget === scanTarget && resultView !== 'overview';
+  return again ? resultView : 'map';
 }
 
 /**

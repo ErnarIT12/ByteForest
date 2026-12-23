@@ -135,21 +135,14 @@ export function buildMenuEntries(
   return entries;
 }
 
-/**
- * The entries of the menu of one saved snapshot in the sidebar. `compareReason` is why
- * "Compare with Current" is unavailable (null when it is available).
- */
-export function buildSnapshotRowEntries(opts: { compareReason: string | null }): MenuEntry[] {
+/** The entries of the menu of a saved scan. The reasons say why something is not to be had now. */
+export function buildSnapshotRowEntries(opts: { openReason: string | null; compareReason: string | null }): MenuEntry[] {
+  const item = (action: MenuAction, label: string, reason: string | null): MenuEntry => ({
+    type: 'item', action, label, disabled: reason !== null, danger: false, title: reason ?? undefined,
+  });
   return [
-    { type: 'item', action: 'snapshotRowOpen', label: strings.snapshotOpen, disabled: false, danger: false },
-    {
-      type: 'item',
-      action: 'snapshotRowCompare',
-      label: strings.snapshotCompareCurrent,
-      disabled: opts.compareReason !== null,
-      danger: false,
-      title: opts.compareReason ?? undefined,
-    },
+    item('snapshotRowOpen', strings.snapshotOpen, opts.openReason),
+    item('snapshotRowCompare', strings.compareHint, opts.compareReason),
     { type: 'separator' },
     { type: 'item', action: 'snapshotRowDelete', label: strings.snapshotDelete, disabled: false, danger: true },
   ];

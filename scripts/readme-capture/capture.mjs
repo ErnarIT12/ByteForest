@@ -596,7 +596,7 @@ function buildIpcMockScript(demoRoot) {
       if (cmd === 'list_drives') return MOCK_DRIVES.map((d) => ({ ...d }));
       if (cmd === 'is_elevated') return true;
       if (cmd === 'user_folders') return MOCK_USER_FOLDERS.map((f) => ({ ...f }));
-      if (cmd === 'list_auto_snapshots') return [];
+      if (cmd === 'list_past_scans') return [];
       if (cmd === 'get_settings') {
         return { settings: { ...mockSettings, exclusions: [...mockSettings.exclusions] }, damaged: false };
       }
@@ -919,7 +919,7 @@ async function captureViewport(cdp, dir, view, width, height, { expectDialog = f
           }
         }
         for (const el of document.querySelectorAll(
-          '.map-toolbar, .file-toolbar, .preset-strip, .category-strip, .overview-grid, .tree-scroll, .matches-scroll, .dupes-panel, .cleanup-content, .history-content, .settings-page, .settings-content, .files-table .cell-size, .dupe-date-cell'
+          '.map-toolbar, .file-toolbar, .preset-strip, .category-strip, .overview-grid, .tree-scroll, .matches-scroll, .dupes-panel, .cleanup-content, .settings-page, .settings-content, .files-table .cell-size, .dupe-date-cell'
         )) {
           if (el.clientWidth && el.scrollWidth > el.clientWidth + 1) issues.push(el.className);
         }
@@ -995,7 +995,7 @@ async function captureReviewViews(cdp, dir) {
   };
   await setThemeViaSettings(cdp, 'dark');
   await clickSidebarView(cdp, 'Scan history');
-  await capture('scan-history.png', "document.querySelector('.history-content .sidebar-item')");
+  await capture('scan-history.png', "document.querySelector('.past-scans')");
   await captureViewport(cdp, dir, 'scan-history', 960, 640);
   await captureViewport(cdp, dir, 'scan-history', 1366, 768);
 

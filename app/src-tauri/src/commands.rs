@@ -490,6 +490,7 @@ fn finish_scan(
                 target: label.clone(),
                 finished_unix_ms,
                 seen,
+                method: stats.method,
             };
             let mut stored = false;
             let root = tree.view(tree.root());

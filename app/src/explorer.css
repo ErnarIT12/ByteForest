@@ -606,9 +606,6 @@ button.type-row:hover { background: var(--hover); }
 .comparison h2 { font-variant-numeric: tabular-nums; }
 .comparison h2:focus { outline: none; }
 .changes-more { justify-self: start; margin-top: 12px; }
-.history-content .sidebar-name { font: 400 0.8125rem var(--mono); color: var(--text-2); }
-.history-content .sidebar-list { max-width: 60rem; }
-.history-content .snapshot-row { padding: 4px; border-bottom: 1px solid var(--border); }
 .changes { container-type: inline-size; }
 .changes-summary { margin: 0; color: var(--text-2); font-size: 0.75rem; }
 .explorer-view > .changes > .changes-summary { padding: 8px 16px; }
