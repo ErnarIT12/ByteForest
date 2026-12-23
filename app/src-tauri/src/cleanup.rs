@@ -3,14 +3,12 @@
 //! Suggestions only name what there is. Whatever the user takes from them goes through the
 //! same list, confirmation and checks as everything else that is moved to the trash.
 
-use std::sync::Arc;
-
 use bf_core::{CleanupLevel, CleanupRule, NodeFlags, NodeId, SuggestOptions, Suggestion, Tree};
 use serde::Serialize;
 use tauri::State;
 
 use crate::commands::display_path;
-use crate::state::{AppState, CompletedScan};
+use crate::state::AppState;
 use crate::trashing::{MAX_DISCARD_IDS, protection_of_node};
 
 /// Items of one group that can be looked at; the others only count.
@@ -52,7 +50,7 @@ pub async fn cleanup_suggestions(
     state: State<'_, AppState>,
     scan_id: u64,
 ) -> Result<Vec<CleanupGroup>, String> {
-    let (tree, taken_unix_ms) = taken(&state, scan_id)?;
+    let (tree, taken_unix_ms) = state.taken(scan_id)?;
     tauri::async_runtime::spawn_blocking(move || {
         groups_of(&tree, taken_unix_ms, |id| {
             protection_of_node(&tree, id).is_some()
@@ -60,19 +58,6 @@ pub async fn cleanup_suggestions(
     })
     .await
     .map_err(|err| err.to_string())
-}
-
-/// The tree of the result `scan_id` and when it was read from the disk.
-fn taken(state: &AppState, scan_id: u64) -> Result<(Arc<Tree>, i64), String> {
-    let guard = state
-        .tree
-        .read()
-        .map_err(|_| "internal error: state poisoned")?;
-    let result: &CompletedScan = guard
-        .as_ref()
-        .filter(|result| result.id == scan_id)
-        .ok_or("scan results have changed")?;
-    Ok((Arc::clone(&result.tree), result.taken_unix_ms))
 }
 
 /// The suggestions for `tree` without what `is_protected` keeps on the disk.
@@ -136,7 +121,6 @@ mod tests {
 
     use super::*;
     use crate::places::{linux_places, mac_places, windows_places};
-    use crate::state::Source;
 
     const MIB: u64 = 1 << 20;
     const DAY_MS: i64 = 86_400_000;
@@ -334,28 +318,10 @@ mod tests {
 
     #[test]
     fn ages_count_up_to_the_scan_and_not_to_today() {
-        let state = AppState::default();
-        assert!(taken(&state, 1).is_err());
+        // One day old when it was seen, although that was long ago.
         let temp = tree("/", 1, &files(&["tmp/a/x"]));
-        for source in [
-            Source::Live,
-            Source::Snapshot {
-                created_unix_ms: TAKEN,
-            },
-        ] {
-            *state.tree.write().unwrap() = Some(CompletedScan {
-                id: 1,
-                tree: Arc::new(temp.clone()),
-                target: "/".to_owned(),
-                source,
-                taken_unix_ms: TAKEN,
-                real_root: None,
-            });
-            assert!(taken(&state, 2).is_err());
-            let (tree, at) = taken(&state, 1).unwrap();
-            assert_eq!(at, TAKEN);
-            // One day old when it was seen, although that was long ago.
-            assert!(groups_of(&tree, at, |_| false).is_empty());
-        }
+        assert!(groups_of(&temp, TAKEN, |_| false).is_empty());
+        let later = TAKEN + 30 * DAY_MS;
+        assert_eq!(groups_of(&temp, later, |_| false).len(), 1);
     }
 }

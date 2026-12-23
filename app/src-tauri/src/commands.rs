@@ -10,10 +10,10 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use bf_core::{
-    DirAgg, ExclusionSet, FileFilter, MAX_SUNBURST_DEPTH, NodeFlags, NodeId, OTHER_ARC_ID,
-    Protection, Rect, ReportOptions, Snapshot, SnapshotDiff, SnapshotHeader, SnapshotLimits,
-    SortKey, SunburstArc, SunburstOptions, Tree, TreemapOptions, diff, read_snapshot_total,
-    read_snapshot_with_limits, write_csv, write_snapshot,
+    DirAgg, ExclusionSet, MAX_SUNBURST_DEPTH, NodeId, OTHER_ARC_ID, Protection, Rect,
+    ReportOptions, Snapshot, SnapshotDiff, SnapshotHeader, SnapshotLimits, SortKey, SunburstArc,
+    SunburstOptions, Tree, TreemapOptions, diff, read_snapshot_total, read_snapshot_with_limits,
+    write_csv, write_snapshot,
 };
 use bf_scan::{CancelToken, ScanError, ScanRoot, ScanStats, VolumeSummary, native_path_of};
 use serde::Serialize;
@@ -627,52 +627,6 @@ pub(crate) fn display_path(tree: &Tree, id: NodeId) -> String {
 
 pub(crate) fn native_path(tree: &Tree, id: NodeId) -> Result<PathBuf, String> {
     native_path_of(tree, id).ok_or_else(|| "This entry has no usable filesystem path.".to_owned())
-}
-
-#[derive(Serialize)]
-pub struct FileMatch {
-    id: u32,
-    name: String,
-    path: String,
-    size: u64,
-    is_dir: bool,
-}
-
-#[derive(Serialize)]
-pub struct SearchResults {
-    total: usize,
-    total_bytes: u64,
-    files: Vec<FileMatch>,
-}
-
-#[tauri::command]
-pub async fn search_files(
-    state: State<'_, AppState>,
-    scan_id: u64,
-    filter: FileFilter,
-) -> Result<SearchResults, String> {
-    let tree = current_tree(&state, Some(scan_id))?;
-    tauri::async_runtime::spawn_blocking(move || {
-        let found = tree.search(&filter, 200);
-        let files = found
-            .ids
-            .into_iter()
-            .map(|id| FileMatch {
-                id: id.0,
-                name: tree.name(id).to_owned(),
-                path: display_path(&tree, id),
-                size: tree.total(id).size,
-                is_dir: tree.flags(id).contains(NodeFlags::DIR),
-            })
-            .collect();
-        SearchResults {
-            total: found.total,
-            total_bytes: found.total_bytes,
-            files,
-        }
-    })
-    .await
-    .map_err(|err| err.to_string())
 }
 
 /// Per-category and per-extension totals of a folder (`top` is clamped to 1..=50, default 10).

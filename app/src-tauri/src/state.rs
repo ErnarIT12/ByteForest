@@ -112,9 +112,51 @@ pub struct AppState {
     pub system: Arc<Mutex<SystemOverviewSampler>>,
 }
 
+impl AppState {
+    /// The tree of the result `scan_id` and when it was read from the disk. The lock is
+    /// released before this returns.
+    pub fn taken(&self, scan_id: u64) -> Result<(Arc<Tree>, i64), String> {
+        let guard = self
+            .tree
+            .read()
+            .map_err(|_| "internal error: state poisoned")?;
+        let result = guard
+            .as_ref()
+            .filter(|result| result.id == scan_id)
+            .ok_or("scan results have changed")?;
+        Ok((Arc::clone(&result.tree), result.taken_unix_ms))
+    }
+}
+
 #[cfg(test)]
 mod tests {
+    use bf_core::TreeBuilder;
+
     use super::*;
+
+    #[test]
+    fn only_the_result_on_screen_can_be_asked_for() {
+        let state = AppState::default();
+        assert!(state.taken(1).is_err());
+        for source in [
+            Source::Live,
+            Source::Snapshot {
+                created_unix_ms: 500,
+            },
+        ] {
+            *state.tree.write().unwrap() = Some(CompletedScan {
+                id: 1,
+                tree: Arc::new(TreeBuilder::new(0, "/").finish()),
+                target: "/".to_owned(),
+                source,
+                taken_unix_ms: 500,
+                real_root: None,
+            });
+            assert!(state.taken(2).is_err());
+            // Not today: ages in a snapshot count up to when it was made.
+            assert_eq!(state.taken(1).unwrap().1, 500);
+        }
+    }
 
     #[test]
     fn a_running_scan_blocks_until_it_is_cancelled_or_over() {
