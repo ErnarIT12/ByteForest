@@ -65,6 +65,13 @@ export function TreePanel({ root, scanId }: { root: NodeView; scanId: number }) 
     };
   }, [reveal, revealPath]);
 
+  // The list that asked to show an item here is gone, and the focus with it: go on in the tree.
+  useEffect(() => {
+    if (reveal?.positions && document.activeElement === document.body) {
+      scrollRef.current?.focus({ preventScroll: true });
+    }
+  }, [reveal]);
+
   useEffect(() => {
     if (!scrollTarget || scrolledTo.current === scrollTarget) return;
     const i = rowIndex.get(scrollTarget.id);

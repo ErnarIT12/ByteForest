@@ -46,6 +46,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - A damaged settings file is kept as `settings.json.bad`, and ByteForest says that it uses the defaults. A power cut right after a change no longer damages the file.
 - If the interface fails, the window says what happened and can be reloaded. It used to stay empty, on Windows without even a close button.
 - Long names no longer push sizes and buttons out of the Cleanup view, and lists with thousands of items open quickly. A long path no longer pushes the values out of the inspector.
+- After a list has shown an item in the folder tree, the arrow keys go on from there. The focus used to get lost.
 - A scan without administrator rights shows what OneDrive and other cloud folders hold. They used to look empty.
 
 ### Security
