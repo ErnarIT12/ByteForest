@@ -1,4 +1,5 @@
 import { quitApp } from './api';
+import { isTypingTarget, pressedLetter } from './keys';
 import { useAppStore } from './store';
 import { strings } from './strings';
 
@@ -8,21 +9,12 @@ export function requestQuit() {
   });
 }
 
-/** True when keyboard focus is inside a text-entry or form control. */
-export function isTypingTarget(target: EventTarget | null): boolean {
-  if (!target || typeof target !== 'object') return false;
-  const el = target as { isContentEditable?: boolean; tagName?: string };
-  return (
-    Boolean(el.isContentEditable) ||
-    (typeof el.tagName === 'string' && ['INPUT', 'TEXTAREA', 'SELECT'].includes(el.tagName.toUpperCase()))
-  );
-}
-
 type ShortcutEvent = Pick<
   KeyboardEvent,
   'key' | 'metaKey' | 'ctrlKey' | 'altKey' | 'shiftKey' | 'repeat' | 'defaultPrevented' | 'preventDefault'
 > & {
   target?: EventTarget | null;
+  code?: string;
   isComposing?: boolean;
 };
 
@@ -31,7 +23,7 @@ export function handleQuitShortcut(event: ShortcutEvent, isMac: boolean): boolea
     event.defaultPrevented ||
     event.isComposing ||
     isTypingTarget(event.target ?? null) ||
-    event.key.toLowerCase() !== 'q' ||
+    pressedLetter(event) !== 'q' ||
     event.altKey ||
     event.shiftKey ||
     event.metaKey !== isMac ||

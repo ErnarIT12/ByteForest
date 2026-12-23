@@ -13,7 +13,8 @@ import { StatusBar } from './components/StatusBar';
 import { TopBar } from './components/TopBar';
 import { listenToDupesEvents } from './dupesSearch';
 import { listenToScanEvents, loadEnvironment } from './scanController';
-import { handleQuitShortcut, isTypingTarget } from './quitShortcut';
+import { isTypingTarget } from './keys';
+import { handleQuitShortcut } from './quitShortcut';
 import { useAppStore } from './store';
 
 /** Window shell: full-height sidebar, minimal right-pane top bar, active view and status bar. */

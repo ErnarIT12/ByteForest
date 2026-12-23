@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { invoke } from '@tauri-apps/api/core';
-import { handleQuitShortcut, isTypingTarget } from './quitShortcut';
+import { handleQuitShortcut } from './quitShortcut';
 
 vi.mock('@tauri-apps/api/core', () => ({ invoke: vi.fn().mockResolvedValue(undefined) }));
 
@@ -30,6 +30,11 @@ describe('Quit ByteForest', () => {
     expect(invoke).toHaveBeenCalledExactlyOnceWith('quit_app');
   });
 
+  it('works on a Russian layout', () => {
+    expect(handleQuitShortcut(key({ key: 'й', code: 'KeyQ', ctrlKey: true }), false)).toBe(true);
+    expect(invoke).toHaveBeenCalledExactlyOnceWith('quit_app');
+  });
+
   it('ignores unrelated, extra-modifier and repeated keys', () => {
     for (const event of [
       key(),
@@ -51,7 +56,6 @@ describe('Quit ByteForest', () => {
       { tagName: 'DIV', isContentEditable: true },
     ] as unknown as EventTarget[];
     for (const target of typingTargets) {
-      expect(isTypingTarget(target)).toBe(true);
       const winEvent = key({ ctrlKey: true, target });
       const macEvent = key({ metaKey: true, target });
       expect(handleQuitShortcut(winEvent, false)).toBe(false);
@@ -65,7 +69,6 @@ describe('Quit ByteForest', () => {
 
   it('fires on non-typing elements such as buttons and workspace panels', () => {
     const target = { tagName: 'BUTTON', isContentEditable: false } as unknown as EventTarget;
-    expect(isTypingTarget(target)).toBe(false);
     expect(handleQuitShortcut(key({ ctrlKey: true, target }), false)).toBe(true);
     expect(invoke).toHaveBeenCalledExactlyOnceWith('quit_app');
   });
