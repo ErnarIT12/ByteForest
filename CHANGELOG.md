@@ -74,7 +74,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 ### Fixed
 
 - Drives that could not be read are no longer reported as "No drives found". The sidebar and the Overview say what went wrong and can try again. So does the map, which used to write the error across the picture of the folder before.
-- With a contrast theme of Windows it can be seen again which view is open, what is chosen or selected, how full a drive is and how large a share. All of that was drawn with backgrounds, which such a theme takes away.
+- With a contrast theme of Windows it can be seen again which view is open, what is chosen or selected, how full a drive is and how large a share, and the legends of the map keep their colors. All of that was drawn with backgrounds, which such a theme takes away.
 - Bars that show how full a drive is, or how large a share, can be told from the background in the light theme as well.
 - A long location in the top bar keeps its name. Its end used to be cut off, which left the beginning of a path that many share.
 - Figures are no longer cut or torn apart: sizes and shares in the folder tree, the totals above the map and the memory on the Overview, also with larger text.
@@ -89,7 +89,6 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - **Changes** lists what shrank and what is gone, not only what grew, the biggest change first. After freeing space it used to say that nothing had changed. A click on something that is gone opens the folder it was in. `byteforest scan --diff` prints the same list.
 - A comparison started in Scan history appears at the top of that screen. It used to be added below the list of scans, out of sight. On the map, **Changes** takes the whole column; in a small window not one row had room.
 - The window no longer stands still while details of an item are looked up on a slow drive or during the end of a scan, nor while the sunburst of a folder with thousands of files of one type is drawn.
-- The legends of the map keep their colors under a contrast theme of Windows, where every entry used to look the same.
 - The free space of the drives is up to date after a move to the Recycle Bin or Trash and when you come back to the window, for example after emptying the bin.
 - Scan history marks the scan that is on the screen. It used to offer to compare it with itself, which found nothing.
 - Scan history shows how large every scan was. The number beside a saved scan used to be the size of its file.
