@@ -417,6 +417,8 @@ export interface DiscardSummary {
   items: DiscardItem[];
   count: number;
   bytes: number;
+  /** The room they take up on the disk. */
+  alloc: number;
   /** Protected places among the queued nodes; never part of `items`. */
   refused: { id: number; name: string; protection: Protection }[];
   /** Confirmed duplicates of which no copy would stay; at most as many as the search lists. */
