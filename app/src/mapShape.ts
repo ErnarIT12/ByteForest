@@ -29,14 +29,22 @@ export interface MapShape {
 const DIRECTIONS = { ArrowLeft: 'left', ArrowRight: 'right', ArrowUp: 'up', ArrowDown: 'down' } as const;
 
 export function treemapShape(layout: TreemapLayout): MapShape {
-  const { rects, dpr } = layout;
+  const { rects, index, dpr } = layout;
+  /** The next item in a direction, in the same folder or else beside the closest one that has one. */
+  const beside = (i: number, key: ArrowKey): number => {
+    for (let from = i; from > 0; from = index.get(rects[from].parent ?? NOTHING) ?? 0) {
+      const next = nearestSibling(rects, from, DIRECTIONS[key]);
+      if (next !== NOTHING) return next;
+    }
+    return NOTHING;
+  };
   return {
     rootId: rects[0]?.id ?? NOTHING,
     // The first rectangle is the open folder itself.
     at: (x, y) => Math.max(NOTHING, hitTest(layout, x * dpr, y * dpr) || NOTHING),
     item: (i) => (i > 0 ? rects[i] : null),
     way: (i, focusPath) => crumbsTo(layout, i, focusPath),
-    next: (i, key) => (i > 0 ? nearestSibling(rects, i, DIRECTIONS[key]) : largestChild(rects)),
+    next: (i, key) => (i > 0 ? beside(i, key) : largestChild(rects)),
     middle: (i) => ({ x: (rects[i].x + rects[i].w / 2) / dpr, y: (rects[i].y + rects[i].h / 2) / dpr }),
   };
 }

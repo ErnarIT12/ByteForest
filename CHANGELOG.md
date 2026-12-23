@@ -48,6 +48,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - The scanned location goes by its short name, such as `C: System` or `Downloads`, in the heading, above the map and in the folder tree. The full path is in the tooltip.
 - The menu of a folder has **Export report…** as well.
 - After moving an item to the Recycle Bin / Trash, its neighbour in the list is selected, so several items can be removed in a row from the keyboard.
+- On the treemap an arrow key goes on beside a folder where nothing is left in it. It used to stop there.
 - On the map a folder keeps its color: it goes by the name, not by the place among the others, so it is the same in both maps, after something was removed and in the next scan. Files that lie in the open folder itself are gray instead of taking turns with the colors of the folders.
 - Photos as cameras write them (ARW, CR3, DNG, ORF, RAF, RW2 and more) and HEIF, AVIF and JPEG XL pictures count as media, MXF, OGV and VOB files as video. All of them used to be "Other", which could be most of a folder of photos.
 - F5 and Ctrl+R (⌘R) scan the shown location again; on Overview they read the drives again. They never interrupt a scan, a cleanup or a duplicate search.
