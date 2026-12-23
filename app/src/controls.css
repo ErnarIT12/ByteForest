@@ -16,6 +16,7 @@ input[type="checkbox"]:disabled {
 }
 
 .btn {
+  position: relative;
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -62,7 +63,6 @@ input[type="checkbox"]:disabled {
   background: var(--accent);
   color: var(--on-accent);
   box-shadow: none;
-  transform: none;
 }
 .btn.primary:focus-visible {
   outline: 2px solid var(--focus-ring);
@@ -226,6 +226,7 @@ input[type="checkbox"]:disabled {
 }
 
 .chip {
+  position: relative;
   display: inline-flex;
   align-items: center;
   gap: 8px;
@@ -243,7 +244,8 @@ input[type="checkbox"]:disabled {
   transition:
     background-color var(--ease-ui),
     color var(--ease-ui),
-    border-color var(--ease-ui);
+    border-color var(--ease-ui),
+    transform var(--ease-ui);
 }
 .chip:hover {
   background: var(--hover);
@@ -270,6 +272,7 @@ input[type="checkbox"]:disabled {
 }
 
 .icon-btn {
+  position: relative;
   display: inline-grid;
   place-items: center;
   width: 32px;
@@ -279,7 +282,11 @@ input[type="checkbox"]:disabled {
   border-radius: var(--radius);
   background: transparent;
   color: var(--text-2);
-  transition: background-color var(--ease-ui), color var(--ease-ui), opacity var(--ease-fade);
+  transition:
+    background-color var(--ease-ui),
+    color var(--ease-ui),
+    opacity var(--ease-fade),
+    transform var(--ease-ui);
 }
 .icon-btn svg {
   width: 16px;
@@ -299,6 +306,16 @@ input[type="checkbox"]:disabled {
 .icon-btn[aria-disabled="true"]:is(:hover, :active) {
   background: transparent;
   color: var(--text-2);
+}
+
+:is(.btn, .icon-btn, .chip):active:not(:disabled, [aria-disabled="true"]) {
+  transform: var(--press);
+}
+/* A press at the very edge has to end on the button, too. */
+:is(.btn, .icon-btn, .chip):active::after {
+  content: '';
+  position: absolute;
+  inset: calc(-3% - 1px);
 }
 
 /* Redesigned toggle switch and numeric input */

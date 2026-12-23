@@ -14,7 +14,7 @@ describe('motion in the styles', () => {
   const values = (property: string) => styles.flatMap(({ name, css }) =>
     [...css.matchAll(new RegExp(`(?<![\\w-])${property}:\\s*([^;}]+)`, 'g'))].map(([, value]) => ({ name, value })));
   const tokens = (selector: string) => styles.flatMap(({ css }) =>
-    css.split(`${selector} {`).slice(1).flatMap((rest) => rest.split('}')[0].match(/--ease-(ui|fade): [^;]+/g) ?? []));
+    css.split(`${selector} {`).slice(1).flatMap((rest) => rest.split('}')[0].match(/--(ease-ui|ease-fade|press): [^;]+/g) ?? []));
 
   it('takes its time from the tokens: fades from the one that stays when nothing is to move', () => {
     const strays = values('transition').flatMap(({ name, value }) => value
@@ -30,10 +30,12 @@ describe('motion in the styles', () => {
   });
 
   it('is off for the keyboard, and only fades are left for those who want less of it', () => {
-    expect(tokens(':root')).toEqual(['--ease-ui: 150ms var(--ease-curve)', '--ease-fade: 150ms var(--ease-curve)']);
-    expect(tokens(':root[data-keyboard]')).toEqual(['--ease-ui: 0s', '--ease-fade: 0s']);
-    expect(tokens(':root[data-reduced-motion="true"]')).toEqual(['--ease-ui: 0s']);
-    expect(tokens(':root:not([data-reduced-motion="false"])')).toEqual(['--ease-ui: 0s']);
+    expect(tokens(':root')).toEqual([
+      '--ease-ui: 150ms var(--ease-curve)', '--ease-fade: 150ms var(--ease-curve)', '--press: scale(0.97)',
+    ]);
+    expect(tokens(':root[data-keyboard]')).toEqual(['--ease-ui: 0s', '--ease-fade: 0s', '--press: none']);
+    expect(tokens(':root[data-reduced-motion="true"]')).toEqual(['--ease-ui: 0s', '--press: none']);
+    expect(tokens(':root:not([data-reduced-motion="false"])')).toEqual(['--ease-ui: 0s', '--press: none']);
   });
 });
 
