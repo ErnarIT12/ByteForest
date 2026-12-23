@@ -21,6 +21,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - F1 lists all keyboard shortcuts; the list is in Settings › About as well.
 - **Search** in the top bar, or Ctrl+K (⌘K), finds views, settings, actions, locations and the files and folders of the scan from one field. A file that is found opens in the folder tree. For the item that is selected on the map it offers what its menu does; moving it from there always asks first.
 - ⌘⌫ asks to move the selected item to the Trash, as in the Finder. Many Macs have no Delete key.
+- In the folder tree Page Up and Page Down move ten items, End goes to the very last item, loading what is missing on the way, and typing how a name begins leads to it.
 - A running scan says how far it is, in percent. It goes by the last scan of the same place or, for a whole drive, by the space in use. The first scan of a folder has nothing to go by and shows only how much it has found.
 - `byteforest suggest` lists what could go in a folder or on a drive: caches, build output, crash dumps, old installers and more, with sizes and paths, also as JSON. It only reads.
 - `byteforest scan` and `byteforest suggest` say how far they are, in percent, while they read a whole drive.
@@ -37,6 +38,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - The inspector keeps what can be done with the selected item in sight, however low the window is: **Add to cleanup**, **Move to Recycle Bin…** and a menu with everything else at the bottom, name, size, path and share at the top. It also says how many files and folders a folder contains, lists its file types by size and does not go blank while the next item loads.
 - Below the expanded map a bar shows the selected item with the same actions.
 - The folder tree has more room: the switch above it is there only while two scans are compared. Messages about what was done appear at the lower edge of the window, where they cover no buttons.
+- However deep a folder is, its name has room in the folder tree. The arrows that open a folder are larger and so easier to hit.
 - A long path above the map no longer shrinks to unreadable stubs: it shows the scanned location, a menu with the folders in between, and the last two. The button that expands the map stands beside it, so the controls take one row less in a small window.
 - The scanned location goes by its short name, such as `C: System` or `Downloads`, in the heading, above the map and in the folder tree. The full path is in the tooltip.
 - The menu of a folder has **Export report…** as well.
@@ -53,6 +55,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 ### Fixed
 
 - Figures are no longer cut or torn apart: sizes and shares in the folder tree, the totals above the map and the memory on the Overview, also with larger text.
+- The selected item stays in sight in a folder with many entries. What was loaded above it used to push it away. A folder that could not be read can be tried again.
 - With the trash confirmation turned off, pressing or holding Shift+Delete again no longer moves the parent folder: a held key does nothing, a second request waits for the first move to finish, and a folder is never selected in place of its last item.
 - Cleanup moves exactly the items its confirmation lists. An item taken out of the list right before is no longer moved, and a change of the list closes an open confirmation.
 - When a new scan interrupts a cleanup, the result still says what was moved and what was not.

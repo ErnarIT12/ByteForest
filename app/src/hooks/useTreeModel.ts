@@ -8,12 +8,16 @@ export interface TreeController {
   rows: Row[];
   /** Fetches the next page of `id`'s children (deduplicated). */
   loadMore(id: number): Promise<void>;
+  /** The same because someone asked for it, so also after it has failed. */
+  requestMore(id: number): void;
   setExpanded(id: number, expanded: boolean): void;
   /**
    * Expands every node on `path` (root first), loading pages until each next node is loaded.
    * Resolves to false when the last node could not be loaded (see `TreeModel.reveal`).
    */
   revealPath(path: number[], cancelled: () => boolean, positions?: (number | null)[]): Promise<boolean>;
+  /** Loads what is missing at the end of the visible rows. */
+  loadEnd(cancelled: () => boolean): Promise<void>;
   /** Root..id as breadcrumbs, or null if `id` is not loaded. */
   crumbsOf(id: number): Crumb[] | null;
 }
@@ -58,6 +62,18 @@ export function useTreeModel(root: NodeView, scanId: number): TreeController {
     [model, refresh, scanId],
   );
 
+  const requestMore = useCallback(
+    (id: number) => {
+      const entry = model.get(id);
+      if (entry?.failed) {
+        entry.failed = false;
+        refresh();
+      }
+      void loadMore(id);
+    },
+    [model, refresh, loadMore],
+  );
+
   const setExpanded = useCallback(
     (id: number, expanded: boolean) => {
       const entry = model.get(id);
@@ -89,6 +105,8 @@ export function useTreeModel(root: NodeView, scanId: number): TreeController {
     },
     [model, refresh, loadMore, scanId],
   );
+
+  const loadEnd = useCallback((cancelled: () => boolean) => model.loadEnd(loadMore, cancelled), [model, loadMore]);
 
   const crumbsOf = useCallback(
     (id: number): Crumb[] | null => {
@@ -142,7 +160,7 @@ export function useTreeModel(root: NodeView, scanId: number): TreeController {
     void loadMore(model.rootId);
   }, [model, loadMore]);
 
-  return { model, rows, loadMore, setExpanded, revealPath, crumbsOf };
+  return { model, rows, loadMore, requestMore, setExpanded, revealPath, loadEnd, crumbsOf };
 }
 
 /**

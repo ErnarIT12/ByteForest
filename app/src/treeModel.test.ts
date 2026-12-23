@@ -36,6 +36,39 @@ describe('TreeModel', () => {
     expect(m.get(0)!.children).toEqual([1]);
   });
 
+  it('loadEnd loads what is missing below, the open folder at the end included', async () => {
+    // Root 0 > 250 folders; the last one is open and has 250 files.
+    const m = new TreeModel(node(0));
+    m.get(0)!.expanded = true;
+    const loads: number[] = [];
+    const loadPage = async (parent: number) => {
+      loads.push(parent);
+      const offset = m.get(parent)!.children.length;
+      const all = Array.from({ length: 250 }, (_, i) => node((parent === 0 ? 1000 : 2000) + i, parent === 0));
+      m.addPage(parent, offset, all.slice(offset, offset + PAGE_SIZE));
+      if (m.get(1249)) m.get(1249)!.expanded = true;
+    };
+    await m.loadEnd(loadPage);
+    expect(loads).toEqual([0, 0, 1249, 1249]);
+    expect(m.rows().at(-1)).toEqual({ kind: 'node', id: 2249, level: 3 });
+  });
+
+  it('loadEnd stops at a failed page, when cancelled and at its limit', async () => {
+    const m = new TreeModel(node(0));
+    m.get(0)!.expanded = true;
+    let loads = 0;
+    const loadPage = async () => {
+      loads += 1;
+    };
+    await m.loadEnd(loadPage, () => false, 3);
+    expect(loads).toBe(3);
+    await m.loadEnd(loadPage, () => true);
+    expect(loads).toBe(3);
+    m.get(0)!.failed = true;
+    await m.loadEnd(loadPage);
+    expect(loads).toBe(3);
+  });
+
   it('reveal loads pages until the target on page 3 is found', async () => {
     // Root 0 > folder 1 with 650 children (ids 1000..1649); the target 1450 is on page 3.
     const m = new TreeModel(node(0));

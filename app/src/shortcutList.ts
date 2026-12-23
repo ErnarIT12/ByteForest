@@ -23,6 +23,9 @@ const inFolders = (isMac: boolean, up: ShortcutLine): ShortcutGroup => ({
   title: strings.shortcutsInFolders,
   lines: [
     { label: strings.shortcutMove, keys: plain('ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight') },
+    { label: strings.shortcutTenItems, keys: plain('PageUp', 'PageDown') },
+    { label: strings.shortcutEndItems, keys: plain('Home', 'End') },
+    { label: strings.shortcutTyped, keys: plain('A…Z') },
     { label: strings.shortcutOpenFolder, keys: plain('Enter') },
     up,
     { label: strings.addToDiscardPile, keys: plain('Delete') },
