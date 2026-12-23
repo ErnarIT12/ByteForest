@@ -193,17 +193,30 @@ const CSV_HEADER: [&str; 10] = [
     "share_of_root",
 ];
 
-/// Makes a text cell safe against spreadsheet formula injection: a cell that starts with
-/// `=`, `+`, `-`, `@`, a tab, a carriage return, a newline, or leading whitespace followed
-/// by a formula prefix gets a leading single quote.
-fn defuse_formula(text: &str) -> String {
-    if text.starts_with(['=', '+', '-', '@', '\t', '\r', '\n'])
-        || text.trim_start().starts_with(['=', '+', '-', '@'])
-    {
-        format!("'{text}")
-    } else {
-        text.to_string()
+/// Makes a text cell safe against spreadsheet formula injection: a single quote goes in front
+/// of `=`, `+`, `-` and `@` where a cell starts. That is the start of the text, and also every
+/// separator in it, because a program may split the file elsewhere than at `delimiter`. Spaces
+/// before the sign do not help, and a text that starts with a tab or a line break gets a quote
+/// in any case.
+fn defuse_formula(text: &str, delimiter: char) -> String {
+    let starts_formula = |c: char| matches!(c, '=' | '+' | '-' | '@');
+    let separates = |c: char| c != delimiter && matches!(c, ',' | ';' | '\t' | '\r' | '\n');
+    // Backwards, so that the next visible character is known at every step.
+    let mut next = ' ';
+    let mut reversed = Vec::with_capacity(text.len() + 1);
+    for c in text.chars().rev() {
+        if separates(c) && starts_formula(next) {
+            reversed.push('\'');
+        }
+        if !c.is_whitespace() {
+            next = c;
+        }
+        reversed.push(c);
     }
+    if starts_formula(next) || text.starts_with(['\t', '\r', '\n']) {
+        reversed.push('\'');
+    }
+    reversed.into_iter().rev().collect()
 }
 
 /// RFC 4180 quoting: wraps the cell in quotes (doubling inner quotes) when it contains the
@@ -214,6 +227,10 @@ fn quote_cell(cell: &str, delimiter: char) -> String {
     } else {
         cell.to_string()
     }
+}
+
+fn text_cell(text: &str, delimiter: char) -> String {
+    quote_cell(&defuse_formula(text, delimiter), delimiter)
 }
 
 /// Writes the report as CSV: UTF-8 with a byte order mark (so Excel detects the encoding), a
@@ -234,8 +251,8 @@ pub fn write_csv<W: Write>(report: &Report, delimiter: char, w: &mut W) -> io::R
     for row in &report.rows {
         let cells = [
             row.depth.to_string(),
-            quote_cell(&defuse_formula(&row.relative_path), delimiter),
-            quote_cell(&defuse_formula(&row.name), delimiter),
+            text_cell(&row.relative_path, delimiter),
+            text_cell(&row.name, delimiter),
             (if row.is_dir { "folder" } else { "file" }).to_string(),
             row.size.to_string(),
             row.alloc.to_string(),

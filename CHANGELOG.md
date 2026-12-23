@@ -47,6 +47,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - Cleanup says when a selection would leave no copy of a duplicate, also when the last one lies in a selected folder, and then always asks first, even with the confirmation turned off.
 - Names that Windows silently changes (ending in a dot or a space, or reserved for devices) are never used as a path, so a neighbour with a similar name cannot be removed, opened or compared by mistake.
 - On Windows the parent folder is held in place while an item moves.
+- A CSV report stays harmless when a spreadsheet splits it at semicolons, tabs or line breaks: no part of a file name can start a formula there either.
 - **Protected places**: system folders, folders with installed programs, user profiles and the folders programs keep their data in can no longer be queued for cleanup or moved to the Recycle Bin / Trash. The menu and the inspector say why. What is inside those folders, except the operating system itself, can still go.
 - Updated `serde_json` to 1.0.157 and, in dev tooling, `minimatch` to 11.0.21 to fix published advisories.
 - Updated `cross-spawn` to 7.1.2 in dev tooling to fix a command injection on Windows when spawning batch files (GHSA-ghv9-86vm-4v8m).
