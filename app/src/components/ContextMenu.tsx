@@ -16,6 +16,8 @@ const NAV_KEYS = new Set(['ArrowDown', 'ArrowUp', 'Home', 'End']);
 /** A small keyboard accessible context menu positioned at a point of the viewport. */
 export function ContextMenu({ x, y, label, entries, onSelect, onClose }: Props) {
   const ref = useRef<HTMLDivElement>(null);
+  /** What had the focus before the menu took it. */
+  const opener = useRef<Element | null>(null);
   const onCloseRef = useRef(onClose);
   useEffect(() => {
     onCloseRef.current = onClose;
@@ -31,18 +33,17 @@ export function ContextMenu({ x, y, label, entries, onSelect, onClose }: Props) 
     el.style.left = `${left}px`;
     el.style.top = `${top}px`;
     el.style.visibility = 'visible';
+    if (!el.contains(document.activeElement)) opener.current = document.activeElement;
     el.querySelectorAll<HTMLElement>('[role="menuitem"]')[Math.max(0, enabled.indexOf(true))]?.focus();
     // eslint-disable-next-line react-hooks/exhaustive-deps -- position the menu once per opening
   }, [x, y]);
 
   // Return focus to whatever opened the menu when it goes away (unless the user clicked
   // elsewhere, which already moved the focus).
-  useEffect(() => {
-    const trigger = document.activeElement instanceof HTMLElement ? document.activeElement : null;
-    return () => {
-      const active = document.activeElement;
-      if (trigger?.isConnected && (!active || active === document.body)) trigger.focus();
-    };
+  useEffect(() => () => {
+    const active = document.activeElement;
+    if (active && active !== document.body) return;
+    if (opener.current instanceof HTMLElement && opener.current.isConnected) opener.current.focus();
   }, []);
 
   // Close on anything that would leave the menu pointing at the wrong place.
