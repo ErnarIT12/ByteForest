@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { Rect } from './api';
 import { contrastRatio } from './contrast';
-import { buildLayout, crumbsTo, headerFits, hatchLines, hitTest, paintTreemapDiff } from './treemapPaint';
+import { buildLayout, crumbsTo, headerFits, hatchLines, hitTest, paintTreemap, paintTreemapDiff } from './treemapPaint';
 import { slotPicker } from './mapColors';
 import { CATEGORIES, categoryColor, labelColors, type Role, type Theme } from './metals';
 
@@ -122,25 +122,57 @@ describe('hatchLines', () => {
   });
 });
 
+/** A canvas context that records what is done with it. Every character is 6 pixels wide. */
+const stub = () => {
+  const calls: string[] = [];
+  const ctx = new Proxy(
+    {},
+    {
+      get: (_t, prop: string) => {
+        if (prop === 'measureText') return (t: string) => ({ width: t.length * 6 });
+        return (...args: unknown[]) => calls.push(`${prop}:${args.join(',')}`);
+      },
+      set: (_t, prop: string, value: unknown) => {
+        calls.push(`${prop}=${String(value)}`);
+        return true;
+      },
+    },
+  ) as unknown as CanvasRenderingContext2D;
+  return { ctx, calls };
+};
+
+describe('treemap labels', () => {
+  const MB = 1024 ** 2;
+  /** The texts on a map that is `width` wide: a folder, 40 pixels high above it, and a file. */
+  const texts = (width: number) => {
+    const { ctx, calls } = stub();
+    const drawn = [
+      rect(10, null, 0, 0, 0, width, 100),
+      { ...rect(11, 10, 1, 0, 0, width, 60), name: 'photos', size: 290 * MB },
+      { ...rect(12, 10, 1, 0, 60, width, 40, false), name: 'clip.mov', size: 290 * MB },
+    ];
+    const look = { theme: 'dark', palette: 'metals', mode: 'depth', taken: 1 } as const;
+    paintTreemap(ctx, buildLayout(drawn, 1, 16, width, 100), look, '#000000');
+    return calls.filter((c) => /^fillText:./.test(c)).map((c) => c.slice(9).split(',')).filter(([text]) => text);
+  };
+
+  it('tells names and sizes, that of a folder at the end of its strip', () => {
+    expect(texts(200)).toEqual([
+      ['photos', '4', '9'],
+      ['290.0 MB', String(200 - 4 - 8 * 6), '9'],
+      ['clip.mov', '4', '71.5'],
+      ['290.0 MB', '4', '86.5'],
+    ]);
+  });
+
+  it('leaves out the size of a folder before it cuts its name', () => {
+    expect(texts(90).map(([text]) => text)).toEqual(['photos', 'clip.mov', '290.0 MB']);
+    expect(texts(64).map(([text]) => text)).toEqual(['photos', 'clip.mov', '290.0 MB']);
+  });
+});
+
 describe('treemap change marks', () => {
   const colors = { grow: '#9a3412', shrink: '#17663a', halo: '#ffffff' };
-  const stub = () => {
-    const calls: string[] = [];
-    const ctx = new Proxy(
-      {},
-      {
-        get: (_t, prop: string) => {
-          if (prop === 'measureText') return (t: string) => ({ width: t.length * 6 });
-          return (...args: unknown[]) => calls.push(`${prop}:${args.join(',')}`);
-        },
-        set: (_t, prop: string, value: unknown) => {
-          calls.push(`${prop}=${String(value)}`);
-          return true;
-        },
-      },
-    ) as unknown as CanvasRenderingContext2D;
-    return { ctx, calls };
-  };
   const changed = (status: 'added' | 'grown' | 'shrunk', delta: number) => ({
     status,
     base: status === 'added' ? null : 10,

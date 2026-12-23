@@ -6,7 +6,7 @@ import type { Rect } from './api';
 import { labelColors } from './metals';
 import { slotPicker, tileColors, type MapLook } from './mapColors';
 import { UI_FONT, MONO_FONT } from './canvasFonts';
-import { formatBytes } from './format';
+import { fitName, fitSize } from './canvasText';
 import {
   MAX_MARKED,
   applyMarkStyle,
@@ -92,19 +92,6 @@ export function crumbsTo(layout: TreemapLayout, i: number, focusPath: Crumb[]): 
   return [...focusPath, ...chain.reverse()];
 }
 
-/** Longest prefix of `text` (with an ellipsis) that fits `maxW`, or "" if nothing fits. */
-function fitText(ctx: CanvasRenderingContext2D, text: string, maxW: number): string {
-  if (ctx.measureText(text).width <= maxW) return text;
-  let lo = 0;
-  let hi = text.length;
-  while (lo < hi) {
-    const mid = Math.ceil((lo + hi) / 2);
-    if (ctx.measureText(`${text.slice(0, mid)}…`).width <= maxW) lo = mid;
-    else hi = mid - 1;
-  }
-  return lo === 0 ? '' : `${text.slice(0, lo)}…`;
-}
-
 /** Paints all rectangles in one pass, in array order (parents before children). */
 export function paintTreemap(
   ctx: CanvasRenderingContext2D,
@@ -120,7 +107,7 @@ export function paintTreemap(
   const labelH = LABEL_MIN_H * dpr;
   const pad = Math.round(4 * dpr);
   const font = `${Math.round(12 * dpr)}px ${UI_FONT}`;
-  const headerFont = `${Math.round(12 * dpr)}px ${UI_FONT}`;
+  const sizeFont = `${Math.round(12 * dpr)}px ${MONO_FONT}`;
 
   ctx.setTransform(1, 0, 0, 1, 0, 0);
   ctx.fillStyle = background;
@@ -143,12 +130,18 @@ export function paintTreemap(
         ctx.fillStyle = headerFill;
         ctx.fillRect(r.x + 1, r.y + 1, r.w - 2, header);
         if (r.w >= labelW) {
-          ctx.font = headerFont;
-          const label = fitText(ctx, r.name, r.w - 2 * pad);
-          if (label) {
-            ctx.fillStyle = labelColors(headerFill).main;
-            ctx.fillText(label, r.x + pad, r.y + 1 + header / 2);
-          }
+          const text = labelColors(headerFill);
+          const middle = r.y + 1 + header / 2;
+          ctx.font = font;
+          const label = fitName(ctx, r.name, r.w - 2 * pad);
+          const used = ctx.measureText(label).width + 3 * pad;
+          ctx.fillStyle = text.main;
+          ctx.fillText(label, r.x + pad, middle);
+          // The name goes first; its size is there where both have room.
+          ctx.font = sizeFont;
+          const size = fitSize(ctx, r.size, r.w - 2 * pad - used);
+          ctx.fillStyle = text.sub;
+          ctx.fillText(size, r.x + r.w - pad - ctx.measureText(size).width, middle);
         }
       }
       continue;
@@ -161,7 +154,7 @@ export function paintTreemap(
     ctx.fillRect(r.x, r.y, r.w - gap, r.h - gap);
     if (r.w >= labelW && r.h >= labelH) {
       ctx.font = font;
-      const label = fitText(ctx, r.name, r.w - 2 * pad);
+      const label = fitName(ctx, r.name, r.w - 2 * pad);
       if (!label) continue;
       const twoLines = r.h >= SIZE_LINE_MIN_H * dpr;
       const lineH = Math.round(15 * dpr);
@@ -170,8 +163,8 @@ export function paintTreemap(
       ctx.fillText(label, r.x + pad, top);
       if (twoLines) {
         ctx.fillStyle = text.sub;
-        ctx.font = `${Math.round(12 * dpr)}px ${MONO_FONT}`;
-        ctx.fillText(fitText(ctx, formatBytes(r.size), r.w - 2 * pad), r.x + pad, top + lineH);
+        ctx.font = sizeFont;
+        ctx.fillText(fitSize(ctx, r.size, r.w - 2 * pad), r.x + pad, top + lineH);
       }
     }
   }

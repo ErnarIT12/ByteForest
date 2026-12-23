@@ -18,7 +18,7 @@ import {
   type DiffColors,
   type DiffTone,
 } from './diffMarks';
-import { formatBytes } from './format';
+import { fitName, fitSize } from './canvasText';
 import type { Crumb } from './store';
 import { slotPicker, tileColors, type MapLook, type Tile } from './mapColors';
 import { categoryColor, labelColors } from './metals';
@@ -289,19 +289,6 @@ export function labelRoom(
   return best.room >= minRoom ? best : null;
 }
 
-/** Longest prefix of `text` (with an ellipsis) that fits `maxW`, or "" if nothing fits. */
-function fitText(ctx: CanvasRenderingContext2D, text: string, maxW: number): string {
-  if (ctx.measureText(text).width <= maxW) return text;
-  let lo = 0;
-  let hi = text.length;
-  while (lo < hi) {
-    const mid = Math.ceil((lo + hi) / 2);
-    if (ctx.measureText(`${text.slice(0, mid)}…`).width <= maxW) lo = mid;
-    else hi = mid - 1;
-  }
-  return lo === 0 ? '' : `${text.slice(0, lo)}…`;
-}
-
 // ---- Painting ---------------------------------------------------------------------------
 
 /** Colours the base layer needs besides the arc fills; read from the theme's CSS tokens. */
@@ -320,6 +307,8 @@ export function paintSunburst(
   colors: SunburstColors,
   diffColors: DiffColors | null,
   scale = 1,
+  /** What stands in the middle. */
+  title = layout.root.name,
 ): void {
   const { arcs, slot, cx, cy, hole, ring } = layout;
   const dpr = layout.dpr * scale;
@@ -366,7 +355,7 @@ export function paintSunburst(
         }
       }
     }
-    const label = fitText(ctx, text, room.room);
+    const label = fitName(ctx, text, room.room);
     if (!label) continue;
     const m = (a.start + a.end) / 2 - Math.PI / 2;
     ctx.save();
@@ -395,12 +384,12 @@ export function paintSunburst(
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     ctx.font = `400 ${Math.round(13 * dpr)}px ${UI_FONT}`;
-    const name = fitText(ctx, layout.root.name, maxW);
+    const name = fitName(ctx, title, maxW);
     ctx.fillStyle = colors.ink;
     ctx.fillText(name, cx, cy - 8 * dpr);
     ctx.font = `${Math.round(12 * dpr)}px ${MONO_FONT}`;
     ctx.fillStyle = colors.inkSub;
-    ctx.fillText(fitText(ctx, formatBytes(layout.root.size), maxW), cx, cy + 9 * dpr);
+    ctx.fillText(fitSize(ctx, layout.root.size, maxW), cx, cy + 9 * dpr);
   }
 }
 
