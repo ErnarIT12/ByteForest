@@ -91,6 +91,21 @@ fn folder_search_respects_the_under_scope() {
 }
 
 #[test]
+fn a_folder_that_is_searched_is_not_found_in_itself() {
+    let t = sample();
+    let under = |under, names| {
+        let mut wanted = folders(names);
+        wanted.under = Some(under);
+        t.search(&wanted, 10).ids
+    };
+    // "proj" and "other" hold these, however the folders are looked for.
+    assert_eq!(under(1, &[]), [NodeId(2), NodeId(6)]);
+    assert_eq!(under(8, &[]), [NodeId(9)]);
+    assert_eq!(under(2, &["node_modules"]), [NodeId(4)]);
+    assert_eq!(under(6, &[]), []);
+}
+
+#[test]
 fn folder_search_min_size_uses_the_total_size() {
     let t = sample();
     let mut f = folders(&["node_modules"]);
