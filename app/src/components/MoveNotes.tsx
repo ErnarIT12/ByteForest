@@ -38,7 +38,7 @@ export function LastCopiesNote({ summary }: { summary: DiscardSummary }) {
   const total = summary.last_copies_total;
   if (total === 0) return null;
   return (
-    <MoveNote danger text={strings.noCopyLeft(formatInt(total), total === 1)}
+    <MoveNote danger text={strings.noCopyLeft(total)}
       items={summary.last_copies} total={total} />
   );
 }
@@ -60,9 +60,9 @@ export function UnseenNotes({ items }: { items: readonly DiscardItem[] }) {
   return (
     <>
       {incomplete.length > 0 && <MoveNote items={incomplete}
-        text={strings.manyHoldMore(formatInt(incomplete.length), incomplete.length === 1)} />}
+        text={strings.manyHoldMore(incomplete.length)} />}
       {inCloud.length > 0 && <MoveNote items={inCloud}
-        text={strings.manyInCloud(formatInt(inCloud.length), inCloud.length === 1)} />}
+        text={strings.manyInCloud(inCloud.length)} />}
     </>
   );
 }

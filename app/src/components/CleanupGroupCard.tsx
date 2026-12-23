@@ -53,12 +53,11 @@ export function SelectAll({ groups, title }: { groups: readonly CleanupGroup[]; 
 
 function GroupCount({ group }: { group: CleanupGroup }) {
   const { selected } = usePicked(useMemo(() => [group], [group]));
-  const count = formatInt(group.count);
   return (
     <span className="suggestion-count">
       {selected > 0
-        ? strings.suggestionsPicked(formatInt(selected), count)
-        : strings.suggestionCount(count, group.count === 1)}
+        ? strings.suggestionsPicked(formatInt(selected), formatInt(group.count))
+        : strings.suggestionCount(group.count)}
     </span>
   );
 }

@@ -162,7 +162,7 @@ export function PastScansTable({ name, scans, mixed }: {
           <p>
             {confirm.picked
               ? strings.scanDeleteBody(name, formatUnixMsFull(confirm.picked.scan.finished_unix_ms))
-              : strings.historyDeleteBody(formatInt(scans.length), scans.length === 1)}
+              : strings.historyDeleteBody(scans.length)}
           </p>
         </ConfirmDialog>
       )}

@@ -42,7 +42,7 @@ export function CleanupQueue({ readOnly }: { readOnly: boolean }) {
         {count > 0 && (busy ? <StopButton /> : <ClearButton panel={panel} />)}
         {summary && count > 0 && (
           <p className="queue-summary" aria-live="polite">
-            {strings.discardSummary(formatInt(count), formatBytes(summary.bytes), count === 1)}
+            {strings.discardSummary(count, formatBytes(summary.bytes))}
           </p>
         )}
       </header>

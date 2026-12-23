@@ -74,7 +74,7 @@ function ConfirmTrashDialog() {
       <p className="modal-name"><FileName text={node.name} /></p>
       <p>{strings.confirmTrashSize(formatBytes(node.size))}</p>
       {node.is_dir && (
-        <p>{strings.confirmTrashFolderContents(formatInt(node.files), formatInt(node.dirs))}</p>
+        <p>{strings.confirmTrashFolderContents(node.files, node.dirs)}</p>
       )}
       <UnseenNote item={confirm.details} isDir={node.is_dir} />
       <p>{strings.confirmTrashBody(bin)}</p>
@@ -91,13 +91,13 @@ function ConfirmDiscardDialog() {
   return (
     <ConfirmDialog
       idBase="discard"
-      title={strings.discardConfirmTitle(formatInt(count), bin, count === 1)}
+      title={strings.discardConfirmTitle(count, bin)}
       busy={false}
       confirmLabel={isMac ? strings.moveToTrash : strings.moveToRecycleBin}
       onCancel={() => useDiscardPile.getState().cancelMoveAll()}
       onConfirm={() => void useDiscardPile.getState().confirmMoveAll()}
     >
-      <p className="modal-name">{strings.discardSummary(formatInt(count), formatBytes(bytes), count === 1)}</p>
+      <p className="modal-name">{strings.discardSummary(count, formatBytes(bytes))}</p>
       <LargestItems items={queue.items} />
       <LastCopiesNote summary={queue} />
       <UnseenNotes items={queue.items} />

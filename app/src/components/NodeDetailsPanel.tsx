@@ -1,6 +1,6 @@
 import type { NodeDetails } from '../api';
 import { deltaCell } from '../diffView';
-import { formatBytes, formatDelta, formatFiletime, formatInt, formatScanShare } from '../format';
+import { formatBytes, formatDelta, formatFiletime, formatScanShare } from '../format';
 import { useNodeDetails } from '../hooks/useNodeDetails';
 import { useResultName } from '../hooks/useResultName';
 import { useAppStore } from '../store';
@@ -81,7 +81,7 @@ export function DetailsList({ details, comparing }: { details: NodeDetails; comp
         )}
         {gone && (
           <div><dt>{strings.goneSinceSnapshot}</dt>
-            <dd>{strings.goneSummary(formatInt(gone.count), formatBytes(gone.bytes))}</dd></div>
+            <dd>{strings.goneSummary(gone.count, formatBytes(gone.bytes))}</dd></div>
         )}
       </dl>
       {incomplete && <p className="details-note">{strings.detailsIncomplete}</p>}

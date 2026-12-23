@@ -1,7 +1,7 @@
 /** What the Largest files screen looks for: pure helpers without UI or IPC. */
 import { AGE_LIMITS } from './age';
 import type { FileCategory, FileFilter, SearchKind, SearchResults, SearchSort } from './api';
-import { formatBytes, formatInt } from './format';
+import { formatBytes } from './format';
 import { strings } from './strings';
 
 /** Folders that many projects have, and the names they go by. */
@@ -131,6 +131,6 @@ export function shownOptions<T extends string>(
 /** What was found, in a line: how many, how large, and what comes first. */
 export function summaryText({ total, total_bytes }: SearchResults, folders: boolean, sort: SearchSort): string {
   if (total === 0) return strings.searchNone(folders);
-  const count = strings.searchCount(formatInt(total), folders, total === 1);
+  const count = strings.searchCount(total, folders);
   return `${count} · ${formatBytes(total_bytes)} · ${strings.searchOrder[sort]}`;
 }

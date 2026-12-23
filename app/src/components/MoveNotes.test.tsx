@@ -28,9 +28,9 @@ describe('what the sizes do not tell', () => {
     const incomplete = [1, 2, 3, 4, 5].map((id) => item(id, { incomplete: true }));
     const html = renderToStaticMarkup(<UnseenNotes items={[...incomplete, item(6), item(7, { in_cloud: true })]} />);
     const [first, second] = html.split('</p>');
-    expect(first).toContain(strings.manyHoldMore('5', false));
+    expect(first).toContain(strings.manyHoldMore(5));
     expect(first).toContain('<bdi>n1</bdi>, <bdi>n2</bdi>, <bdi>n3</bdi> and 2 more');
-    expect(second).toContain(strings.manyInCloud('1', true));
+    expect(second).toContain(strings.manyInCloud(1));
     expect(second).toContain('<bdi>n7</bdi>');
     expect(html).not.toContain('n6');
   });

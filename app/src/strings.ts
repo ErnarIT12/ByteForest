@@ -1,8 +1,15 @@
 /** English UI strings (v0.1 ships English only). */
-import { formatInt } from './format';
+import { formatCount, formatInt } from './format';
 
 /** A number with what it counts: `counted(1, 'file') → "1 file"`. */
-const counted = (count: number, noun: string): string => `${formatInt(count)} ${noun}${count === 1 ? '' : 's'}`;
+const counted = (count: number, noun: string, figure = formatInt(count)): string =>
+  `${figure} ${noun}${count === 1 ? '' : 's'}`;
+
+/** What is in a folder. What there is none of is left out. */
+const contents = (files: number, folders: number, and: string): string =>
+  [(files > 0 || folders === 0) && counted(files, 'file'), folders > 0 && counted(folders, 'folder')]
+    .filter(Boolean)
+    .join(and);
 
 export const strings = {
   appName: 'ByteForest',
@@ -24,7 +31,7 @@ export const strings = {
     Building: 'Building tree',
   },
   starting: 'Starting',
-  files: 'files',
+  filesSoFar: (count: number) => counted(count, 'file', formatCount(count)),
 
   fastScan: 'Fast scan (admin)',
   fastScanAria: 'Fast scan (admin): restart as administrator and scan the selected drive quickly',
@@ -154,7 +161,7 @@ export const strings = {
   paletteAll: (count: string, folders: boolean) =>
     ['Show all', count, folders ? 'folders' : 'files'].filter(Boolean).join(' '),
   paletteNone: (text: string) => `Nothing found for “${text}”`,
-  paletteCount: (count: string, one: boolean) => `${count} ${one ? 'result' : 'results'}`,
+  paletteCount: (count: number) => counted(count, 'result'),
   /** Other words that find a section of the Settings, or a theme. */
   settingsWords: {
     appearance: 'theme accent background palette density scale size motion',
@@ -200,8 +207,7 @@ export const strings = {
   exclusionRemove: (pattern: string) => `Remove ${pattern}`,
   exclusionTooLong: 'That pattern is too long (260 characters at most).',
   exclusionTooMany: 'Too many patterns (200 at most).',
-  excludedSummary: (count: number, items: string, size: string) =>
-    count === 1 ? `Excluded 1 item · ${size}` : `Excluded ${items} items · ${size}`,
+  excludedSummary: (count: number, size: string) => `Excluded ${counted(count, 'item')} · ${size}`,
   excludedHint: 'Left out of this scan by your exclusion settings.',
 
   // Report export
@@ -275,17 +281,13 @@ export const strings = {
   detailsLabel: 'Details',
   detailsShare: (share: string) => `${share} of scan`,
   detailsContents: 'Contents',
-  contents: (files: number, folders: number) => {
-    if (folders === 0) return counted(files, 'file');
-    return files === 0 ? counted(folders, 'folder') : `${counted(files, 'file')} · ${counted(folders, 'folder')}`;
-  },
+  contents: (files: number, folders: number) => contents(files, folders, ' · '),
   detailsOnDisk: 'On disk (estimate)',
 
   // Status bar
   ready: 'Ready',
-  statusSummary: (files: string, dirs: string, secs: string, method: string) =>
-    `${files} files · ${dirs} folders in ${secs} · ${method}`,
-  methodName: { Mft: 'MFT', Walk: 'Walk' },
+  statusSummary: (files: number, dirs: number, secs: string, fast: boolean) =>
+    `${counted(files, 'file')} · ${counted(dirs, 'folder')} in ${secs}${fast ? ' · fast scan' : ''}`,
   used: (used: string, total: string) => `${used} used of ${total}`,
   admin: 'Admin',
   adminHint: 'Running as administrator: the MFT is read directly for the fastest scan.',
@@ -299,7 +301,7 @@ export const strings = {
 
   // Screen reader announcements
   announceStart: (drive: string) => `Scanning ${drive}`,
-  announceDone: (files: string, secs: string) => `Scan finished: ${files} files in ${secs}`,
+  announceDone: (files: number, secs: string) => `Scan finished: ${counted(files, 'file')} in ${secs}`,
   announceCancelled: 'Scan cancelled',
   announceFailed: 'Scan failed',
 
@@ -314,8 +316,7 @@ export const strings = {
   moveToTrash: 'Move to Trash',
   trashBinName: (isMac: boolean) => (isMac ? 'Trash' : 'Recycle Bin'),
   confirmTrashTitle: (bin: string) => `Move to ${bin}?`,
-  confirmTrashFolderContents: (files: string, dirs: string) =>
-    `Contains ${files} files and ${dirs} folders.`,
+  confirmTrashFolderContents: (files: number, folders: number) => `Contains ${contents(files, folders, ' and ')}.`,
   confirmTrashBody: (bin: string) =>
     `It will be moved to the ${bin}. You can restore it from there. Disk space is freed once the ${bin} is emptied.`,
   confirmTrashSize: (size: string) => `Size: ${size}`,
@@ -327,10 +328,10 @@ export const strings = {
   holdsMore: 'It holds more than this scan shows: something was excluded or could not be read. All of it is moved.',
   onlyInCloud: 'It is only in the cloud. Moving it frees no space here and removes it there too.',
   partlyInCloud: 'Some of its files are only in the cloud. Moving them frees no space here and removes them there too.',
-  manyHoldMore: (count: string, one: boolean) =>
-    `${count} ${one ? 'item holds' : 'items hold'} more than this scan shows, because something was excluded or could not be read. ${one ? 'It is' : 'They are'} moved whole:`,
-  manyInCloud: (count: string, one: boolean) =>
-    `${count} ${one ? 'item is, or holds files that are,' : 'items are, or hold files that are,'} only in the cloud. Moving those frees no space here and removes them there too:`,
+  manyHoldMore: (count: number) =>
+    `${counted(count, 'item')} ${count === 1 ? 'holds' : 'hold'} more than this scan shows, because something was excluded or could not be read. ${count === 1 ? 'It is' : 'They are'} moved whole:`,
+  manyInCloud: (count: number) =>
+    `${counted(count, 'item')} ${count === 1 ? 'is, or holds files that are,' : 'are, or hold files that are,'} only in the cloud. Moving those frees no space here and removes them there too:`,
   /** Why a protected place cannot be moved, by `Protection`. */
   protectedReason: {
     system: 'Part of the operating system, so it stays in place.',
@@ -400,8 +401,7 @@ export const strings = {
   },
   searchReset: 'Reset filters',
   searchLoading: 'Searching…',
-  searchCount: (count: string, folders: boolean, one: boolean) =>
-    `${count} ${folders ? 'folder' : 'file'}${one ? '' : 's'}`,
+  searchCount: (count: number, folders: boolean) => counted(count, folders ? 'folder' : 'file'),
   searchOrder: {
     size_desc: 'largest first',
     size_asc: 'smallest first',
@@ -456,10 +456,8 @@ export const strings = {
   snapshotIsOnScreen: 'This is the scan on screen.',
   /** The scan that the one on the screen is compared with. */
   snapshotCompared: 'Compared',
-  changesNew: (size: string, items: string, one: boolean) =>
-    `${size} new in ${items} ${one ? 'item' : 'items'}`,
-  changesGone: (size: string, items: string, one: boolean) =>
-    `${size} gone in ${items} ${one ? 'item' : 'items'}`,
+  changesNew: (size: string, count: number) => `${size} new in ${counted(count, 'item')}`,
+  changesGone: (size: string, count: number) => `${size} gone in ${counted(count, 'item')}`,
   changesOrder: 'biggest changes first',
   changeOpensFolder: 'Opens the folder it was in',
   changesShowAll: (n: string) => `Show all ${n} changes`,
@@ -469,7 +467,7 @@ export const strings = {
   changesFailed: 'Could not load the changes',
   sinceSnapshot: 'Since snapshot',
   goneSinceSnapshot: 'Gone since snapshot',
-  goneSummary: (count: string, size: string) => `${count} items · ${size}`,
+  goneSummary: (count: number, size: string) => `${counted(count, 'item')} · ${size}`,
 
   // Sidebar
   sidebarLabel: 'Locations and recent scans',
@@ -528,8 +526,8 @@ export const strings = {
   historyDelete: 'Delete history…',
   historyDeleteAria: (label: string) => `Delete the history of ${label}…`,
   historyDeleteTitle: (label: string) => `Delete the history of ${label}?`,
-  historyDeleteBody: (count: string, one: boolean) =>
-    `The ${one ? 'size and the snapshot' : 'sizes and snapshots'} of ${one ? 'its only scan' : `all ${count} scans`} are deleted. Your files are not touched.`,
+  historyDeleteBody: (count: number) =>
+    `The ${count === 1 ? 'size and the snapshot of its only scan' : `sizes and snapshots of all ${counted(count, 'scan')}`} are deleted. Your files are not touched.`,
   deleteConfirm: 'Delete',
   snapshotBannerLabel: 'Snapshot view',
   snapshotBanner: (target: string, date: string) =>
@@ -538,24 +536,22 @@ export const strings = {
   snapshotRescan: 'Rescan',
   snapshotReadOnly: 'This view is a snapshot; rescan to make changes.',
   announceSnapshotOpened: (target: string) => `Opened the snapshot of ${target}. Read-only.`,
-  statusSnapshot: (files: string, dirs: string) =>
-    `Snapshot · ${files} files, ${dirs} folders`,
+  statusSnapshot: (files: number, dirs: number) => `Snapshot · ${counted(files, 'file')}, ${counted(dirs, 'folder')}`,
   discardTitle: 'Selected for cleanup',
   /** What a new scan of the same location cost the queue. */
-  discardMissing: (n: string, one: boolean) =>
-    `${n} ${one ? 'item is' : 'items are'} not in the new scan and left the cleanup list.`,
-  discardCopiesLeft: (n: string, one: boolean) =>
-    `${n} ${one ? 'duplicate' : 'duplicates'} left the cleanup list because ${one ? 'it has' : 'they have'} to be compared again.`,
-  discardFull: (max: string, left: string, one: boolean) =>
-    `The cleanup list is full at ${max} items. ${left} ${one ? 'item was' : 'items were'} not added.`,
+  discardMissing: (count: number) =>
+    `${counted(count, 'item')} ${count === 1 ? 'is' : 'are'} not in the new scan and left the cleanup list.`,
+  discardCopiesLeft: (count: number) =>
+    `${counted(count, 'duplicate')} left the cleanup list because ${count === 1 ? 'it has' : 'they have'} to be compared again.`,
+  discardFull: (max: string, left: number) =>
+    `The cleanup list is full at ${max} items. ${counted(left, 'item')} ${left === 1 ? 'was' : 'were'} not added.`,
   discardEmpty: 'Select suggestions, or add files and folders from the tree or the map. Nothing moves until you press Move all.',
   addToDiscardPile: 'Add to cleanup',
   removeFromDiscardPile: 'Remove from cleanup',
   inDiscardPile: 'Selected for cleanup',
   /** How many items wait on the Cleanup screen, for assistive technology. */
   queuedCount: (count: string) => `${count} selected`,
-  discardSummary: (count: string, size: string, one: boolean) =>
-    `${count} ${one ? 'item' : 'items'} · ${size}`,
+  discardSummary: (count: number, size: string) => `${counted(count, 'item')} · ${size}`,
   selectionCount: (count: string, size: string | null) =>
     `${count} selected for cleanup${size === null ? '' : ` · ${size}`}`,
   reviewSelection: 'Review selection',
@@ -576,20 +572,19 @@ export const strings = {
   freeAbout: 'about',
   freeMore: 'more',
   freeNothingMore: 'nothing more',
-  discardConfirmTitle: (count: string, bin: string, one: boolean) =>
-    `Move ${count} ${one ? 'item' : 'items'} to the ${bin}?`,
+  discardConfirmTitle: (count: number, bin: string) => `Move ${counted(count, 'item')} to the ${bin}?`,
   discardConfirmBody: (bin: string) =>
     `They will be moved to the ${bin}. You can restore them from there. Disk space is freed once the ${bin} is emptied.`,
   discardMovingProgress: (current: string, total: string) => `Moving ${current} of ${total}…`,
   discardProgressLabel: 'Items moved',
-  noCopyLeft: (count: string, one: boolean) =>
-    one ? 'No copy would be left of this file:' : `No copy would be left of these ${count} files:`,
+  noCopyLeft: (count: number) =>
+    `No copy would be left of ${count === 1 ? 'this file' : `these ${counted(count, 'file')}`}:`,
   discardStop: 'Stop',
   discardStopping: 'Stopping…',
   discardStopped: 'Stopped.',
   discardNothingMoved: 'Nothing was moved.',
-  discardMoved: (count: string, size: string, one: boolean, bin: string) =>
-    `Moved ${count} ${one ? 'item' : 'items'} (${size}) to the ${bin}. The space is free once it is emptied.`,
+  discardMoved: (count: number, size: string, bin: string) =>
+    `Moved ${counted(count, 'item')} (${size}) to the ${bin}. The space is free once it is emptied.`,
   discardNotMoved: (count: string) => `${count} couldn't be moved.`,
   discardRestQueued: 'The rest is still selected.',
   discardFailedList: (failed: string) => `Show the ${failed} that couldn't be moved`,
@@ -606,7 +601,7 @@ export const strings = {
   suggestionsNone: 'No caches, leftovers or old downloads stand out here.',
   suggestionsNoneHint: 'Largest files shows what takes the most space.',
   suggestionsOpenFiles: 'Open Largest files',
-  suggestionCount: (count: string, one: boolean) => `${count} ${one ? 'item' : 'items'}`,
+  suggestionCount: (count: number) => counted(count, 'item'),
   suggestionsPicked: (selected: string, count: string) => `${selected} of ${count} selected`,
   suggestionsSmaller: (count: string) => `and ${count} smaller ones`,
   suggestionsSelectAll: (title: string) => `Select all: ${title}`,
@@ -739,8 +734,8 @@ export const strings = {
   dupesCancel: 'Cancel',
   dupesCancelling: 'Cancelling…',
   dupesEstimating: 'Checking candidates…',
-  dupesCandidatesEstimate: (files: string, groups: string, bytes: string) =>
-    `${files} candidate files in ${groups} size groups (${bytes} to check)`,
+  dupesCandidatesEstimate: (files: number, groups: number, bytes: string) =>
+    `${counted(files, 'file')} in ${counted(groups, 'group')} of the same size, ${bytes} to compare`,
   dupesCandidatesNone: 'No files share an exact size with these filters.',
   dupesPhase: {
     Partial: 'Checking file headers',
@@ -751,8 +746,8 @@ export const strings = {
   dupesStatus: (step: number, percent: number) => `Duplicates: step ${step} of 2, ${percent}%`,
   dupesStatusHint: 'Open Duplicates',
   dupesInterrupted: 'The duplicate search stopped because another scan was started or opened.',
-  dupesFinished: (groups: string, one: boolean, reclaimable: string) =>
-    `Duplicate search finished: ${groups} ${one ? 'group' : 'groups'}, ${reclaimable} reclaimable.`,
+  dupesFinished: (groups: number, reclaimable: string) =>
+    `Duplicate search finished: ${counted(groups, 'group')}, ${reclaimable} reclaimable.`,
   dupesFinishedNone: 'Duplicate search finished: no duplicates found.',
   dupesProgressDetail: (
     phase: string,
@@ -761,12 +756,12 @@ export const strings = {
     bytesDone: string,
     bytesTotal: string,
   ) => `${phase}: ${done} of ${total} files (${bytesDone} / ${bytesTotal})`,
-  dupesResultSummary: (groups: string, oneGroup: boolean, files: string, reclaimable: string) =>
-    `${groups} ${oneGroup ? 'group' : 'groups'} · ${files} files · ${reclaimable} reclaimable`,
+  dupesResultSummary: (groups: number, files: number, reclaimable: string) =>
+    `${counted(groups, 'group')} · ${counted(files, 'file')} · ${reclaimable} reclaimable`,
   dupesResultCapped: (shown: string, total: string) =>
     `Showing top ${shown} of ${total} groups by reclaimable space.`,
-  dupesSkippedNotice: (skipped: string, one: boolean) =>
-    `${skipped} ${one ? 'file was' : 'files were'} skipped (unreadable, changed, linked, or cloud-only).`,
+  dupesSkippedNotice: (count: number) =>
+    `${counted(count, 'file')} ${count === 1 ? 'was' : 'were'} skipped (unreadable, changed, linked, or cloud-only).`,
   dupesNoneFound: 'No duplicate files found with these filters.',
   dupesKeepOldest: 'Keep oldest',
   dupesKeepNewest: 'Keep newest',
@@ -793,7 +788,7 @@ export const strings = {
   overviewResources: 'System resources',
   overviewCpu: 'CPU',
   overviewLoad: 'Load',
-  overviewCpuCores: (count: string) => `${count} cores`,
+  overviewCpuCores: (count: number) => counted(count, 'core'),
   overviewMemoryOf: (total: string) => `of ${total}`,
   overviewUsed: (percent: string) => `${percent} used`,
   overviewMemory: 'Memory',
