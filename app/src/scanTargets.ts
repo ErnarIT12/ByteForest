@@ -1,3 +1,4 @@
+import type { VolumeSummary } from './api';
 import { driveLetterOf } from './elevation';
 
 /**
@@ -11,6 +12,12 @@ export function scanTargetFor(target: string): string {
 /** The location (sidebar selection) a finished scan's target corresponds to: "C:" gives "C". */
 export function locationOf(scanTarget: string): string {
   return driveLetterOf(scanTarget) ?? scanTarget;
+}
+
+/** What a drive is called: "C: System", or the label of a volume that has no letter. */
+export function driveName({ letter, path, label }: VolumeSummary): string {
+  if (path) return label || folderLabel(path);
+  return [letter && `${letter}:`, label].filter(Boolean).join(' ');
 }
 
 /** The last path segment of a folder path ("C:\Users\me\Desktop" gives "Desktop"). */

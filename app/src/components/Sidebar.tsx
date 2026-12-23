@@ -7,7 +7,7 @@ import { setSidebarCollapsed, useSidebarCollapsed } from '../hooks/useSidebarCol
 import { useMediaQuery } from '../hooks/useMediaQuery';
 import { watchAutoSnapshots } from '../autoSnapshots';
 import { chooseFolderAndScan, openLocation } from '../scanController';
-import { folderLabel } from '../scanTargets';
+import { driveName, folderLabel } from '../scanTargets';
 import { DRIVE_WARN_PCT } from '../overviewModel';
 import { useAppStore } from '../store';
 import { strings } from '../strings';
@@ -63,9 +63,7 @@ const FOLDER_ICONS: Record<string, LucideIcon> = {
 
 function driveLocation(drive: VolumeSummary): Location {
   const isHome = drive.path !== undefined && drive.fs === '' && drive.total <= 0;
-  const name = drive.path
-    ? drive.label || folderLabel(drive.path)
-    : [drive.letter + ':', drive.label].filter(Boolean).join(' ');
+  const name = driveName(drive);
   return {
     value: drive.path ?? drive.letter ?? '',
     name,

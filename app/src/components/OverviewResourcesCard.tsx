@@ -2,15 +2,10 @@ import type { SystemOverview, VolumeSummary } from '../api';
 import { formatBytes, formatInt } from '../format';
 import { drivePercent, formatWholePercent, memoryPercent } from '../overviewModel';
 import { runScan } from '../scanController';
-import { folderLabel, scanTargetFor } from '../scanTargets';
+import { driveName, scanTargetFor } from '../scanTargets';
 import { useAppStore } from '../store';
 import { strings } from '../strings';
 import { PlatterRing } from './PlatterRing';
-
-function driveTitle(drive: VolumeSummary): string {
-  if (drive.path) return drive.label || folderLabel(drive.path);
-  return [drive.letter ? `${drive.letter}:` : '', drive.label].filter(Boolean).join(' ');
-}
 
 function driveValue(drive: VolumeSummary): string {
   return drive.path ?? drive.letter ?? '';
@@ -50,7 +45,7 @@ export function OverviewResourcesCard({ data }: { data: SystemOverview | null })
           <small>{data ? `${formatWholePercent(memPct)} used` : strings.overviewSampling}</small>
         </div>
         {storageDrives.map((drive) => {
-          const name = driveTitle(drive);
+          const name = driveName(drive);
           const capacity = strings.overviewDriveFree(formatBytes(drive.free), formatBytes(drive.total).replace('.0 ', ' '));
           const pct = drivePercent(drive.free, drive.total);
           return (
