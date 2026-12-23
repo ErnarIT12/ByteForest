@@ -30,6 +30,8 @@
   --ease-ui: 150ms var(--ease-curve);
   /* For opacity, which may change where nothing is to move */
   --ease-fade: 150ms var(--ease-curve);
+  /* How a pressed button gives way */
+  --press: scale(0.97);
   --hover: color-mix(in srgb, var(--text) 5%, var(--surface));
   --pressed: var(--surface-raised);
   --tm-bg: var(--bg);
@@ -695,11 +697,11 @@ strong, b, h2, h3, h4 { font-weight: 500; }
 code, time, .topbar-target, .volume-figures small, .progress-text { font-family: var(--mono); }
 .location-path { font: 400 0.8125rem var(--mono); }
 /* Those who want less motion get fades only. */
-:root[data-reduced-motion="true"] { --ease-ui: 0s; }
+:root[data-reduced-motion="true"] { --ease-ui: 0s; --press: none; }
 :root[data-reduced-motion="true"] .spinner { animation: none; }
 @media (prefers-reduced-motion: reduce) {
-  :root:not([data-reduced-motion="false"]) { --ease-ui: 0s; }
+  :root:not([data-reduced-motion="false"]) { --ease-ui: 0s; --press: none; }
   :root:not([data-reduced-motion="false"]) .spinner { animation: none; }
 }
 /* What the keyboard asks for is there at once. Delays stay, so that short waits do not flicker. */
-:root[data-keyboard] { --ease-ui: 0s; --ease-fade: 0s; }
+:root[data-keyboard] { --ease-ui: 0s; --ease-fade: 0s; --press: none; }
