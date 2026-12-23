@@ -29,7 +29,7 @@ export interface Hover {
  */
 export function useMapInput(shape: MapShape | null, selected: number) {
   const [over, setOver] = useState<(Hover & { shape: MapShape }) | null>(null);
-  const lastWheel = useRef(0);
+  const lastWheel = useRef(-Infinity);
   // What was under the pointer says nothing about another drawing.
   const hover: Hover | null = over?.shape === shape ? over : null;
 

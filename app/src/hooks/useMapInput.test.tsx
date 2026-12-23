@@ -88,6 +88,14 @@ describe('the pointer on a map', () => {
     expect(setFocus).not.toHaveBeenCalled();
   });
 
+  it('takes the first turn of the wheel however early it comes', () => {
+    const now = vi.spyOn(performance, 'now').mockReturnValue(5);
+    const { onWheel, over } = inputOf();
+    onWheel(over(0, { deltaY: 120 }));
+    now.mockRestore();
+    expect(goUp).toHaveBeenCalledOnce();
+  });
+
   it('comes one folder closer to what the wheel is turned over', () => {
     for (const i of [0, 2]) {
       setFocus.mockClear();
