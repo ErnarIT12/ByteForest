@@ -41,9 +41,22 @@ fn aggregates_sizes_bottom_up() {
     let users = child_named(&t, t.root(), "Users");
     assert_eq!(t.total(users).size, 300);
     assert_eq!(
-        t.path_of(child_named(&t, users, "b.txt")),
+        t.path_of(child_named(&t, users, "b.txt"), '\\'),
         r"C:\Users\b.txt"
     );
+}
+
+#[test]
+fn paths_use_the_separator_of_their_system() {
+    for (root, file) in [("/", "/etc/hosts"), ("/home/demo", "/home/demo/etc/hosts")] {
+        let mut b = TreeBuilder::new(5, root);
+        b.push(rec(10, 5, "etc", 0, true));
+        b.push(rec(11, 10, "hosts", 1, false));
+        let t = b.finish();
+        assert_eq!(t.path_of(t.root(), '/'), root);
+        let etc = child_named(&t, t.root(), "etc");
+        assert_eq!(t.path_of(child_named(&t, etc, "hosts"), '/'), file);
+    }
 }
 
 #[test]
@@ -57,7 +70,7 @@ fn orphans_go_to_orphaned_folder() {
     let lost = child_named(&t, orphaned, "lost.dat");
     assert_eq!(t.total(lost).size, 50);
     assert_eq!(t.total(t.root()).size, 150);
-    assert_eq!(t.path_of(lost), r"C:\$Orphaned\lost.dat");
+    assert_eq!(t.path_of(lost, '\\'), r"C:\$Orphaned\lost.dat");
 }
 
 #[test]
@@ -94,7 +107,7 @@ fn empty_tree_has_only_root() {
         }
     );
     assert_eq!(t.parent(t.root()), None);
-    assert_eq!(t.path_of(t.root()), "C:");
+    assert_eq!(t.path_of(t.root(), '\\'), "C:");
 }
 
 #[test]

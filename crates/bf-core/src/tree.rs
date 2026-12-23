@@ -109,16 +109,23 @@ impl Tree {
         }
     }
 
-    /// Full path joined with `\`; the root contributes just its name (`C:`).
-    pub fn path_of(&self, id: NodeId) -> String {
+    /// Full path joined with `separator`; the root contributes just its name (`C:` or `/`).
+    /// For display: it may name an entry that no path leads to.
+    pub fn path_of(&self, id: NodeId, separator: char) -> String {
         let mut parts = Vec::new();
         let mut cur = Some(id);
         while let Some(n) = cur {
             parts.push(self.name(n));
             cur = self.parent(n);
         }
-        parts.reverse();
-        parts.join("\\")
+        let mut path = String::new();
+        for part in parts.into_iter().rev() {
+            if !path.is_empty() && !path.ends_with(separator) {
+                path.push(separator);
+            }
+            path.push_str(part);
+        }
+        path
     }
 
     /// Direct children in insertion order.

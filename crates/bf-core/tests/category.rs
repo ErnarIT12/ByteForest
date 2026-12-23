@@ -172,7 +172,7 @@ fn file_filter_matches_category_and_restricts_to_subtree() {
     let found = t.largest_files(&scoped, 10);
     let (n, ids) = (found.total, found.ids);
     assert_eq!(n, 4);
-    assert!(ids.iter().all(|&i| t.path_of(i).contains("docs")));
+    assert!(ids.iter().all(|&i| t.path_of(i, '/').contains("docs")));
 
     let both = FileFilter {
         under: Some(docs.0),

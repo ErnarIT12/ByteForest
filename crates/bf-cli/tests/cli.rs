@@ -43,7 +43,10 @@ fn scan_folder_text_has_header_and_table() {
         .assert()
         .success()
         .stdout(predicate::str::contains("Walk"))
-        .stdout(predicate::str::contains("sub\\"));
+        .stdout(predicate::str::contains(format!(
+            "sub{}",
+            std::path::MAIN_SEPARATOR
+        )));
 }
 
 #[test]
@@ -134,6 +137,8 @@ fn scan_diff_reports_grown_folder_and_new_file_against_saved_snapshot() {
     assert_eq!(folder["status"], "grown");
     assert_eq!(folder["delta"], 150_000);
     let file = find("new.bin");
+    let real = dir.path().join("sub").join("new.bin");
+    assert_eq!(file["path"], real.to_str().unwrap());
     assert_eq!(file["status"], "added");
     assert!(file["base"].is_null());
 }
