@@ -9,6 +9,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 ### Added
 
 - Moving many items to the Recycle Bin / Trash shows how far it is and can be stopped between two items. The rest stays selected.
+- A duplicate search goes on while you use another view. The status bar shows how far it is and leads back to it, and a notice says what it found. Filters and results are still there when you return, and the filters also after a new scan.
 
 ### Changed
 
@@ -25,7 +26,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - While a scan runs, the shown items can still be collected for cleanup. Moving them waits for the end of the scan, and the menu, the inspector and Cleanup say so.
 - Scanning the shown location again keeps Largest files, Duplicates or Cleanup open, and a scan that finishes never leaves Settings.
 - The cleanup list survives a new scan of the same location: its items are found again by path, and ByteForest says how many are gone. Files listed as duplicates have to be compared again first.
-- A duplicate search that a new scan interrupts ends right away instead of showing its progress forever.
+- A duplicate search that a new scan interrupts ends right away and says why, instead of showing its progress forever.
 - Long names no longer push sizes and buttons out of the Cleanup view, and lists with thousands of items open quickly.
 
 ### Security

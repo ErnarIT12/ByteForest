@@ -37,7 +37,7 @@ impl ScanSlot {
 /// Which duplicate search is current.
 #[derive(Default)]
 pub struct DupesSlot {
-    /// Id of the most recently started duplicate search (`0` before the first).
+    /// Id of the most recently started duplicate search, chosen by the UI.
     pub job_id: u64,
     /// Cancel token of that search until it has reported how it ended.
     pub token: Option<CancelToken>,

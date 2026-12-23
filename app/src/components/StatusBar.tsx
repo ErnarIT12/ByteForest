@@ -4,6 +4,7 @@ import { requestElevation } from '../scanController';
 import { statusBadge } from '../statusBadge';
 import { useAppStore } from '../store';
 import { strings } from '../strings';
+import { DupesStatus } from './DupesStatus';
 import { Icon, ShieldCheck } from './Icon';
 
 /** Scan summary, drive usage and the elevation badge. */
@@ -65,6 +66,7 @@ export function StatusBar() {
         </span>
       )}
       <span className="status-spacer" />
+      <DupesStatus />
       {badge &&
         (clickable ? (
           <button

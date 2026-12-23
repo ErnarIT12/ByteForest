@@ -1,7 +1,8 @@
-import type { NodeView } from '../api';
+import type { HashProgress, NodeView } from '../api';
 import { useDiscardPile } from '../discardPile';
+import { MIN_SIZES, progressPercent } from '../dupesModel';
 import { formatBytes, formatInt } from '../format';
-import { MIN_SIZES, useDuplicates } from '../hooks/useDuplicates';
+import { useDuplicates } from '../hooks/useDuplicates';
 import { useEffectiveTheme, useMapPalette } from '../hooks/useSettings';
 import { useAppStore } from '../store';
 import { strings } from '../strings';
@@ -27,6 +28,25 @@ function SelectionFooter() {
   );
 }
 
+function SearchProgress({ progress }: { progress: HashProgress | null }) {
+  return (
+    <div className="dupes-progress" role="status" aria-live="polite">
+      <div className="dupes-progress-text">
+        {progress
+          ? strings.dupesProgressDetail(
+              strings.dupesPhase[progress.phase],
+              formatInt(progress.files_done),
+              formatInt(progress.files_total),
+              formatBytes(progress.bytes_done),
+              formatBytes(progress.bytes_total),
+            )
+          : strings.dupesPhase.Partial}
+      </div>
+      <ProgressBar label={strings.dupesProgressLabel} value={progressPercent(progress) / 100} />
+    </div>
+  );
+}
+
 export function DuplicatesView({ scanId, root, onOpen, opening, navigationError }: {
   scanId: number;
   root: NodeView;
@@ -37,7 +57,7 @@ export function DuplicatesView({ scanId, root, onOpen, opening, navigationError 
   const theme = useEffectiveTheme();
   const palette = useMapPalette();
   const busy = useDiscardPile((s) => s.busy);
-  const d = useDuplicates(scanId, root.id);
+  const d = useDuplicates(scanId);
 
   if (!d.isLive) {
     return (
@@ -53,15 +73,15 @@ export function DuplicatesView({ scanId, root, onOpen, opening, navigationError 
   const activeError = navigationError || d.error;
   const estimateText = opening
     ? 'Locating file…'
-    : !d.currentCandidates
+    : !d.estimated
       ? strings.dupesEstimating
-      : d.candidateInfo && (
-          d.candidateInfo.files === 0
+      : d.estimate && (
+          d.estimate.files === 0
             ? strings.dupesCandidatesNone
             : strings.dupesCandidatesEstimate(
-                formatInt(d.candidateInfo.files),
-                formatInt(d.candidateInfo.groups),
-                formatBytes(d.candidateInfo.bytes),
+                formatInt(d.estimate.files),
+                formatInt(d.estimate.groups),
+                formatBytes(d.estimate.bytes),
               )
         );
 
@@ -80,7 +100,7 @@ export function DuplicatesView({ scanId, root, onOpen, opening, navigationError 
           {d.scope && (
             <div className="search-scope" role="group" aria-label={strings.dupesScopeLabel}>
               <span title={d.scope.name}>{strings.dupesInFolder(d.scope.name)}</span>
-              <button type="button" className="btn" onClick={d.clearScope}>
+              <button type="button" className="btn" onClick={() => d.change({ scope: null })}>
                 {strings.dupesSearchEntireScan}
               </button>
             </div>
@@ -95,10 +115,10 @@ export function DuplicatesView({ scanId, root, onOpen, opening, navigationError 
                 maxLength={255}
                 aria-label={strings.dupesFileName}
                 placeholder={strings.dupesFileNamePlaceholder}
-                onChange={(event) => d.setName(event.target.value)}
+                onChange={(event) => d.change({ name: event.target.value })}
               />
               {d.name.length > 0 && (
-                <button type="button" className="swift-clear" aria-label="Clear search" onClick={() => d.setName('')}>
+                <button type="button" className="swift-clear" aria-label="Clear search" onClick={() => d.change({ name: '' })}>
                   <Icon icon={X} />
                 </button>
               )}
@@ -107,7 +127,7 @@ export function DuplicatesView({ scanId, root, onOpen, opening, navigationError 
               className="swift-select"
               aria-label={strings.dupesMinSize}
               value={d.minSize}
-              onChange={(event) => d.setMinSize(Number(event.target.value))}
+              onChange={(event) => d.change({ minSize: Number(event.target.value) })}
             >
               {MIN_SIZES.map(({ label, value }) => (
                 <option key={value} value={value}>{label}</option>
@@ -117,14 +137,14 @@ export function DuplicatesView({ scanId, root, onOpen, opening, navigationError 
               <input
                 type="checkbox"
                 checked={d.includeHidden}
-                onChange={(event) => d.setIncludeHidden(event.target.checked)}
+                onChange={(event) => d.change({ includeHidden: event.target.checked })}
               />
               <span>{strings.dupesIncludeHidden}</span>
             </label>
           </div>
 
           <div className="category-strip" role="group" aria-label={strings.searchCategory}>
-            <button type="button" className="chip" aria-pressed={!d.category} onClick={() => d.setCategory('')}>
+            <button type="button" className="chip" aria-pressed={!d.category} onClick={() => d.change({ category: '' })}>
               {strings.searchAnyType}
             </button>
             {CATEGORIES.map((type) => (
@@ -133,7 +153,7 @@ export function DuplicatesView({ scanId, root, onOpen, opening, navigationError 
                 type="button"
                 className="chip"
                 aria-pressed={d.category === type}
-                onClick={() => d.setCategory(d.category === type ? '' : type)}
+                onClick={() => d.change({ category: d.category === type ? '' : type })}
               >
                 <span className="category-dot" aria-hidden="true" style={{ background: categoryColor(theme, type, 'file', palette) }} />
                 {strings.categoryNames[type]}
@@ -144,63 +164,48 @@ export function DuplicatesView({ scanId, root, onOpen, opening, navigationError 
           <div className="dupes-action-bar">
             <div className="dupes-estimate" role="status">{estimateText}</div>
             <div className="dupes-action-buttons">
-              {d.running ? (
-                <button type="button" className="btn" disabled={d.cancelling} onClick={d.cancel}>
-                  {d.cancelling ? strings.dupesCancelling : strings.dupesCancel}
+              {d.job ? (
+                <button type="button" className="btn" disabled={d.job.cancelling} onClick={d.cancel}>
+                  {d.job.cancelling ? strings.dupesCancelling : strings.dupesCancel}
                 </button>
               ) : (
                 <button type="button" className="btn primary" disabled={!d.canStart}
-                  title={d.scanning ? strings.scanRunning : undefined} onClick={() => void d.start()}>
-                  {d.currentResult ? strings.dupesRecheck : strings.dupesFind}
+                  title={d.scanning ? strings.scanRunning : undefined} onClick={d.start}>
+                  {d.result ? strings.dupesRecheck : strings.dupesFind}
                 </button>
               )}
             </div>
           </div>
 
-          {d.running && (
-            <div className="dupes-progress" role="status" aria-live="polite">
-              <div className="dupes-progress-text">
-                {d.progress
-                  ? strings.dupesProgressDetail(
-                      strings.dupesPhase[d.progress.phase],
-                      formatInt(d.progress.files_done),
-                      formatInt(d.progress.files_total),
-                      formatBytes(d.progress.bytes_done),
-                      formatBytes(d.progress.bytes_total),
-                    )
-                  : strings.dupesPhase.Partial}
-              </div>
-              <ProgressBar label={strings.dupesProgressLabel} value={d.progressPct / 100} />
-            </div>
-          )}
+          {d.job && <SearchProgress progress={d.job.progress} />}
 
           {activeError && <p className="dupes-error" role="alert">{activeError}</p>}
 
-          {d.currentResult && (
+          {d.result && (
             <div className="dupes-results-header">
               <div className="dupes-results-summary">
                 <strong>
-                  {d.currentResult.total_groups === 0
+                  {d.result.total_groups === 0
                     ? strings.dupesNoneFound
                     : strings.dupesResultSummary(
-                        formatInt(d.currentResult.total_groups),
-                        d.currentResult.total_groups === 1,
-                        formatInt(d.currentResult.total_files),
-                        formatBytes(d.currentResult.reclaimable_bytes),
+                        formatInt(d.result.total_groups),
+                        d.result.total_groups === 1,
+                        formatInt(d.result.total_files),
+                        formatBytes(d.result.reclaimable_bytes),
                       )}
                 </strong>
-                {d.currentResult.total_groups > d.currentResult.groups.length && (
+                {d.result.total_groups > d.result.groups.length && (
                   <span className="dupes-meta-note">
-                    {strings.dupesResultCapped(formatInt(d.currentResult.groups.length), formatInt(d.currentResult.total_groups))}
+                    {strings.dupesResultCapped(formatInt(d.result.groups.length), formatInt(d.result.total_groups))}
                   </span>
                 )}
-                {d.currentResult.skipped > 0 && (
+                {d.result.skipped > 0 && (
                   <span className="dupes-meta-note">
-                    {strings.dupesSkippedNotice(formatInt(d.currentResult.skipped), d.currentResult.skipped === 1)}
+                    {strings.dupesSkippedNotice(formatInt(d.result.skipped), d.result.skipped === 1)}
                   </span>
                 )}
               </div>
-              {d.currentResult.groups.length > 0 && (
+              {d.result.groups.length > 0 && (
                 <div className="dupes-autoselect" role="group" aria-label={strings.dupesAutoSelectLabel}>
                   {KEEP_RULES.map(({ rule, label }) => (
                     <button
@@ -208,7 +213,7 @@ export function DuplicatesView({ scanId, root, onOpen, opening, navigationError 
                       type="button"
                       className="btn"
                       disabled={busy}
-                      onClick={() => d.applyKeepRule(rule, d.currentResult!.groups)}
+                      onClick={() => d.applyKeepRule(rule, d.result!.groups)}
                     >
                       {label}
                     </button>

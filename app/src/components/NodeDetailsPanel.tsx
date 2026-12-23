@@ -3,6 +3,7 @@ import { copyNodePath, exportReport, nodeDetails, revealNodeInFileManager, type 
 import { deltaCell } from '../diffView';
 import { formatBytes, formatDelta, formatFiletime, formatInt, formatScanShare } from '../format';
 import { toggleQueued, useDiscardPile } from '../discardPile';
+import { openDupesIn } from '../dupesSearch';
 import { useFileActions } from '../fileActions';
 import { canChangeDisk } from '../snapshotsModel';
 import { useAppStore } from '../store';
@@ -113,7 +114,7 @@ export function NodeDetailsPanel({ scanId, id, scanSize }: { scanId: number; id:
                   onClick={() => void exportFolderReport()}>{strings.exportReport}</button>
                 <button type="button" className="btn" disabled={busy || readOnly}
                   title={readOnly ? strings.snapshotReadOnly : undefined}
-                  onClick={() => useAppStore.getState().openDupes({ id, name: details.node.name })}>
+                  onClick={() => openDupesIn({ id, name: details.node.name })}>
                   {strings.findDupesHere}
                 </button>
               </div>
