@@ -180,8 +180,10 @@ export interface HighlightColors {
   queued: string;
 }
 
-/** Spacing of the hatch lines on queued rectangles, CSS pixels. */
-const HATCH_GAP_CSS_PX = 7;
+/** Spacing of the hatch lines on queued items, CSS pixels. */
+export const HATCH_GAP_CSS_PX = 7;
+/** Strength of the hatch lines: the name under them stays readable. */
+export const HATCH_ALPHA = 0.3;
 
 /**
  * Diagonal (bottom-left to top-right) lines that hatch rectangle (`x`, `y`, `w`, `h`), `gap`
@@ -234,7 +236,7 @@ export function paintHighlights(
       ctx.beginPath();
       ctx.rect(r.x, r.y, r.w, r.h);
       ctx.clip();
-      ctx.globalAlpha = 0.5;
+      ctx.globalAlpha = HATCH_ALPHA;
       ctx.lineWidth = Math.max(1, Math.round(dpr));
       ctx.beginPath();
       for (const [x1, y1, x2, y2] of hatchLines(r.x, r.y, r.w, r.h, gap)) {

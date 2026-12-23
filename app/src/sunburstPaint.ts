@@ -22,7 +22,7 @@ import { fitName, fitSize } from './canvasText';
 import type { Crumb } from './store';
 import { isDimmed, slotPicker, tileColors, type MapLook, type Tile } from './mapColors';
 import { categoryColor, labelColors } from './metals';
-import { hatchLines } from './treemapPaint';
+import { HATCH_ALPHA, HATCH_GAP_CSS_PX, hatchLines } from './treemapPaint';
 import { MONO_FONT, UI_FONT } from './canvasFonts';
 
 const TAU = Math.PI * 2;
@@ -498,11 +498,11 @@ export function paintSunburstHighlights(
     const { r1 } = arcRadii(layout, i);
     ctx.save();
     ctx.clip(p);
-    ctx.globalAlpha = 0.5;
+    ctx.globalAlpha = HATCH_ALPHA;
     ctx.strokeStyle = colors.queued;
     ctx.lineWidth = Math.max(1, Math.round(dpr));
     ctx.beginPath();
-    for (const [x1, y1, x2, y2] of hatchLines(cx - r1, cy - r1, 2 * r1, 2 * r1, 7 * dpr)) {
+    for (const [x1, y1, x2, y2] of hatchLines(cx - r1, cy - r1, 2 * r1, 2 * r1, HATCH_GAP_CSS_PX * dpr)) {
       ctx.moveTo(x1, y1);
       ctx.lineTo(x2, y2);
     }
