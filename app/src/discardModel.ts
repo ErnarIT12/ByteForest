@@ -15,13 +15,13 @@ export interface DiscardOutcome {
   error: string | null;
 }
 
-/** What a batch did, in a sentence or two. */
-export function outcomeText({ moved, bytes, failed, stopped, error }: DiscardOutcome): string {
+/** What a batch did, in a few sentences. */
+export function outcomeText({ moved, bytes, failed, stopped, error }: DiscardOutcome, isMac: boolean): string {
   if (error !== null) return strings.discardBatchFailed(error);
   const parts = [
     stopped && strings.discardStopped,
     moved > 0
-      ? strings.discardMoved(formatInt(moved), formatBytes(bytes), moved === 1)
+      ? strings.discardMoved(formatInt(moved), formatBytes(bytes), moved === 1, strings.trashBinName(isMac))
       : strings.discardNothingMoved,
     failed.length > 0 && strings.discardNotMoved(formatInt(failed.length)),
     stopped && strings.discardRestQueued,

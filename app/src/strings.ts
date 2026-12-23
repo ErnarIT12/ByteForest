@@ -255,7 +255,9 @@ export const strings = {
   /** Why nothing can be moved for the moment; the back end words its refusal the same way. */
   scanRunning: 'A scan is running. Stop it or wait for it to finish first.',
   protectedNotice: (name: string, reason: string) => `"${name}" was not added. ${reason}`,
-  movedToTrash: (name: string, bin: string) => `Moved "${name}" to the ${bin}`,
+  movedToTrash: (name: string, bin: string) =>
+    `Moved "${name}" to the ${bin}. The space is free once it is emptied.`,
+  openTrash: (isMac: boolean) => (isMac ? 'Open Trash' : 'Open Recycle Bin'),
   trashFailed: (reason: string) => `Could not move the item: ${reason}`,
   noNativePath: 'This entry has no usable filesystem path.',
   working: 'Working…',
@@ -471,8 +473,8 @@ export const strings = {
   discardStopping: 'Stopping…',
   discardStopped: 'Stopped.',
   discardNothingMoved: 'Nothing was moved.',
-  discardMoved: (count: string, size: string, one: boolean) =>
-    `Moved ${count} ${one ? 'item' : 'items'} (${size}).`,
+  discardMoved: (count: string, size: string, one: boolean, bin: string) =>
+    `Moved ${count} ${one ? 'item' : 'items'} (${size}) to the ${bin}. The space is free once it is emptied.`,
   discardNotMoved: (count: string) => `${count} couldn't be moved.`,
   discardRestQueued: 'The rest is still selected.',
   discardFailedList: (failed: string) => `Show the ${failed} that couldn't be moved`,

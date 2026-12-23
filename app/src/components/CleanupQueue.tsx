@@ -2,7 +2,7 @@ import { useEffect, useRef, useState, type RefObject } from 'react';
 import type { DiscardItem, FailedItem } from '../api';
 import { lossText, outcomeText } from '../discardModel';
 import { showInTree, useDiscardPile } from '../discardPile';
-import { openMenuOn } from '../fileActions';
+import { openMenuOn, showTrash } from '../fileActions';
 import { formatBytes, formatInt } from '../format';
 import { useRowKeys } from '../hooks/useRowKeys';
 import { spellControls } from '../names';
@@ -24,6 +24,7 @@ export function CleanupQueue({ readOnly }: { readOnly: boolean }) {
   const busy = useDiscardPile((s) => s.busy);
   const outcome = useDiscardPile((s) => s.outcome);
   const left = useDiscardPile((s) => s.left);
+  const isMac = useAppStore((s) => s.isMac);
   const panel = useRef<HTMLElement>(null);
   const scroll = useRef<HTMLDivElement>(null);
   const count = summary?.count ?? 0;
@@ -48,8 +49,8 @@ export function CleanupQueue({ readOnly }: { readOnly: boolean }) {
       <div className="queue-scroll" ref={scroll}>
         <p className="queue-left" role="status">{left && lossText(left)}</p>
         {/* Always there, so that assistive technology notices when it gets its text. */}
-        <p className="queue-result" role="status">{outcome && outcomeText(outcome)}</p>
-        {outcome && <OutcomeDetails failed={outcome.failed} onDismiss={() => {
+        <p className="queue-result" role="status">{outcome && outcomeText(outcome, isMac)}</p>
+        {outcome && <OutcomeDetails failed={outcome.failed} moved={outcome.moved > 0} onDismiss={() => {
           useDiscardPile.getState().dismissOutcome();
           panel.current?.focus();
         }} />}
@@ -194,11 +195,13 @@ function MoveProgress() {
   );
 }
 
-/** What the last batch could not move, one click away. */
-function OutcomeDetails({ failed, onDismiss }: {
+/** What the last batch could not move, one click away, and the way to what it moved. */
+function OutcomeDetails({ failed, moved, onDismiss }: {
   failed: readonly FailedItem[];
+  moved: boolean;
   onDismiss: () => void;
 }) {
+  const isMac = useAppStore((s) => s.isMac);
   const dismiss = useRef<HTMLButtonElement>(null);
   const hidden = failed.length - PAGE_SIZE;
 
@@ -220,7 +223,10 @@ function OutcomeDetails({ failed, onDismiss }: {
           </ul>
         </details>
       )}
-      <button type="button" className="btn" ref={dismiss} onClick={onDismiss}>{strings.dismiss}</button>
+      <div className="queue-actions">
+        {moved && <button type="button" className="btn" onClick={showTrash}>{strings.openTrash(isMac)}</button>}
+        <button type="button" className="btn" ref={dismiss} onClick={onDismiss}>{strings.dismiss}</button>
+      </div>
     </div>
   );
 }

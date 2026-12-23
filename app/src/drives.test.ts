@@ -4,7 +4,7 @@ import type { VolumeSummary } from './api';
 const api = vi.hoisted(() => ({ listDrives: vi.fn() }));
 vi.mock('./api', async (importOriginal) => ({ ...(await importOriginal<object>()), ...api }));
 
-import { refreshDrives, refreshDrivesOnReturn } from './drives';
+import { drivesMayChange, refreshDrives, refreshDrivesOnReturn } from './drives';
 import { useAppStore } from './store';
 
 const drive = (free: number): VolumeSummary[] => [{ letter: 'C', label: 'System', fs: 'NTFS', total: 1000, free }];
@@ -25,6 +25,16 @@ describe('the list of drives', () => {
     refreshDrivesOnReturn();
     expect(api.listDrives).not.toHaveBeenCalled();
     vi.advanceTimersByTime(1_000);
+    refreshDrivesOnReturn();
+    refreshDrivesOnReturn();
+    expect(api.listDrives).toHaveBeenCalledTimes(1);
+    await vi.waitFor(() => expect(free()).toBe(700));
+  });
+
+  it('is asked for on the next return in any case when something was opened that frees space', async () => {
+    await refreshDrives();
+    api.listDrives.mockClear().mockResolvedValue(drive(700));
+    drivesMayChange();
     refreshDrivesOnReturn();
     refreshDrivesOnReturn();
     expect(api.listDrives).toHaveBeenCalledTimes(1);

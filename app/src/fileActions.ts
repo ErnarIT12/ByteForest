@@ -8,13 +8,14 @@ import {
   locateNode,
   moveNodeToTrash,
   nodeDetails,
+  openTrash,
   revealNodeInFileManager,
   type NodeDetails,
 } from './api';
 import type { MenuAction } from './contextMenu';
 import { affectsMore } from './discardModel';
 import { useDiscardPile } from './discardPile';
-import { refreshDrives } from './drives';
+import { drivesMayChange, refreshDrives } from './drives';
 import { openDupesIn } from './dupesSearch';
 import { useSettingsStore } from './hooks/useSettings';
 import { canChangeDisk, moveBlockedReason } from './snapshotsModel';
@@ -215,6 +216,12 @@ export const useFileActions = create<FileActionsState>()((set, get) => {
     setNotice: (notice) => set({ notice }),
   };
 });
+
+/** Shows the bin in the file manager. Emptying it there changes how much is free. */
+export function showTrash(): void {
+  drivesMayChange();
+  openTrash().catch((error: unknown) => useFileActions.getState().setNotice(message(error)));
+}
 
 /** For the `onContextMenu` of a row: opens the menu for the node `id` of the result `scanId`. */
 export const openMenuOn = (scanId: number | null, id: number) =>

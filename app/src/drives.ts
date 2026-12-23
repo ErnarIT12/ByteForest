@@ -22,6 +22,11 @@ export async function refreshDrives(): Promise<void> {
   }
 }
 
+/** Makes the next return to the window read the drives, however short a while ago that was. */
+export function drivesMayChange(): void {
+  askedAt = Number.NEGATIVE_INFINITY;
+}
+
 /** For the moment the window is used again: other programs may have freed or filled space. */
 export function refreshDrivesOnReturn(): void {
   if (useAppStore.getState().scanning || Date.now() - askedAt < RETURN_AGE_MS) return;

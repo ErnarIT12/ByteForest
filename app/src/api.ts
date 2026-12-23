@@ -444,6 +444,8 @@ export const discardSummary = (scanId: number, nodes: number[]) =>
 /** Moves the outermost of `nodes` to the Recycle Bin / Trash one by one; failures are reported per item. */
 export const moveNodesToTrash = (scanId: number, nodes: number[]) =>
   invoke<BatchTrashResult>('move_nodes_to_trash', { scanId, nodes });
+/** Shows the Recycle Bin / Trash in the file manager. */
+export const openTrash = () => invoke<void>('open_trash');
 /** Ends the running batch before its next item; `moveNodesToTrash` then resolves with its report. */
 export const cancelTrash = () => invoke<void>('cancel_trash');
 
