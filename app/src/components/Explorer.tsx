@@ -14,6 +14,7 @@ import { FilesView } from './FilesView';
 import { Icon, Maximize2, Minimize2 } from './Icon';
 import { NodeDetailsPanel } from './NodeDetailsPanel';
 import { ScanTotals } from './ScanTotals';
+import { SelectionBar } from './SelectionBar';
 import { strings } from '../strings';
 import { MapColorToggle } from './MapColorToggle';
 import { MapViewToggle } from './MapViewToggle';
@@ -30,29 +31,6 @@ const FIRST_CHANGES = 10;
 function DiskMapCanvas() {
   const mapView = useAppStore((s) => s.mapView);
   return mapView === 'sunburst' ? <SunburstCanvas /> : <TreemapCanvas />;
-}
-
-/** Isolated inspector subscriber so selection/focus changes do not re-render the whole workspace. */
-function InspectorPane({ scanId, rootId, scanSize }: {
-  scanId: number;
-  rootId: number;
-  scanSize: number;
-}) {
-  const focusId = useAppStore((s) => s.focusId);
-  const selected = useAppStore((s) => s.selectedId);
-  const generation = useAppStore((s) => s.generation);
-  const activeId = selected ?? focusId ?? rootId;
-  const heading = selected !== null
-    ? 'Selection details'
-    : focusId === rootId
-      ? 'Scan details'
-      : 'Folder details';
-  return (
-    <aside className="inspector">
-      <h2>{heading}</h2>
-      <NodeDetailsPanel key={`${scanId}:${activeId}:${generation}`} scanId={scanId} id={activeId} scanSize={scanSize} />
-    </aside>
-  );
 }
 
 /** The Explorer screen: disk map and file browser. */
@@ -180,17 +158,18 @@ export function Explorer({ root, scanId, split, onSplitChange }: {
         <TreemapLegend />
         {comparing && <DiffLegend />}
         <DiskMapCanvas />
+        {mapOnly && <SelectionBar scanId={scanId} scanSize={root.size} />}
       </section>
       {!mapOnly && <Splitter value={split} min={0.45} max={0.82} onChange={onSplitChange} />}
-      <section hidden={mapOnly} className="explorer-sidebar" aria-label="Scan results">
+      <section hidden={mapOnly} className="explorer-sidebar" aria-label={strings.resultLabel}>
         <SnapshotBanner />
         <CompareBanner />
-        <div className="explorer-modes" role="group" aria-label="Result view">
-          <button type="button" aria-pressed={!changes} onClick={() => showPane('tree')}>Tree</button>
-          {comparing && (
+        {comparing && (
+          <div className="explorer-modes" role="group" aria-label={strings.resultModes}>
+            <button type="button" aria-pressed={!changes} onClick={() => showPane('tree')}>{strings.treeMode}</button>
             <button type="button" aria-pressed={changes} onClick={() => showPane('changes')}>{strings.changesMode}</button>
-          )}
-        </div>
+          </div>
+        )}
         <div className="explorer-view" hidden={changes}>
           <TreePanel root={root} scanId={scanId} />
         </div>
@@ -202,7 +181,7 @@ export function Explorer({ root, scanId, split, onSplitChange }: {
         )}
       </section>
       {inspecting && <Splitter horizontal value={treeShare} min={0.25} max={0.8} onChange={setTreeShare} />}
-      {inspecting && <InspectorPane scanId={scanId} rootId={root.id} scanSize={root.size} />}
+      {inspecting && <NodeDetailsPanel scanId={scanId} scanSize={root.size} />}
     </main>
   );
 }

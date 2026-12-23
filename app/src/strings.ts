@@ -1,4 +1,9 @@
 /** English UI strings (v0.1 ships English only). */
+import { formatInt } from './format';
+
+/** A number with what it counts: `counted(1, 'file') → "1 file"`. */
+const counted = (count: number, noun: string): string => `${formatInt(count)} ${noun}${count === 1 ? '' : 's'}`;
+
 export const strings = {
   appName: 'ByteForest',
 
@@ -255,10 +260,22 @@ export const strings = {
 
   // Splitter
   splitterLabel: 'Resize the disk map',
+  splitterRowsLabel: 'Resize the folder tree and the details',
 
   // Disk map: the panes beside the map
   mapExpand: 'Expand map',
   mapShrink: 'Show file list',
+  resultLabel: 'Scan results',
+  resultModes: 'Result view',
+  treeMode: 'Tree',
+  detailsLabel: 'Details',
+  detailsShare: (share: string) => `${share} of scan`,
+  detailsContents: 'Contents',
+  contents: (files: number, folders: number) => {
+    if (folders === 0) return counted(files, 'file');
+    return files === 0 ? counted(folders, 'folder') : `${counted(files, 'file')} · ${counted(folders, 'folder')}`;
+  },
+  detailsOnDisk: 'On disk (estimate)',
 
   // Status bar
   ready: 'Ready',
@@ -496,6 +513,7 @@ export const strings = {
   snapshotCompareAria: (label: string, when: string) =>
     `Compare the current result with the snapshot of ${label} from ${when}`,
   moreActions: 'More actions',
+  moreActionsFor: (name: string) => `More actions for ${name}`,
   snapshotMoreActions: (label: string, when: string) => `More actions for the scan of ${label} from ${when}`,
   scanDelete: 'Delete…',
   snapshotOpenFailed: 'Could not open the snapshot',

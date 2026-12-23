@@ -1,0 +1,150 @@
+/* Details of the selected item: what it is, its figures, and what can be done with it. */
+
+.inspector {
+  container-type: inline-size;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+}
+.details-error { margin: 0; padding: 16px; color: var(--text-2); font-size: 0.75rem; }
+/* A short wait changes nothing; a long one dims what is not true any more. */
+:is(.inspector, .map-selection)[aria-busy="true"] > * {
+  opacity: 0.5;
+  transition: opacity 150ms var(--ease-curve) 200ms;
+}
+
+/* The name and the actions stay in sight; what is between them is scrolled. */
+.details-header {
+  flex: none;
+  display: grid;
+  gap: 4px;
+  padding: 12px 16px;
+  border-bottom: 1px solid var(--border);
+}
+.details-header > div:first-child { display: flex; align-items: center; gap: 8px; }
+.details-header h2, .map-selection h2 {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font: 500 0.875rem/1.25rem var(--font);
+  white-space: nowrap;
+}
+.details-header strong {
+  flex: none;
+  color: var(--accent);
+  font: 500 1.75rem/1.15 var(--mono);
+}
+.details-path { color: var(--text-2); user-select: text; }
+.details-share {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  color: var(--text-2);
+  font: 400 0.75rem/1rem var(--mono);
+  white-space: nowrap;
+}
+.share-meter { flex: 1; height: 4px; border-radius: 4px; background: var(--bar-track); }
+.share-meter span { display: block; height: 100%; border-radius: 4px; background: var(--bar-fill); }
+
+.details-scroll {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  padding: 8px 16px 16px;
+  font-size: 0.75rem;
+}
+.details-scroll dl { display: grid; margin: 0; }
+.details-scroll dl > div {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 4px 0;
+  border-bottom: 1px solid var(--border);
+}
+@container (min-width: 480px) {
+  .details-scroll dl { grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: 24px; }
+}
+.details-scroll dt { color: var(--text-2); }
+.details-scroll dd { margin: 0; font-family: var(--mono); text-align: right; }
+.details-note { margin: 8px 0 0; color: var(--text-2); }
+
+.node-actions {
+  flex: none;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+  padding: 8px 12px;
+  border-top: 1px solid var(--border);
+}
+/* Halves where the labels fit, so that nothing moves when "Add to cleanup" becomes "Remove from
+   cleanup". */
+.node-actions .btn {
+  flex: 1 1 0;
+  min-width: max-content;
+  padding-inline: 8px;
+  font-size: 0.75rem;
+}
+.node-actions p { flex: 1 0 100%; margin: 0; padding: 0 4px; color: var(--text-2); font-size: 0.75rem; }
+
+/* The same in one line, below a map that has taken the place of the rest. Its height does not
+   depend on what it holds, because the map would be laid out again. */
+.map-selection {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: calc(48px * var(--scale));
+  padding: 0 8px 0 16px;
+  border-top: 1px solid var(--border);
+  font-size: 0.75rem;
+}
+.map-selection h2 { flex: 0 1 auto; }
+.map-selection strong, .map-selection > span { flex: none; font-family: var(--mono); }
+.map-selection > span { margin-inline-end: auto; padding-inline-start: 8px; color: var(--text-2); }
+.map-selection .node-actions { display: contents; }
+.map-selection button { order: 1; }
+.map-selection .btn { flex: none; padding-inline: 12px; }
+/* Why nothing can be done gives way before the name does. */
+.map-selection p {
+  flex: 0 1e6 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* File types of a folder */
+
+.file-types h3, .file-types h4 {
+  margin: 16px 0 4px;
+  color: var(--text-3);
+  font-size: 0.75rem;
+  font-weight: 500;
+}
+.file-types[aria-busy="true"] > ul { opacity: 0.5; transition: opacity 150ms var(--ease-curve) 200ms; }
+.type-rows { list-style: none; margin: 0; padding: 0; display: grid; gap: 2px; }
+.type-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  gap: 4px 12px;
+  width: calc(100% + 16px);
+  margin-inline: -8px;
+  padding: 4px 8px;
+  border: 0;
+  border-radius: 6px;
+  background: none;
+  color: var(--text);
+  font-size: 0.75rem;
+  text-align: left;
+  transition: background-color var(--ease-ui);
+}
+button.type-row:hover { background: var(--hover); }
+.type-name { display: flex; align-items: center; gap: 8px; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.type-size, .type-share { color: var(--text-2); font-family: var(--mono); text-align: right; }
+.type-share { min-width: 5ch; }
+.type-bar { grid-column: 1 / -1; height: 3px; border-radius: 4px; background: var(--bar-track); overflow: hidden; }
+.type-bar > span { display: block; height: 100%; border-radius: 4px; }

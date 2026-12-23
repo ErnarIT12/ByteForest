@@ -30,21 +30,22 @@ export function FileTypeBreakdown({ scanId, id, name }: { scanId: number; id: nu
     return () => { alive = false; };
   }, [scanId, id, key]);
 
-  const current = loaded?.key === key ? loaded : null;
-  const breakdown = current?.breakdown;
+  // The types of the last folder stay until those of this one are here.
+  const breakdown = loaded?.breakdown;
   const search = (only: { category?: FileCategory; extension?: string }) => openFilesIn({ id, name }, only);
   const share = (bytes: number) =>
     breakdown && breakdown.total_bytes > 0 ? (100 * bytes) / breakdown.total_bytes : 0;
+  const categories = breakdown?.categories.filter((c) => c.files > 0).sort((a, b) => b.bytes - a.bytes) ?? [];
 
   return (
-    <section className="file-types inspector-card" aria-label={strings.fileTypes}>
+    <section className="file-types" aria-label={strings.fileTypes} aria-busy={loaded?.key !== key}>
       <h3>{strings.fileTypes}</h3>
-      {!current && <p className="muted" role="status">{strings.fileTypesLoading}</p>}
-      {current?.error && <p className="muted" role="alert">{strings.fileTypesFailed}</p>}
+      {!loaded && <p className="muted" role="status">{strings.fileTypesLoading}</p>}
+      {loaded?.error && <p className="muted" role="alert">{strings.fileTypesFailed}</p>}
       {breakdown && breakdown.total_files > 0 && (
         <>
           <ul className="type-rows">
-            {breakdown.categories.filter((c) => c.bytes > 0 || c.files > 0).map((c) => {
+            {categories.map((c) => {
               const label = strings.categoryNames[c.category];
               const fill = categoryColor(theme, c.category, 'file', palette);
               return (

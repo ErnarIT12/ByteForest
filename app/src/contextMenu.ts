@@ -150,6 +150,14 @@ export function buildMenuEntries(
   return entries;
 }
 
+/** Those `entries` of a node that deserve a button of their own beside the menu. */
+export function mainEntries(entries: readonly MenuEntry[]): MenuItem[] {
+  const pick = (...actions: MenuAction[]) =>
+    entries.filter((entry): entry is MenuItem => entry.type === 'item' && actions.includes(entry.action));
+  const moves = pick('discardAdd', 'discardRemove', 'trash');
+  return moves.length > 0 ? moves : pick('reveal', 'exportReport');
+}
+
 /** The entries of the menu of a saved scan. The reasons say why something is not to be had now. */
 export function buildSnapshotRowEntries(opts: { openReason: string | null; compareReason: string | null }): MenuEntry[] {
   const item = (action: MenuAction, label: string, reason: string | null): MenuEntry => ({

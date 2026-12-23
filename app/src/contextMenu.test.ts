@@ -7,6 +7,7 @@ import {
   buildSnapshotEntries,
   clampMenuPosition,
   isContextMenuKey,
+  mainEntries,
   nextEnabledIndex,
 } from './contextMenu';
 
@@ -95,6 +96,18 @@ describe('buildMenuEntries', () => {
     const disabled = entries.flatMap((e) => (e.type === 'item' && e.disabled ? [e.action] : []));
     expect(disabled).toEqual(['reveal', 'copy', 'discardAdd', 'trash']);
     expect(entries.at(-1)).toEqual({ type: 'note', text: 'This entry has no usable filesystem path.' });
+  });
+});
+
+describe('mainEntries', () => {
+  const labels = (options: Parameters<typeof buildMenuEntries>[1]) =>
+    mainEntries(buildMenuEntries(details(true), options)).map(({ label }) => label);
+  it('are what frees space, in the words of the menu', () => {
+    expect(labels({ isMac: false, isRoot: false })).toEqual(['Add to cleanup', 'Move to Recycle Bin…']);
+    expect(labels({ isMac: true, isRoot: false, queued: true })).toEqual(['Remove from cleanup', 'Move to Trash…']);
+  });
+  it('are others for the scanned location, which stays where it is', () => {
+    expect(labels({ isMac: false, isRoot: true })).toEqual(['Show in Explorer', 'Export report…']);
   });
 });
 
