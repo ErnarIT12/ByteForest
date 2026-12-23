@@ -36,12 +36,13 @@ function QueuedCount() {
   );
 }
 
-function ViewButton({ view: { id, label, icon } }: { view: View }) {
+function ViewButton({ view: { id, label, icon, ofScan } }: { view: View }) {
   const current = useAppStore((s) => s.resultView === id);
+  const empty = useAppStore((s) => ofScan && s.root === null);
   const hint = useShortcutHint(id);
   return (
-    <button type="button" className="sidebar-item" aria-current={current ? 'page' : undefined}
-      onClick={() => openView(id)} {...hint}>
+    <button type="button" className="sidebar-item" aria-current={current ? 'page' : undefined} disabled={empty}
+      onClick={() => openView(id)} {...hint} title={empty ? strings.viewNeedsScan(label) : hint.title}>
       <Icon icon={icon} className="sidebar-icon" />
       <span className="sidebar-text">{label}</span>
       {id === 'cleanup' && <QueuedCount />}
@@ -49,11 +50,11 @@ function ViewButton({ view: { id, label, icon } }: { view: View }) {
   );
 }
 
-function ScanViews() {
-  const hasScan = useAppStore((s) => s.root !== null);
+/** Every view has its place from the start, so that the first result does not move the locations. */
+export function ScanViews() {
   return (
-    <section className="sidebar-section" aria-label="Workspace views">
-      {VIEWS.filter(({ ofScan }) => hasScan || !ofScan).map((view) => <ViewButton key={view.id} view={view} />)}
+    <section className="sidebar-section" aria-label={strings.viewsLabel}>
+      {VIEWS.map((view) => <ViewButton key={view.id} view={view} />)}
     </section>
   );
 }

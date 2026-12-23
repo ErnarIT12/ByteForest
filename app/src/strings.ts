@@ -463,6 +463,8 @@ export const strings = {
   driveFree: (free: string) => `${free} free`,
   driveUsageLabel: (percent: string) => `${percent} used`,
   userFolderNames: { desktop: 'Desktop', downloads: 'Downloads', documents: 'Documents' },
+  viewsLabel: 'Views',
+  viewNeedsScan: (view: string) => `${view}: scan a location first`,
   recentTitle: 'Scan history',
   recentEmpty: 'Scans you run will show up here.',
   recentRescan: (label: string) => `Scan ${label} again`,
