@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { type UserFolder, type VolumeSummary } from '../api';
-import { formatBytes } from '../format';
+import { useDiscardPile } from '../discardPile';
+import { formatBytes, formatCount, formatInt } from '../format';
 import { useDiscardSync } from '../hooks/useDiscardSync';
 import { setSidebarCollapsed, useSidebarCollapsed } from '../hooks/useSidebarCollapsed';
 import { useMediaQuery } from '../hooks/useMediaQuery';
@@ -39,7 +40,7 @@ const SCAN_VIEWS = [
   { label: 'Largest files', icon: FileText, viewId: 'files' },
   { label: strings.dupesTitle, icon: Copy, viewId: 'dupes' },
   { label: 'Scan history', icon: History, viewId: 'history' },
-  { label: 'Cleanup', icon: Trash2, viewId: 'cleanup' },
+  { label: strings.cleanupTitle, icon: Trash2, viewId: 'cleanup' },
 ] as const;
 
 interface Location {
@@ -91,6 +92,18 @@ function DiscardSync() {
   return null;
 }
 
+/** How many items are selected for cleanup; nothing while there are none. */
+function QueuedCount() {
+  const count = useDiscardPile((s) => s.ids.length);
+  if (count === 0) return null;
+  return (
+    <span className="sidebar-count">
+      <span aria-hidden="true">{formatCount(count)}</span>
+      <span className="sr-only">{strings.queuedCount(formatInt(count))}</span>
+    </span>
+  );
+}
+
 function ScanViews() {
   const hasScan = useAppStore((s) => s.root !== null);
   const view = useAppStore((s) => s.resultView);
@@ -118,6 +131,7 @@ function ScanViews() {
           >
             <Icon icon={icon} className="sidebar-icon" />
             <span className="sidebar-text">{label}</span>
+            {viewId === 'cleanup' && <QueuedCount />}
           </button>
         ))}
     </section>

@@ -7,9 +7,10 @@ import { presetFilter, type SearchPresetId } from '../searchPresets';
 import { useAppStore, type SearchPreset } from '../store';
 import { strings } from '../strings';
 import { CATEGORIES, categoryColor } from '../metals';
-import { FileSearchResults, SelectionFooter } from './FileSearchResults';
+import { FileSearchResults } from './FileSearchResults';
 import { Icon, Search, X } from './Icon';
 import { SearchPresetStrip } from './SearchPresetStrip';
+import { SelectionFooter } from './SelectionFooter';
 
 const MIN_SIZES = [
   { label: 'Any', value: 0 },

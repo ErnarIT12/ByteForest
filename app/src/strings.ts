@@ -404,8 +404,15 @@ export const strings = {
   addToDiscardPile: 'Add to cleanup',
   removeFromDiscardPile: 'Remove from cleanup',
   inDiscardPile: 'Selected for cleanup',
+  /** How many items wait on the Cleanup screen, for assistive technology. */
+  queuedCount: (count: string) => `${count} selected`,
   discardSummary: (count: string, size: string, one: boolean) =>
     `${count} ${one ? 'item' : 'items'} · ${size}`,
+  selectionCount: (count: string, size: string | null) =>
+    `${count} selected for cleanup${size === null ? '' : ` · ${size}`}`,
+  reviewSelection: 'Review selection',
+  /** Name of a checkbox beside a file or folder. */
+  selectForCleanup: (path: string) => `Select ${path} for cleanup`,
   discardListLabel: 'Items selected for cleanup',
   discardRemoveItem: (name: string) => `Remove ${name} from cleanup`,
   discardShowItem: (name: string, path: string) => `Show ${name} in the folder tree. ${path}`,
@@ -432,6 +439,8 @@ export const strings = {
   discardFailedLabel: 'Items that could not be moved',
   discardFailedItem: (name: string, reason: string) => `${name}: ${reason}`,
   discardBatchFailed: (reason: string) => `Could not move the items: ${reason}`,
+
+  cleanupTitle: 'Cleanup',
 
   // Duplicates
   dupesTitle: 'Duplicates',
@@ -490,8 +499,6 @@ export const strings = {
   dupesHashTitle: (hash: string) => `BLAKE3: ${hash}`,
   dupesSelectCopy: (path: string) => `Select ${path} for cleanup`,
   dupesShowInMap: (name: string) => `Show in disk map: ${name}`,
-  dupesSelectedCount: (count: string) => `${count} selected for cleanup`,
-  dupesReviewSelection: 'Review selection',
 
   // View switch
   mapViewLabel: 'Disk map',

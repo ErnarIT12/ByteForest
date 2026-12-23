@@ -4,29 +4,12 @@ import { MIN_SIZES, progressPercent } from '../dupesModel';
 import { formatBytes, formatInt } from '../format';
 import { useDuplicates } from '../hooks/useDuplicates';
 import { useEffectiveTheme, useMapPalette } from '../hooks/useSettings';
-import { useAppStore } from '../store';
 import { strings } from '../strings';
 import { CATEGORIES, categoryColor } from '../metals';
 import { DuplicateGroupCard, KEEP_RULES } from './DuplicateGroupCard';
 import { Icon, Search, X } from './Icon';
 import { ProgressBar } from './ProgressBar';
-
-function SelectionFooter() {
-  const count = useDiscardPile((s) => s.ids.length);
-  if (count === 0) return null;
-  return (
-    <footer className="selection-bar">
-      <span>{strings.dupesSelectedCount(formatInt(count))}</span>
-      <button
-        type="button"
-        className="btn primary"
-        onClick={() => useAppStore.setState({ resultView: 'cleanup' })}
-      >
-        {strings.dupesReviewSelection}
-      </button>
-    </footer>
-  );
-}
+import { SelectionFooter } from './SelectionFooter';
 
 function SearchProgress({ progress }: { progress: HashProgress | null }) {
   return (
