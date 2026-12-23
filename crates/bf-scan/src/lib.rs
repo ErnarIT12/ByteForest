@@ -6,6 +6,7 @@
 //! the machine.
 #![deny(unsafe_code)]
 
+mod attributes;
 #[cfg(windows)]
 mod auto;
 mod cancel;
