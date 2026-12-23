@@ -15,6 +15,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - Pointing at a file on the map also shows when it last changed.
 - Select a range in Largest files and in the suggestions of Cleanup: tick one row, then another with Shift held. A checkbox above the files selects all rows that are shown.
 - **Scan history** lists every scan by location: when it was, how large everything was and what changed since the one before. The size stays when the snapshot of a scan had to make room. **Scan again** stays on the screen and shows what is new.
+- A chart in Scan history shows the size of a location over time, once it was scanned three times and something changed. Pointing at it, or the arrow keys, tell the size and date of every scan.
 - **Back** and **Forward** above every view lead through the views and folders that were shown, also with Alt+← and Alt+→ (⌘[ and ⌘]) and, on Windows, with the side buttons of the mouse. Folders that are gone by then are left out, and nothing is selected on arrival.
 - Shortcuts for every view (Ctrl+1 to Ctrl+6, ⌘1 to ⌘6 on a Mac), for Settings (Ctrl+,), **Choose folder…** (Ctrl+O) and the search in Largest files (Ctrl+F). Tooltips name them.
 - F1 lists all keyboard shortcuts; the list is in Settings › About as well.

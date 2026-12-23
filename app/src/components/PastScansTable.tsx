@@ -68,10 +68,12 @@ interface Picked {
 }
 
 /** Every scan of one location with its size and what changed since the one before. */
-export function PastScansTable({ name, scans }: {
+export function PastScansTable({ name, scans, mixed }: {
   name: string;
   /** Newest first. */
   scans: readonly PastScan[];
+  /** Whether it matters how a scan was made. */
+  mixed: boolean;
 }) {
   const [limit, setLimit] = useState(FIRST_ROWS);
   const context: ResultContext = useAppStore(useShallow(
@@ -112,7 +114,10 @@ export function PastScansTable({ name, scans }: {
             const row = saved.indexOf(scan);
             return (
               <tr key={scan.finished_unix_ms} data-row={row < 0 ? undefined : row}>
-                <th scope="row">{when}</th>
+                <th scope="row">
+                  {when}
+                  {mixed && scan.method === 'Mft' && <span> · {strings.asAdministrator}</span>}
+                </th>
                 <td>{scan.bytes === null ? '—' : formatBytes(scan.bytes)}</td>
                 <td title={change ? strings.sinceWhen(formatUnixMsFull(change.since.finished_unix_ms)) : undefined}>
                   {change ? <ChangeText bytes={change.bytes} /> : '—'}
