@@ -68,7 +68,7 @@ export const strings = {
   settingsThemeLight: 'Silver',
   settingsThemeSystem: 'System',
   settingsAccentLabel: 'Accent',
-  settingsAccentDesc: 'Used for primary actions, selection outlines, and the CPU load line',
+  settingsAccentDesc: 'Used for primary actions, set filters, selection outlines, and the CPU load line',
   settingsAccentSilver: 'Silver',
   settingsAccentCopper: 'Copper',
   settingsAccentBrass: 'Brass',
