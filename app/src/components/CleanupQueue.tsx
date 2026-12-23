@@ -2,7 +2,7 @@ import { useEffect, useRef, useState, type RefObject } from 'react';
 import type { DiscardItem, FailedItem } from '../api';
 import { lossText, outcomeText } from '../discardModel';
 import { showInTree, useDiscardPile } from '../discardPile';
-import { useFileActions } from '../fileActions';
+import { openMenuOn } from '../fileActions';
 import { formatBytes, formatInt } from '../format';
 import { useRowKeys } from '../hooks/useRowKeys';
 import { spellControls } from '../names';
@@ -70,14 +70,10 @@ function QueueRow({ item, index, reachable, busy }: {
   reachable: boolean;
   busy: boolean;
 }) {
+  const scanId = useDiscardPile((s) => s.scanId);
   const tabIndex = reachable ? 0 : -1;
   return (
-    <li className="queue-row" data-row={index} onContextMenu={(event) => {
-      event.preventDefault();
-      const { scanId } = useDiscardPile.getState();
-      if (scanId === null) return;
-      void useFileActions.getState().openMenu(scanId, item.id, event.clientX, event.clientY);
-    }}>
+    <li className="queue-row" data-row={index} onContextMenu={openMenuOn(scanId, item.id)}>
       <button type="button" className="queue-item" title={spellControls(item.path)} tabIndex={tabIndex}
         aria-label={strings.discardShowItem(item.name, item.path)} onClick={() => void showInTree(item.id)}>
         <PathText path={item.path} />

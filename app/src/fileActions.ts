@@ -211,3 +211,11 @@ export const useFileActions = create<FileActionsState>()((set, get) => {
     setNotice: (notice) => set({ notice }),
   };
 });
+
+/** For the `onContextMenu` of a row: opens the menu for the node `id` of the result `scanId`. */
+export const openMenuOn = (scanId: number | null, id: number) =>
+  (event: { preventDefault(): void; clientX: number; clientY: number }): void => {
+    event.preventDefault();
+    if (scanId === null) return;
+    void useFileActions.getState().openMenu(scanId, id, event.clientX, event.clientY);
+  };

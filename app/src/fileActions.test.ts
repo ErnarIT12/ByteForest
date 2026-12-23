@@ -1,0 +1,38 @@
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+
+const api = vi.hoisted(() => ({ nodeDetails: vi.fn() }));
+vi.mock('./api', async (importOriginal) => ({ ...(await importOriginal<object>()), ...api }));
+
+import { openMenuOn, useFileActions } from './fileActions';
+import { useAppStore } from './store';
+
+const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
+const click = () => ({ preventDefault: vi.fn(), clientX: 5, clientY: 6 });
+
+beforeEach(() => {
+  vi.resetAllMocks();
+  useFileActions.setState({ menu: null, notice: '' });
+  useAppStore.getState().reset();
+  useAppStore.setState({ resultScanId: 2 });
+});
+
+describe('openMenuOn', () => {
+  it('opens the menu for the row in place of the one of the browser', async () => {
+    const details = { node: { id: 7 } };
+    api.nodeDetails.mockResolvedValue(details);
+    const event = click();
+    openMenuOn(2, 7)(event);
+    await settle();
+    expect(event.preventDefault).toHaveBeenCalled();
+    expect(api.nodeDetails).toHaveBeenCalledWith(2, 7);
+    expect(useFileActions.getState().menu).toEqual({ scanId: 2, details, x: 5, y: 6 });
+  });
+
+  it('opens none for a row of a result that is no longer shown', async () => {
+    api.nodeDetails.mockResolvedValue({ node: { id: 7 } });
+    openMenuOn(1, 7)(click());
+    openMenuOn(null, 7)(click());
+    await settle();
+    expect(useFileActions.getState().menu).toBeNull();
+  });
+});
