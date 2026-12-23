@@ -4,6 +4,7 @@ import { useDiscardPile } from '../discardPile';
 import { useDebouncedSize } from '../hooks/useDebouncedSize';
 import { useMapInput } from '../hooks/useMapInput';
 import { useMapLook } from '../hooks/useMapLook';
+import { useResultName } from '../hooks/useResultName';
 import { useUiScale } from '../hooks/useSettings';
 import { MIDDLE, NOTHING, sunburstShape } from '../mapShape';
 import { useAppStore } from '../store';
@@ -27,6 +28,8 @@ export function SunburstCanvas() {
   const comparing = useAppStore((s) => s.baseline !== null);
   const queuedIds = useDiscardPile((s) => s.idSet);
   const look = useMapLook();
+  const locationName = useResultName();
+  const locationId = useAppStore((s) => s.focusPath[0]?.id);
   const scale = useUiScale() / 100;
 
   const frame = useRef<HTMLDivElement>(null);
@@ -96,8 +99,10 @@ export function SunburstCanvas() {
           }
         : null,
       scale,
+      // The scanned location is called as everywhere else, not by its whole path.
+      layout.root.id === locationId ? locationName : layout.root.name,
     );
-  }), [layout, look, comparing, scale]);
+  }), [layout, look, comparing, scale, locationId, locationName]);
   const marks = useMemo<Paint | null>(() => layout && ((ctx, token) => {
     paintSunburstHighlights(ctx, layout, hovered, hovered === MIDDLE, selected, queued, {
       accent: token('--accent'),
