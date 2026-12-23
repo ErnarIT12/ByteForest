@@ -123,7 +123,7 @@ export function TreePanel({ root, scanId }: { root: NodeView; scanId: number }) 
     >
       <div className="tree-header" aria-hidden="true">
         <div className="cell name">{strings.colName}</div>
-        <div className="cell num">{strings.colSize}</div>
+        <div className="cell num col-size">{strings.colSize}</div>
         {comparing && <div className="cell num col-delta">{strings.colChange}</div>}
         <div className="cell percent">{strings.colPercent}</div>
         <div className="cell num col-files">{strings.colFiles}</div>
