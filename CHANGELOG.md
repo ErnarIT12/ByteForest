@@ -68,7 +68,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Fixed
 
-- Drives that could not be read are no longer reported as "No drives found". The sidebar and the Overview say what went wrong and can try again.
+- Drives that could not be read are no longer reported as "No drives found". The sidebar and the Overview say what went wrong and can try again. So does the map, which used to write the error across the picture of the folder before.
 - Bars that show how full a drive is, or how large a share, can be told from the background in the light theme as well.
 - Figures are no longer cut or torn apart: sizes and shares in the folder tree, the totals above the map and the memory on the Overview, also with larger text.
 - Counts agree with what they count: "1 file", not "1 files". Duplicates speaks of groups of the same size instead of "candidate files", and the status bar no longer names the way a scan was read.

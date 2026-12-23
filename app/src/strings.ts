@@ -260,6 +260,7 @@ export const strings = {
   ofView: 'of view',
   folder: 'Folder',
   file: 'File',
+  mapFailed: 'Could not draw the map',
   mapNothing: 'Nothing here takes up space',
   mapAllSmall: 'Everything here is too small to show',
   /** After the name of an item. */

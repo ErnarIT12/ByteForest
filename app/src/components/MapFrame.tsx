@@ -1,4 +1,4 @@
-import type { ReactNode, Ref } from 'react';
+import type { ReactNode, RefObject } from 'react';
 import { formatBytes } from '../format';
 import type { useMapInput } from '../hooks/useMapInput';
 import { useAppStore } from '../store';
@@ -8,8 +8,9 @@ import type { DrawingSize } from './MapLayers';
 import { MapTooltip, type TooltipSubject } from './MapTooltip';
 
 /** Why something, or everything, is not to be seen. */
-export function MapNote({ failed, empty, bytes, sought }: {
+export function MapNote({ failed, onRetry, empty, bytes, sought }: {
   failed: string | null;
+  onRetry(): void;
   /** Nothing is drawn. */
   empty: boolean;
   /** Size of the open folder. */
@@ -17,7 +18,13 @@ export function MapNote({ failed, empty, bytes, sought }: {
   /** Name of the selected item if it is not drawn. */
   sought?: string;
 }) {
-  if (failed) return <div className="treemap-note">{failed}</div>;
+  if (failed) return (
+    <div className="treemap-note" role="alert">
+      <strong>{strings.mapFailed}</strong>
+      <span>{failed}</span>
+      <button type="button" className="btn" onClick={onRetry}>{strings.tryAgain}</button>
+    </div>
+  );
   if (sought) return (
     <div className="map-chip">
       <span className="map-chip-name"><FileName text={sought} /></span> {strings.mapTooSmall}
@@ -29,9 +36,9 @@ export function MapNote({ failed, empty, bytes, sought }: {
 /** What both maps have around their drawing: the keyboard focus, what is said about them and the tooltip. */
 export function MapFrame({
   ref, label, kind, folderId, size, input: { hover, props }, selected, hovered, viewSize, keepMiddle, empty, failed,
-  children,
+  onRetry, children,
 }: {
-  ref: Ref<HTMLDivElement>;
+  ref: RefObject<HTMLDivElement | null>;
   label: string;
   kind: string;
   /** The folder that is drawn. */
@@ -50,11 +57,17 @@ export function MapFrame({
   empty: boolean;
   /** Why there is no drawing. */
   failed: string | null;
+  onRetry(): void;
   children: ReactNode;
 }) {
   /** What a list opened here. It lies in the open folder, so if it is not drawn, it is too small. */
   const sought = useAppStore(({ reveal, selectedId, focusId }) =>
     (focusId === folderId && reveal?.path.at(-1) === selectedId ? reveal?.filename : undefined));
+  const tryAgain = () => {
+    onRetry();
+    // The button goes, the map stays.
+    ref.current?.focus();
+  };
   return (
     <div
       ref={ref}
@@ -76,7 +89,8 @@ export function MapFrame({
             formatBytes(selected.size),
           )}
       </div>
-      <MapNote failed={failed} empty={empty} bytes={viewSize} sought={selected ? undefined : sought} />
+      <MapNote failed={failed} onRetry={tryAgain} empty={empty} bytes={viewSize}
+        sought={selected ? undefined : sought} />
       {hover && hovered && (
         <MapTooltip subject={hovered} hover={hover} viewSize={viewSize} keepMiddle={keepMiddle} />
       )}

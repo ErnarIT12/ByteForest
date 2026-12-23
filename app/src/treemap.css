@@ -97,10 +97,17 @@ button.crumb:is(:hover, [aria-expanded="true"]) {
   position: absolute;
   inset: 0;
   display: grid;
-  place-items: center;
+  place-content: center;
+  justify-items: center;
+  gap: 4px;
+  padding: 16px;
   color: var(--text-2);
+  text-align: center;
+  overflow-wrap: anywhere;
   pointer-events: none;
 }
+.treemap-note strong { color: var(--text); font-weight: 500; }
+.treemap-note .btn { margin-top: 8px; pointer-events: auto; }
 
 /* The selected item when it is not drawn */
 .map-chip {
