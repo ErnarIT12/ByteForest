@@ -24,6 +24,7 @@ mod mft_merge;
 #[cfg(windows)]
 mod mft_probe;
 mod progress;
+mod share;
 #[cfg(windows)]
 mod volume_io;
 #[cfg(windows)]
@@ -47,6 +48,10 @@ mod volumes {
 
     pub fn list_volumes() -> Vec<VolumeSummary> {
         Vec::new()
+    }
+
+    pub(crate) fn used_space(_root: &crate::ScanRoot) -> Option<u64> {
+        None
     }
 }
 mod walk;
@@ -80,13 +85,17 @@ pub fn is_elevated() -> bool {
     false
 }
 
+/// Scans `root` with [`WalkScanner`]. `expected` is the number of files and folders that an
+/// earlier scan came across there; [`ScanProgress::share`] is measured by it.
 #[cfg(unix)]
 pub fn scan_auto(
     root: &ScanRoot,
+    expected: Option<u64>,
     progress: ProgressFn<'_>,
     cancel: &CancelToken,
 ) -> Result<(bf_core::Tree, ScanStats), ScanError> {
-    WalkScanner.scan(root, progress, cancel)
+    let gauge = share::Gauge::new(share::Goal::of(root, expected));
+    WalkScanner.scan(root, &|now| progress(gauge.complete(now)), cancel)
 }
 
 /// Callback that receives progress updates; it may be called from several threads.

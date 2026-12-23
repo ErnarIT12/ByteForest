@@ -11,6 +11,8 @@ use windows::Win32::Storage::FileSystem::{
 };
 use windows::core::PCWSTR;
 
+use crate::ScanRoot;
+
 /// Cluster size assumed when the real one cannot be queried.
 const DEFAULT_CLUSTER: u64 = 4096;
 /// Buffer length (in UTF-16 units) for volume labels, file-system names and paths.
@@ -80,6 +82,16 @@ fn query_volume(letter: char) -> Option<VolumeSummary> {
         total,
         free,
     })
+}
+
+/// Bytes in use on the volume that `root` is; `None` for a folder.
+pub(crate) fn used_space(root: &ScanRoot) -> Option<u64> {
+    match root {
+        ScanRoot::Volume(letter) => {
+            query_volume(*letter).map(|volume| volume.total.saturating_sub(volume.free))
+        }
+        ScanRoot::Folder(_) => None,
+    }
 }
 
 /// File-system name of drive `letter` (e.g. `NTFS`), or `None` if it cannot be queried.

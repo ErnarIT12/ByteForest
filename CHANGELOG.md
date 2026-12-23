@@ -18,6 +18,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - **Search** in the top bar, or Ctrl+K (⌘K), finds views, settings, actions, locations and the files and folders of the scan from one field. A file that is found opens in the folder tree. For the item that is selected on the map it offers what its menu does; moving it from there always asks first.
 - ⌘⌫ asks to move the selected item to the Trash, as in the Finder. Many Macs have no Delete key.
 - `byteforest suggest` lists what could go in a folder or on a drive: caches, build output, crash dumps, old installers and more, with sizes and paths, also as JSON. It only reads.
+- `byteforest scan` and `byteforest suggest` say how far they are, in percent, while they read a whole drive.
 - Drop a folder anywhere on the window to scan it. While it hovers, ByteForest says what will happen; files, several items and network folders are refused with a reason. (Windows does not let anything be dropped while ByteForest runs as administrator.)
 - Cleanup shows how much of the drive is free now, and how much will be once the Recycle Bin / Trash is emptied. It counts the space on the disk: compressed files free less than their size, and files that are only in the cloud nothing.
 - After a move ByteForest says that the space is free once the Recycle Bin / Trash is emptied, and Cleanup has a button that opens it.

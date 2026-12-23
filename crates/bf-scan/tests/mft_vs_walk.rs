@@ -116,6 +116,7 @@ fn auto_falls_back_without_admin() {
     }
     let (_, stats) = scan_auto(
         &ScanRoot::Volume(system_drive()),
+        None,
         &|_| {},
         &CancelToken::new(),
     )
@@ -136,6 +137,7 @@ fn auto_uses_walker_for_folders_without_reason() {
 
     let (_, stats) = scan_auto(
         &ScanRoot::Folder(tmp.path().to_path_buf()),
+        None,
         &|_| {},
         &CancelToken::new(),
     )
