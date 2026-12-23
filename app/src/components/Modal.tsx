@@ -1,4 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, type MouseEvent, type ReactNode, type RefObject } from 'react';
+import { coverWindow } from '../interlock';
 import './modal.css';
 
 interface Props {
@@ -29,6 +30,8 @@ export function Modal({ labelledBy, describedBy, className, alert, light, first,
   const dialog = useRef<HTMLDialogElement>(null);
   /** The mouse button went down beside the dialog, so that no text is being selected in it. */
   const pressedBeside = useRef(false);
+
+  useLayoutEffect(coverWindow, []);
 
   // After the menu that led here has given back the focus: that is where it returns to.
   useEffect(() => {
