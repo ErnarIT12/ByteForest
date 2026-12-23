@@ -233,6 +233,18 @@ export const strings = {
   confirmTrashBody: (bin: string) =>
     `It will be moved to the ${bin}. You can restore it from there. Disk space is freed once the ${bin} is emptied.`,
   confirmTrashSize: (size: string) => `Size: ${size}`,
+  /** Why the figures of an item do not tell everything, in its details. */
+  detailsIncomplete: 'Holds more than this scan shows: something in it was excluded or could not be read.',
+  detailsInCloud: 'Only in the cloud: it takes no space on this disk.',
+  detailsPartlyInCloud: 'Some of its files are only in the cloud and take no space on this disk.',
+  /** What moving an item affects although its size does not tell. */
+  holdsMore: 'It holds more than this scan shows: something was excluded or could not be read. All of it is moved.',
+  onlyInCloud: 'It is only in the cloud. Moving it frees no space here and removes it there too.',
+  partlyInCloud: 'Some of its files are only in the cloud. Moving them frees no space here and removes them there too.',
+  manyHoldMore: (count: string, one: boolean) =>
+    `${count} ${one ? 'item holds' : 'items hold'} more than this scan shows, because something was excluded or could not be read. ${one ? 'It is' : 'They are'} moved whole:`,
+  manyInCloud: (count: string, one: boolean) =>
+    `${count} ${one ? 'item is, or holds files that are,' : 'items are, or hold files that are,'} only in the cloud. Moving those frees no space here and removes them there too:`,
   /** Why a protected place cannot be moved, by `Protection`. */
   protectedReason: {
     system: 'Part of the operating system, so it stays in place.',

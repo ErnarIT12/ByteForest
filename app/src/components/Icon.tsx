@@ -38,6 +38,7 @@ export {
   ShieldCheck,
   Square,
   Trash2,
+  TriangleAlert,
   X,
 } from 'lucide-react';
 export type { LucideIcon };

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { addIds, outcomeText, pruneIds, removeId, removeIds } from './discardModel';
+import { addIds, largest, outcomeText, pruneIds, removeId, removeIds } from './discardModel';
 
 describe('addIds', () => {
   it('appends new ids once and keeps the order', () => {
@@ -18,6 +18,15 @@ describe('addIds', () => {
 
   it('stops at the limit', () => {
     expect(addIds([1], [2, 3, 4], null, 3)).toEqual([1, 2, 3]);
+  });
+});
+
+describe('largest', () => {
+  it('names the largest first and leaves the list as it is', () => {
+    const items = [{ id: 1, size: 5 }, { id: 2, size: 9 }, { id: 3, size: 7 }];
+    expect(largest(items, 2).map((item) => item.id)).toEqual([2, 3]);
+    expect(largest(items, 5).map((item) => item.id)).toEqual([2, 3, 1]);
+    expect(items.map((item) => item.id)).toEqual([1, 2, 3]);
   });
 });
 

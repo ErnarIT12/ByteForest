@@ -8,6 +8,7 @@ import { useFileActions } from '../fileActions';
 import { canChangeDisk } from '../snapshotsModel';
 import { useAppStore } from '../store';
 import { strings } from '../strings';
+import { FileName } from './FileName';
 import { FileTypeBreakdown } from './FileTypeBreakdown';
 
 export function NodeDetailsPanel({ scanId, id, scanSize }: { scanId: number; id: number; scanSize: number }) {
@@ -75,10 +76,10 @@ export function NodeDetailsPanel({ scanId, id, scanSize }: { scanId: number; id:
           <div className="details-scroll">
             <div className="details-hero">
               <div className="details-heading">
-                <strong className="details-name" title={details.node.name}>{details.node.name}</strong>
+                <strong className="details-name" title={details.node.name}><FileName text={details.node.name} /></strong>
                 <strong className="selection-size">{formatBytes(details.node.size)}</strong>
               </div>
-              <div className="details-path" title={details.path}>{details.path}</div>
+              <div className="details-path" title={details.path}><FileName text={details.path} /></div>
               <div className="share-meter" aria-hidden="true"><span style={{
                 width: scanSize > 0 ? Math.min(100, details.node.size * 100 / scanSize) + '%' : '0%',
               }} /></div>
@@ -102,6 +103,10 @@ export function NodeDetailsPanel({ scanId, id, scanSize }: { scanId: number; id:
                     <dd>{strings.goneSummary(formatInt(diff.removed.count), formatBytes(diff.removed.bytes))}</dd></div>
                 )}
               </dl>
+              {details.incomplete && <p className="details-note">{strings.detailsIncomplete}</p>}
+              {details.in_cloud && (
+                <p className="details-note">{details.node.is_dir ? strings.detailsPartlyInCloud : strings.detailsInCloud}</p>
+              )}
             </section>
             {details.node.is_dir && (
               <FileTypeBreakdown scanId={scanId} id={id} name={details.node.name} />

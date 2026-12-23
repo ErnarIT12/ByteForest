@@ -1,5 +1,5 @@
 /** Pure helpers behind the Discard Pile: the queue of node ids and what a batch did with it. */
-import { MAX_DISCARD_IDS, type FailedItem } from './api';
+import { MAX_DISCARD_IDS, type FailedItem, type Unseen } from './api';
 import type { QueueLoss } from './discardMemory';
 import { formatBytes, formatInt } from './format';
 import { strings } from './strings';
@@ -36,6 +36,14 @@ export function lossText({ missing, copies }: QueueLoss): string {
     copies > 0 && strings.discardCopiesLeft(formatInt(copies), copies === 1),
   ];
   return parts.filter(Boolean).join(' ');
+}
+
+/** Whether moving `item` affects more than the scan shows of it. */
+export const affectsMore = (item: Unseen): boolean => item.incomplete || item.in_cloud;
+
+/** The `count` largest of `items`, the largest first. */
+export function largest<T extends { size: number }>(items: readonly T[], count: number): T[] {
+  return [...items].sort((a, b) => b.size - a.size).slice(0, count);
 }
 
 /**

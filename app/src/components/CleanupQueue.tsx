@@ -6,7 +6,7 @@ import { formatBytes, formatInt } from '../format';
 import { useAppStore } from '../store';
 import { strings } from '../strings';
 import { File, Folder, Icon, Trash2, X } from './Icon';
-import { LastCopiesNote } from './LastCopiesNote';
+import { LastCopiesNote } from './MoveNotes';
 import { ProgressBar } from './ProgressBar';
 
 /** Rows shown at first, and added by every "Show more". */

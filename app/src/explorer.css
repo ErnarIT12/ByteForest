@@ -482,6 +482,7 @@
   .node-details dl > div:nth-last-child(-n+2) { border-bottom: 0; }
 }
 .node-details dt { color: var(--text-2); }
+.details-note { margin: 12px 0 0; color: var(--text-2); font-size: 0.75rem; }
 .node-details dd { margin: 0; text-align: right; font-variant-numeric: tabular-nums; }
 
 .details-footer {
