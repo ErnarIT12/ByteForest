@@ -48,6 +48,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - The scanned location goes by its short name, such as `C: System` or `Downloads`, in the heading, above the map and in the folder tree. The full path is in the tooltip.
 - The menu of a folder has **Export report…** as well.
 - After moving an item to the Recycle Bin / Trash, its neighbour in the list is selected, so several items can be removed in a row from the keyboard.
+- Photos as cameras write them (ARW, CR3, DNG, ORF, RAF, RW2 and more) and HEIF, AVIF and JPEG XL pictures count as media, MXF, OGV and VOB files as video. All of them used to be "Other", which could be most of a folder of photos.
 - F5 and Ctrl+R (⌘R) scan the shown location again; on Overview they read the drives again. They never interrupt a scan, a cleanup or a duplicate search.
 - Largest files leaves more room for the list. Its filters take one row and the types of files, now with how much there is of each, another. **Files / Folders** switches between the two lists; the quick searches for caches and build folders are filters of the second one. They no longer include `.git`: such a folder holds the history of a project, not something to clean up.
 - The rows in Largest files are one press of Tab away and are walked through with the arrow keys. It used to take hundreds of presses to get past them. Filters, order and place in the list stay when you look at something else, and the filters also after a new scan.

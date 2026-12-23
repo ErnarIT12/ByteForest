@@ -105,7 +105,7 @@ impl ExtKey {
             // `ts` is TypeScript far more often than an MPEG transport stream, so it is listed
             // under CodeBuild (video keeps `m2ts`).
             b"mp4" | b"mkv" | b"mov" | b"avi" | b"wmv" | b"webm" | b"m4v" | b"mpg" | b"mpeg"
-            | b"flv" | b"m2ts" | b"3gp" => FileCategory::Video,
+            | b"flv" | b"m2ts" | b"3gp" | b"mxf" | b"ogv" | b"vob" => FileCategory::Video,
             b"zip" | b"7z" | b"rar" | b"tar" | b"gz" | b"tgz" | b"bz2" | b"xz" | b"zst"
             | b"lz4" => FileCategory::Archive,
             b"iso" | b"img" | b"vhd" | b"vhdx" | b"vmdk" | b"vdi" | b"qcow2" | b"dmg" | b"wim"
@@ -116,8 +116,12 @@ impl ExtKey {
             | b"pdb" | b"rlib" | b"rmeta" | b"pyc" | b"class" | b"jar" | b"wasm" | b"map"
             | b"d" | b"node" => FileCategory::CodeBuild,
             b"jpg" | b"jpeg" | b"png" | b"gif" | b"bmp" | b"webp" | b"tif" | b"tiff" | b"heic"
-            | b"raw" | b"cr2" | b"nef" | b"psd" | b"svg" | b"mp3" | b"wav" | b"flac" | b"aac"
-            | b"ogg" | b"m4a" | b"opus" | b"wma" | b"mid" => FileCategory::Media,
+            | b"heif" | b"avif" | b"jxl" | b"psd" | b"svg"
+            // What cameras write before anything is developed.
+            | b"raw" | b"arw" | b"cr2" | b"cr3" | b"dng" | b"nef" | b"orf" | b"pef" | b"raf"
+            | b"rw2" | b"srw"
+            | b"mp3" | b"wav" | b"flac" | b"aac" | b"ogg" | b"m4a" | b"opus" | b"wma" | b"mid"
+            | b"aif" | b"aiff" => FileCategory::Media,
             b"sys" | b"dll" | b"drv" | b"cab" | b"msi" | b"msp" | b"mui" | b"cat" | b"etl"
             | b"evtx" => FileCategory::System,
             _ => FileCategory::Other,

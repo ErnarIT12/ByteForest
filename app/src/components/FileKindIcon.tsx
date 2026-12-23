@@ -8,9 +8,11 @@ export function fileGlyph(name: string, directory: boolean) {
   if (directory) return Folder;
   const extension = name.includes('.') ? name.toLowerCase().split('.').at(-1) : '';
   switch (extension) {
-    case 'mp4': case 'mkv': case 'mov': case 'avi': case 'webm': return FileVideo;
-    case 'wav': case 'mp3': case 'aac': case 'flac': return FileMusic;
-    case 'png': case 'jpeg': case 'jpg': case 'gif': case 'svg': case 'webp': return FileImage;
+    case 'mp4': case 'mkv': case 'mov': case 'avi': case 'webm': case 'm2ts': case 'mxf': case 'vob': return FileVideo;
+    case 'wav': case 'mp3': case 'aac': case 'flac': case 'm4a': case 'ogg': case 'aiff': return FileMusic;
+    case 'png': case 'jpeg': case 'jpg': case 'gif': case 'svg': case 'webp': case 'heic': case 'tif': case 'tiff':
+    case 'psd': case 'raw': case 'arw': case 'cr2': case 'cr3': case 'dng': case 'nef': case 'orf': case 'raf': case 'rw2':
+      return FileImage;
     case 'zip': case '7z': case 'rar': case 'tar': case 'gz': return FileArchive;
     case 'rs': case 'ts': case 'tsx': case 'js': case 'py': case 'cpp': return CodeXml;
     case 'exe': case 'msi': case 'dmg': return AppWindow;
