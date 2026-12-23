@@ -256,7 +256,15 @@ export interface LocationStep {
 /** Why an item must stay on the disk. */
 export type Protection = 'system' | 'programs' | 'profile' | 'app_data';
 
-export interface NodeDetails {
+/** What the size of an entry does not tell about moving it. */
+export interface Unseen {
+  /** The folder holds more than the scan shows, and all of it goes along. */
+  incomplete: boolean;
+  /** The contents, or those of a file in the folder, are in a cloud and not on this disk. */
+  in_cloud: boolean;
+}
+
+export interface NodeDetails extends Unseen {
   node: NodeView;
   path: string;
   has_native_path: boolean;
@@ -321,7 +329,7 @@ export interface BatchTrashResult {
 }
 
 /** One entry of the Discard Pile as the backend sees it. */
-export interface DiscardItem {
+export interface DiscardItem extends Unseen {
   id: number;
   name: string;
   path: string;

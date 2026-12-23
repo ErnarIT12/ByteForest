@@ -5,7 +5,9 @@
 
 use std::path::MAIN_SEPARATOR;
 
-use bf_core::{Change, DiffStatus, FileCategory, Gone, NodeId, NodeView, SnapshotDiff, Tree};
+use bf_core::{
+    Change, DiffStatus, FileCategory, Gone, NodeFlags, NodeId, NodeView, SnapshotDiff, Tree,
+};
 use bf_scan::{HashProgress, ScanProgress, ScanStats};
 use serde::Serialize;
 
@@ -126,6 +128,25 @@ impl From<DiffStatus> for DiffKind {
             DiffStatus::Shrunk => DiffKind::Shrunk,
             DiffStatus::Unchanged => DiffKind::Unchanged,
             DiffStatus::Removed => DiffKind::Removed,
+        }
+    }
+}
+
+/// What the size of an entry does not tell about moving it.
+#[derive(Serialize, Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Unseen {
+    /// The folder holds more than the scan shows, and all of it goes along.
+    pub incomplete: bool,
+    /// The contents, or those of a file in the folder, are in a cloud and not on this disk.
+    pub in_cloud: bool,
+}
+
+impl Unseen {
+    pub fn of(tree: &Tree, id: NodeId) -> Self {
+        let flags = tree.flags(id);
+        Self {
+            incomplete: flags.contains(NodeFlags::INCOMPLETE),
+            in_cloud: flags.contains(NodeFlags::CLOUD),
         }
     }
 }
@@ -314,4 +335,48 @@ pub struct DupesDoneEvent {
 pub struct DupesErrorEvent {
     pub job_id: u64,
     pub message: String,
+}
+
+#[cfg(test)]
+mod tests {
+    use bf_core::{EntryRecord, TreeBuilder};
+
+    use super::*;
+
+    #[test]
+    fn what_a_size_does_not_tell_is_known_for_every_folder_above() {
+        let mut b = TreeBuilder::new(1, "/");
+        for (key, parent_key, name, flags) in [
+            (2, 1, "synced", NodeFlags::DIR),
+            (3, 2, "film.mkv", NodeFlags::CLOUD),
+            (4, 1, "locked", NodeFlags::DIR | NodeFlags::INCOMPLETE),
+            (5, 1, "notes.txt", NodeFlags::empty()),
+        ] {
+            b.push(EntryRecord {
+                key,
+                parent_key,
+                name: name.into(),
+                size: 1,
+                alloc: 1,
+                mtime: 0,
+                flags,
+            });
+        }
+        let tree = b.finish();
+        let marks = [0, 1, 2, 3, 4].map(|id| {
+            let unseen = Unseen::of(&tree, NodeId(id));
+            (unseen.incomplete, unseen.in_cloud)
+        });
+        let none = (false, false);
+        assert_eq!(
+            marks,
+            [
+                (true, true),
+                (false, true),
+                (false, true),
+                (true, false),
+                none
+            ]
+        );
+    }
 }

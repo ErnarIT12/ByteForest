@@ -53,6 +53,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - Right before a move to the Recycle Bin / Trash, ByteForest checks that the item is still what the scan saw: a file that became a folder or a link, or a scanned folder that now leads elsewhere, stays where it is.
 - A duplicate only moves while it is unchanged since it was compared and an identical copy is still in place.
 - Cleanup says when a selection would leave no copy of a duplicate, also when the last one lies in a selected folder, and then always asks first, even with the confirmation turned off.
+- The confirmation says when more goes than the sizes tell: a folder with something the scan left out or could not read, or files that are only in the cloud. It then always asks, even with the confirmation turned off, and the inspector explains it as well.
+- The confirmation for several items names the largest ones with their paths.
+- Invisible characters that turn a name around or hide how it ends, as in `photo[U+202E]gnp.exe`, are spelled out in the confirmation and the inspector.
 - Names that Windows silently changes (ending in a dot or a space, or reserved for devices) are never used as a path, so a neighbour with a similar name cannot be removed, opened or compared by mistake.
 - On Windows the parent folder is held in place while an item moves.
 - A CSV report stays harmless when a spreadsheet splits it at semicolons, tabs or line breaks: no part of a file name can start a formula there either.

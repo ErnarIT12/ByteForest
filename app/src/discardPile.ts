@@ -15,7 +15,7 @@ import {
   type TrashProgress,
 } from './api';
 import { recallQueue, rememberQueue, type QueueLoss } from './discardMemory';
-import { addIds, pruneIds, removeId, removeIds, type DiscardOutcome } from './discardModel';
+import { addIds, affectsMore, pruneIds, removeId, removeIds, type DiscardOutcome } from './discardModel';
 import { refreshDrives } from './drives';
 import { useSettingsStore } from './hooks/useSettings';
 import { canChangeDisk, moveBlockedReason } from './snapshotsModel';
@@ -249,8 +249,9 @@ export const useDiscardPile = create<DiscardState>()((set, get) => {
       const described = await get().refresh();
       if (!described || described.count === 0 || get().busy) return;
       const { confirm_before_trash } = useSettingsStore.getState().settings;
-      // Losing every copy of a file is worth a question whatever the setting says.
-      if (confirm_before_trash || described.last_copies_total > 0) {
+      // Losing every copy of a file, or more than the list shows, is worth a question
+      // whatever the setting says.
+      if (confirm_before_trash || described.last_copies_total > 0 || described.items.some(affectsMore)) {
         set({ confirming: described, outcome: null });
       } else {
         await move(described);

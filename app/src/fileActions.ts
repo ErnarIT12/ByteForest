@@ -12,6 +12,7 @@ import {
   type NodeDetails,
 } from './api';
 import type { MenuAction } from './contextMenu';
+import { affectsMore } from './discardModel';
 import { useDiscardPile } from './discardPile';
 import { refreshDrives } from './drives';
 import { openDupesIn } from './dupesSearch';
@@ -102,7 +103,7 @@ export const useFileActions = create<FileActionsState>()((set, get) => {
     const blocked = moveBlockedReason(app);
     if (blocked) {
       set({ notice: blocked });
-    } else if (useSettingsStore.getState().settings.confirm_before_trash) {
+    } else if (useSettingsStore.getState().settings.confirm_before_trash || affectsMore(details)) {
       set({ confirm: { scanId, details, busy: false } });
     } else {
       await executeTrash(scanId, details);

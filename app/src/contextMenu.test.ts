@@ -18,6 +18,8 @@ const details = (isDir: boolean, native = true): NodeDetails => ({
   path: '/files/x',
   has_native_path: native,
   protected: null,
+  incomplete: false,
+  in_cloud: false,
 });
 
 describe('clampMenuPosition', () => {

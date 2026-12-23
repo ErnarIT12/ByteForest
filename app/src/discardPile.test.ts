@@ -51,6 +51,7 @@ const done: ScanDone = {
 const summaryOf = (...ids: number[]): DiscardSummary => ({
   items: ids.map((id) => ({
     id, name: `n${id}`, path: `C:\\n${id}`, size: 100, is_dir: false, verified_copy: false,
+    incomplete: false, in_cloud: false,
   })),
   count: ids.length,
   bytes: ids.length * 100,
@@ -253,6 +254,20 @@ describe('Discard Pile batch move', () => {
     useDiscardPile.getState().clear();
     expect(useDiscardPile.getState().lastCopyIds.size).toBe(0);
   });
+
+  it.each(['incomplete', 'in_cloud'] as const)(
+    'asks when an item is %s, even with confirmations turned off',
+    async (mark) => {
+      resetSettingsStore({ confirm_before_trash: false });
+      const described = summaryOf(4, 5);
+      described.items[1][mark] = true;
+      api.discardSummary.mockResolvedValue(described);
+      useDiscardPile.getState().add([4, 5]);
+      await useDiscardPile.getState().requestMoveAll();
+      expect(api.moveNodesToTrash).not.toHaveBeenCalled();
+      expect(useDiscardPile.getState().confirming).toEqual(described);
+    },
+  );
 
   it('closes the confirmation when the queue changes behind it', async () => {
     useDiscardPile.getState().add([4, 5]);
@@ -487,6 +502,17 @@ describe('trash confirmations', () => {
     finish({ bytes: 1, files: 1, dirs: 0, parent: 0, next: null });
     await settle();
   });
+
+  it.each(['incomplete', 'in_cloud'])(
+    'asks about a single item that is %s, even with confirmations turned off',
+    async (mark) => {
+      resetSettingsStore({ confirm_before_trash: false });
+      api.nodeDetails.mockResolvedValue({ node: { ...root, id: 4 }, path: 'C:\\demo', [mark]: true });
+      await useFileActions.getState().requestTrash(1, 4);
+      expect(api.moveNodeToTrash).not.toHaveBeenCalled();
+      expect(useFileActions.getState().confirm?.details.node.id).toBe(4);
+    },
+  );
 
   for (const confirm of [true, false]) {
     for (const source of ['menu', 'shortcut']) {

@@ -1,15 +1,24 @@
 import { useEffect, useRef } from 'react';
+import type { DiscardItem } from '../api';
 import { buildMenuEntries } from '../contextMenu';
+import { largest } from '../discardModel';
 import { useDiscardPile } from '../discardPile';
 import { useFileActions } from '../fileActions';
 import { formatBytes, formatInt } from '../format';
 import { useNotices } from '../hooks/useNotices';
+import { shortenPath } from '../names';
 import { canChangeDisk } from '../snapshotsModel';
 import { useAppStore } from '../store';
 import { strings } from '../strings';
 import { ContextMenu } from './ContextMenu';
-import { LastCopiesNote } from './LastCopiesNote';
+import { FileName } from './FileName';
+import { LastCopiesNote, UnseenNote, UnseenNotes } from './MoveNotes';
 import './contextMenu.css';
+
+/** Items a confirmation names one by one; the others are counted. */
+const NAMED = 5;
+/** Characters of a path that fit beside its size in the dialog. */
+const PATH_LENGTH = 44;
 
 /** Renders the context menu, the trash confirmation and the feedback line of file actions. */
 export function FileActionsHost() {
@@ -129,11 +138,12 @@ function ConfirmTrashDialog() {
       onCancel={() => useFileActions.getState().cancelTrash()}
       onConfirm={() => void useFileActions.getState().confirmTrash()}
     >
-      <p className="modal-name">{node.name}</p>
+      <p className="modal-name"><FileName text={node.name} /></p>
       <p>{strings.confirmTrashSize(formatBytes(node.size))}</p>
       {node.is_dir && (
         <p>{strings.confirmTrashFolderContents(formatInt(node.files), formatInt(node.dirs))}</p>
       )}
+      <UnseenNote item={confirm.details} isDir={node.is_dir} />
       <p>{strings.confirmTrashBody(bin)}</p>
     </ConfirmDialog>
   );
@@ -155,8 +165,28 @@ function ConfirmDiscardDialog() {
       onConfirm={() => void useDiscardPile.getState().confirmMoveAll()}
     >
       <p className="modal-name">{strings.discardSummary(formatInt(count), formatBytes(bytes), count === 1)}</p>
+      <LargestItems items={queue.items} />
       <LastCopiesNote summary={queue} />
-      <p>{strings.discardConfirmBody(bin)}</p>
+      <UnseenNotes items={queue.items} />
+      <p>{count === 1 ? strings.confirmTrashBody(bin) : strings.discardConfirmBody(bin)}</p>
     </ConfirmDialog>
+  );
+}
+
+/** The items that matter most, so that a wrong one stands out before it is moved. */
+function LargestItems({ items }: { items: readonly DiscardItem[] }) {
+  const rest = items.length - NAMED;
+  return (
+    <ul className="modal-items">
+      {largest(items, NAMED).map((item) => (
+        <li key={item.id}>
+          <span className="modal-item-path" title={item.path}>
+            <FileName text={shortenPath(item.path, PATH_LENGTH)} />
+          </span>
+          <span>{formatBytes(item.size)}</span>
+        </li>
+      ))}
+      {rest > 0 && <li>{strings.andMore(formatInt(rest))}</li>}
+    </ul>
   );
 }

@@ -22,7 +22,7 @@ use tauri::{AppHandle, Emitter, Manager, State};
 use crate::dialogs::file_dialog;
 use crate::dto::{
     BaselineInfo, ChangesDto, ExcludedInfo, NodeViewDto, ScanDone, ScanErrorEvent,
-    ScanProgressEvent, SunburstArcDto, TreemapRect, diff_dto,
+    ScanProgressEvent, SunburstArcDto, TreemapRect, Unseen, diff_dto,
 };
 use crate::duplicates::{drop_dupes, stop_search};
 #[cfg(windows)]
@@ -729,6 +729,8 @@ pub struct NodeDetails {
     has_native_path: bool,
     /// Set when the item must stay on the disk.
     protected: Option<Protection>,
+    #[serde(flatten)]
+    unseen: Unseen,
 }
 
 #[tauri::command(async)]
@@ -745,6 +747,7 @@ pub fn node_details(
         node: NodeViewDto::new(tree.view(id), diff.as_deref(), &tree),
         has_native_path: path.is_ok(),
         protected: path.as_deref().ok().and_then(crate::places::protection_of),
+        unseen: Unseen::of(&tree, id),
         path: path.map_or_else(
             |_| display_path(&tree, id),
             |p| p.to_string_lossy().into_owned(),

@@ -16,6 +16,7 @@ use crate::commands::{
     case_insensitive_names, current_tree, display_path, native_path, node_id_checked,
     with_live_scan,
 };
+use crate::dto::Unseen;
 use crate::duplicates::MAX_DUPLICATE_GROUPS;
 use crate::places;
 use crate::state::{AppState, Source};
@@ -122,6 +123,8 @@ pub struct DiscardItem {
     is_dir: bool,
     /// The duplicate finder compared this file, which only holds for the scan it is part of.
     verified_copy: bool,
+    #[serde(flatten)]
+    unseen: Unseen,
 }
 
 /// A node that was asked for but must stay on the disk.
@@ -211,6 +214,7 @@ fn discard_summary_of(
             size: tree.total(id).size,
             is_dir: tree.flags(id).contains(NodeFlags::DIR),
             verified_copy: compared.contains(&id),
+            unseen: Unseen::of(tree, id),
         })
         .collect();
     let bytes = items
@@ -545,7 +549,7 @@ async fn refresh_baseline(state: &AppState, scan_id: u64, base: Arc<Tree>, curre
 mod tests {
     use std::cell::{Cell, RefCell};
 
-    use bf_core::DuplicateGroup;
+    use bf_core::{DuplicateGroup, ExclusionSet};
     use tauri::async_runtime::block_on;
 
     use super::*;
@@ -593,6 +597,27 @@ mod tests {
         assert!(summary.items[0].is_dir);
         assert_eq!(summary.bytes, 30);
         assert_eq!(summary.items[0].size, 30);
+    }
+
+    #[test]
+    fn the_summary_tells_what_the_list_does_not_show() {
+        let marks = |tree: &Tree| -> Vec<(u32, Unseen)> {
+            let items = discard_summary_of(tree, &[1, 5], None).items;
+            items.iter().map(|item| (item.id, item.unseen)).collect()
+        };
+        let plain = Unseen {
+            incomplete: false,
+            in_cloud: false,
+        };
+        let mut tree = nested_tree();
+        assert_eq!(marks(&tree), [(1, plain), (5, plain)]);
+        let hidden = ExclusionSet::from_patterns(&["f2"], "", true);
+        tree.apply_exclusions(&hidden, true);
+        let partly_seen = Unseen {
+            incomplete: true,
+            ..plain
+        };
+        assert_eq!(marks(&tree), [(1, partly_seen), (5, plain)]);
     }
 
     #[test]
