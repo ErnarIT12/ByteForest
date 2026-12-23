@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { addIds, largest, outcomeText, pruneIds, removeId, removeIds } from './discardModel';
+import { addIds, largest, leftOut, outcomeText, pruneIds, removeIds } from './discardModel';
 
 describe('addIds', () => {
   it('appends new ids once and keeps the order', () => {
@@ -30,16 +30,23 @@ describe('largest', () => {
   });
 });
 
-describe('removeId', () => {
-  it('drops one id', () => {
-    expect(removeId([1, 2, 3], 2)).toEqual([1, 3]);
+describe('leftOut', () => {
+  it('counts every id once that found no room', () => {
+    const next = addIds([1], [2, 3, 4, 4, 1], null, 3);
+    expect(leftOut(next, [2, 3, 4, 4, 1], null)).toBe(1);
+    expect(leftOut(next, [2, 3], null)).toBe(0);
   });
 
-  it('keeps the array when the id is not queued', () => {
-    const ids = [1, 2];
-    expect(removeId(ids, 9)).toBe(ids);
+  it('does not count the root, which can never be selected', () => {
+    expect(leftOut([1], [0, 1], 0)).toBe(0);
+  });
+});
+
+describe('removeIds', () => {
+  it('drops ids and keeps the array when none of them is queued', () => {
+    const ids = [1, 2, 3];
+    expect(removeIds(ids, new Set([2, 9]))).toEqual([1, 3]);
     expect(removeIds(ids, new Set([9]))).toBe(ids);
-    expect(removeIds(ids, new Set([1, 9]))).toEqual([2]);
   });
 });
 
