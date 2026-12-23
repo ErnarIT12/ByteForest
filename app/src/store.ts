@@ -306,6 +306,8 @@ export const useAppStore = create<AppStore>()((set, get) => ({
 
   beginScan: (target) =>
     set((s) => ({
+      // Whoever starts a scan in Settings wants to see it.
+      resultView: s.resultView === 'settings' ? 'map' : s.resultView,
       scanning: true,
       scanTarget: target,
       scanStartedAt: Date.now(),
