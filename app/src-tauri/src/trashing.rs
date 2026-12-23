@@ -150,6 +150,8 @@ pub struct DiscardSummary {
     items: Vec<DiscardItem>,
     count: usize,
     bytes: u64,
+    /// The room that the items take up on the disk, which is what emptying the bin frees.
+    alloc: u64,
     /// Protected places among the queued nodes; they are never part of `items`.
     refused: Vec<RefusedItem>,
     /// Confirmed duplicates of which no copy would stay, in the order of the duplicate search
@@ -196,6 +198,13 @@ fn discard_summary_of(
         }
     }
     let outermost = tree.outermost(&ids);
+    let (bytes, alloc) = outermost.iter().fold((0u64, 0u64), |(bytes, alloc), &id| {
+        let total = tree.total(id);
+        (
+            bytes.saturating_add(total.size),
+            alloc.saturating_add(total.alloc),
+        )
+    });
     let going: HashSet<NodeId> = outermost.iter().copied().collect();
     let groups = duplicates.map_or(&[][..], |found| &found.groups);
     let mut lost = tree.groups_without_survivor(groups, &going);
@@ -217,12 +226,10 @@ fn discard_summary_of(
             unseen: Unseen::of(tree, id),
         })
         .collect();
-    let bytes = items
-        .iter()
-        .fold(0u64, |acc, item| acc.saturating_add(item.size));
     DiscardSummary {
         count: items.len(),
         bytes,
+        alloc,
         items,
         refused,
         last_copies_total: lost.len(),
@@ -549,7 +556,7 @@ async fn refresh_baseline(state: &AppState, scan_id: u64, base: Arc<Tree>, curre
 mod tests {
     use std::cell::{Cell, RefCell};
 
-    use bf_core::{DuplicateGroup, ExclusionSet};
+    use bf_core::{DuplicateGroup, EntryRecord, ExclusionSet, TreeBuilder};
     use tauri::async_runtime::block_on;
 
     use super::*;
@@ -597,6 +604,27 @@ mod tests {
         assert!(summary.items[0].is_dir);
         assert_eq!(summary.bytes, 30);
         assert_eq!(summary.items[0].size, 30);
+    }
+
+    #[test]
+    fn the_summary_tells_how_much_room_the_items_take_up_on_the_disk() {
+        // As large as it looks, compressed, and only in the cloud.
+        let sizes = [(100, 104), (50, 10), (70, 0)];
+        let mut builder = TreeBuilder::new(1, "C:");
+        for (key, (size, alloc)) in (2..).zip(sizes) {
+            builder.push(EntryRecord {
+                key,
+                parent_key: 1,
+                name: format!("file {key}"),
+                flags: NodeFlags::empty(),
+                size,
+                alloc,
+                mtime: 0,
+            });
+        }
+        let tree = builder.finish();
+        let summary = discard_summary_of(&tree, &[1, 2, 3], None);
+        assert_eq!((summary.bytes, summary.alloc), (220, 114));
     }
 
     #[test]
