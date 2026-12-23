@@ -1,7 +1,7 @@
 /** Folders dropped on the window: what a drop would do, and doing it. */
 import { isLocalFolder } from './api';
-import { useDiscardPile } from './discardPile';
 import { useFileActions } from './fileActions';
+import { heldBy } from './interlock';
 import { scanFolder } from './scanController';
 import { strings } from './strings';
 
@@ -12,10 +12,8 @@ export type DropOffer = { path: string; refusal: null } | { path: null; refusal:
 export async function offerFor(paths: readonly string[]): Promise<DropOffer | null> {
   if (paths.length === 0) return null;
   const refuse = (refusal: string): DropOffer => ({ path: null, refusal });
-  if (useDiscardPile.getState().busy) return refuse(strings.dropWhileMoving);
-  if (useDiscardPile.getState().confirming || useFileActions.getState().confirm) {
-    return refuse(strings.dropWhileAsking);
-  }
+  const held = heldBy();
+  if (held) return refuse(held === 'moving' ? strings.dropWhileMoving : strings.dropWhileAsking);
   if (paths.length > 1) return refuse(strings.dropOnlyOne);
   const [path] = paths;
   const isFolder = await isLocalFolder(path).catch(() => false);

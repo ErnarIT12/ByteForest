@@ -148,9 +148,10 @@ struct DiscardSummary { /* … */ last_copies, last_copies_total }     // коп
 
 ### Задача 7. Случайная перезагрузка окна
 
-**Файлы:** `tauri.conf.json` (`browserAcceleratorKeys: false`), создать `webviewGuard.ts`.
+**Файлы:** `tauri.conf.json` (`browserAcceleratorKeys: false`), `webviewGuard.ts`, `keys.ts`, `interlock.ts`, `components/CrashScreen.tsx`.
 
-- [ ] F5 и Ctrl/Cmd+R пересканируют; Ctrl/Cmd+P и меню браузера не появляются вне текстовых полей.
+- [x] F5 и Ctrl/Cmd+R пересканируют; Ctrl/Cmd+P и меню браузера не появляются вне текстовых полей.
+- [x] Клавиша больше не перезагружает окно, поэтому после сбоя интерфейса это делает кнопка.
 
 ### Задача 8. Настройки не теряются при ошибке чтения
 

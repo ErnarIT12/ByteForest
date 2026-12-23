@@ -16,6 +16,7 @@ import { listenToScanEvents, loadEnvironment } from './scanController';
 import { isTypingTarget } from './keys';
 import { handleQuitShortcut } from './quitShortcut';
 import { useAppStore } from './store';
+import { handleBrowserMenu, handleReloadKeys } from './webviewGuard';
 
 /** Window shell: full-height sidebar, minimal right-pane top bar, active view and status bar. */
 export default function App() {
@@ -37,7 +38,7 @@ export default function App() {
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (handleQuitShortcut(e, useAppStore.getState().isMac)) return;
+      if (handleReloadKeys(e) || handleQuitShortcut(e, useAppStore.getState().isMac)) return;
       if (
         e.key === 'Backspace' &&
         !isTypingTarget(e.target) &&
@@ -47,8 +48,16 @@ export default function App() {
         useAppStore.getState().goUp();
       }
     };
+    const onMenu = (e: MouseEvent) => {
+      // Developers reach "Inspect" with Shift.
+      if (!(import.meta.env.DEV && e.shiftKey)) handleBrowserMenu(e, window.getSelection());
+    };
     window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
+    window.addEventListener('contextmenu', onMenu);
+    return () => {
+      window.removeEventListener('keydown', onKey);
+      window.removeEventListener('contextmenu', onMenu);
+    };
   }, []);
 
   const main =
