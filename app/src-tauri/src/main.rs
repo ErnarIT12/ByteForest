@@ -100,8 +100,9 @@ fn main() {
 #[cfg(windows)]
 fn init_windows(app_state: &state::AppState) -> bool {
     let args: Vec<String> = std::env::args().collect();
-    let saved = settings::load_default_path();
-    if elevation::should_auto_elevate(saved.always_elevated, bf_scan::is_elevated(), &args) {
+    let always_elevated =
+        settings::load_default_path().is_ok_and(|loaded| loaded.settings.always_elevated);
+    if elevation::should_auto_elevate(always_elevated, bf_scan::is_elevated(), &args) {
         match elevation::relaunch_elevated(&elevation::build_elevated_args(
             elevation::parse_startup_scan(&args).as_deref(),
         )) {

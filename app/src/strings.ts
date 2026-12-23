@@ -119,7 +119,12 @@ export const strings = {
   quitKeys: { windows: 'Ctrl+Q', mac: '⌘Q' },
   alwaysElevated: 'Always run as administrator',
   autoSnapshotsOff: 'Off',
-  settingsLoadFailed: 'Could not load settings',
+  settingsLoadFailed: (reason: string) =>
+    `Your settings cannot be read, so the defaults are shown and changes are not saved: ${reason}`,
+  settingsDamagedTitle: 'Settings were reset',
+  settingsDamaged: (kept: boolean) =>
+    'Your settings file is damaged, so ByteForest uses the defaults.' +
+    (kept ? ' The old file is kept next to the new one as settings.json.bad.' : ''),
   settingsSaveFailed: (reason: string) => `Could not save the setting: ${reason}`,
 
   // Scan exclusions

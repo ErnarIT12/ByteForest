@@ -8,6 +8,7 @@ import {
   sectionDefaultsPatch,
   type SettingsSectionId,
 } from '../settingsModel';
+import { useAppStore } from '../store';
 import { strings } from '../strings';
 import { appearanceDataset, resolveEffectiveTheme, resolveReducedMotion } from '../themeModel';
 
@@ -141,13 +142,15 @@ function loadSettingsFromBackend(): Promise<void> {
 
 async function hydrate(): Promise<void> {
   try {
-    confirmed = normalizeSettings(await getSettings());
+    const { settings: found, damaged } = await getSettings();
+    confirmed = normalizeSettings(found);
     const storage = readLocalStorage();
     const migration = migrateLegacyStorage(confirmed, storage);
     legacyKeys = migration.keysToRemove;
     let saveError: string | null = null;
     try {
-      if (migration.changed) await saveSettings(migration.settings);
+      // Saving also puts a damaged file aside.
+      if (migration.changed || damaged) await saveSettings(migration.settings);
       confirmed = migration.settings;
       removeLegacyKeys(storage, legacyKeys);
       legacyKeys = [];
@@ -157,8 +160,14 @@ async function hydrate(): Promise<void> {
     const { systemDark, systemReducedMotion } = useSettingsStore.getState();
     applyAppearanceToDocument(migration.settings, systemDark, systemReducedMotion);
     useSettingsStore.setState({ settings: migration.settings, loaded: true, loadError: null, saveError });
-  } catch {
-    useSettingsStore.setState({ loaded: false, loadError: strings.settingsLoadFailed });
+    if (damaged) {
+      useAppStore.setState({
+        errorTitle: strings.settingsDamagedTitle,
+        error: strings.settingsDamaged(saveError === null),
+      });
+    }
+  } catch (error) {
+    useSettingsStore.setState({ loaded: false, loadError: strings.settingsLoadFailed(String(error)) });
   }
 }
 

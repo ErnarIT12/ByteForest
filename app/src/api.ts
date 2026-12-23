@@ -436,7 +436,15 @@ export const restartElevated = (target?: string) =>
   invoke<void>('restart_elevated', { target: target ?? null });
 /** The `--scan` startup argument; resolves once, then null. */
 export const takeStartupScan = () => invoke<string | null>('take_startup_scan');
-export const getSettings = () => invoke<Settings>('get_settings');
+/** What was found in the settings file. */
+export interface LoadedSettings {
+  settings: Settings;
+  /** The file holds no settings any more, so `settings` are the defaults. */
+  damaged: boolean;
+}
+
+/** Rejects when the settings file is there but cannot be read. */
+export const getSettings = () => invoke<LoadedSettings>('get_settings');
 export const setSettings = (settings: Settings) => invoke<void>('set_settings', { settings });
 export const openAppFolder = (folder: AppFolder) => invoke<void>('open_app_folder', { folder });
 

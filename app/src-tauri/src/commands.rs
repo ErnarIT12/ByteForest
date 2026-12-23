@@ -22,7 +22,7 @@ use crate::dto::{
 use crate::duplicates::{drop_dupes, stop_search};
 #[cfg(windows)]
 use crate::elevation::{self, ElevateError};
-use crate::settings::{self as store, Settings};
+use crate::settings::{self as store, LoadedSettings, Settings};
 use crate::state::{AppState, Baseline, CompletedScan, Source};
 use tauri_plugin_clipboard_manager::ClipboardExt;
 
@@ -344,14 +344,14 @@ pub fn take_startup_scan(state: State<'_, AppState>) -> Option<String> {
         .take()
 }
 
-/// Current user settings.
-#[tauri::command]
-pub fn get_settings() -> Settings {
-    store::load_default_path()
+/// Current user settings. Fails when the file is there but cannot be read.
+#[tauri::command(async)]
+pub fn get_settings() -> Result<LoadedSettings, String> {
+    store::load_default_path().map_err(|e| e.to_string())
 }
 
-/// Saves user settings.
-#[tauri::command]
+/// Saves user settings. Fails when the file that is there cannot be read.
+#[tauri::command(async)]
 pub fn set_settings(settings: Settings) -> Result<(), String> {
     store::save_default_path(&settings.sanitized()).map_err(|e| e.to_string())
 }
@@ -365,10 +365,16 @@ pub fn start_scan(
     target: String,
 ) -> Result<u64, String> {
     let root = parse_target(&target)?;
+    // Without them the scan would show what the user wants left out.
+    let settings = store::load_default_path()
+        .map_err(|e| {
+            format!("Your settings, and with them the folders to leave out, cannot be read: {e}")
+        })?
+        .settings;
     let token = CancelToken::new();
     let scan_id = begin_scan(&state, &token)?;
     tracing::info!("scan {scan_id} started: {root:?}");
-    std::thread::spawn(move || run_scan(app, scan_id, root, token));
+    std::thread::spawn(move || run_scan(app, scan_id, root, token, settings));
     Ok(scan_id)
 }
 
@@ -389,8 +395,9 @@ fn begin_scan(state: &AppState, token: &CancelToken) -> Result<u64, String> {
     Ok(slot.id)
 }
 
-/// Body of the scan thread: scans, stores the tree and reports the outcome.
-fn run_scan(app: AppHandle, scan_id: u64, root: ScanRoot, token: CancelToken) {
+/// Body of the scan thread: scans, stores the tree and reports the outcome. `settings` are
+/// those the scan started with.
+fn run_scan(app: AppHandle, scan_id: u64, root: ScanRoot, token: CancelToken, settings: Settings) {
     let progress_app = app.clone();
     let progress_token = token.clone();
     let progress = move |progress| {
@@ -403,7 +410,12 @@ fn run_scan(app: AppHandle, scan_id: u64, root: ScanRoot, token: CancelToken) {
     let outcome = catch_unwind(AssertUnwindSafe(|| {
         let real_root = real_root(&root);
         let result = bf_scan::scan_auto(&root, &progress, &token);
-        finish_scan(&app, scan_id, &token, label, real_root, result)
+        // What changed during the scan counts too.
+        let settings = match store::load_default_path() {
+            Ok(now) if !now.damaged => now.settings,
+            _ => settings,
+        };
+        finish_scan(&app, scan_id, &token, label, real_root, &settings, result)
     }));
     if outcome.is_err() {
         tracing::error!("scan {scan_id} panicked");
@@ -442,11 +454,11 @@ fn finish_scan(
     token: &CancelToken,
     label: String,
     real_root: Option<PathBuf>,
+    settings: &Settings,
     result: Result<(Tree, bf_scan::ScanStats), ScanError>,
 ) {
     match result {
         Ok((mut tree, mut stats)) if !token.is_cancelled() => {
-            let settings = store::load_default_path();
             let excluded = exclude_from_scan(&mut tree, &mut stats, &label, &settings.exclusions);
             let tree = Arc::new(tree);
             let for_autosave = Arc::clone(&tree);

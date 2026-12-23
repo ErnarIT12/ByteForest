@@ -597,7 +597,9 @@ function buildIpcMockScript(demoRoot) {
       if (cmd === 'is_elevated') return true;
       if (cmd === 'user_folders') return MOCK_USER_FOLDERS.map((f) => ({ ...f }));
       if (cmd === 'list_auto_snapshots') return [];
-      if (cmd === 'get_settings') return { ...mockSettings, exclusions: [...mockSettings.exclusions] };
+      if (cmd === 'get_settings') {
+        return { settings: { ...mockSettings, exclusions: [...mockSettings.exclusions] }, damaged: false };
+      }
       if (cmd === 'set_settings') {
         if (args && args.settings) {
           mockSettings = {
