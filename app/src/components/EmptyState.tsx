@@ -1,7 +1,6 @@
 import { drivePercent } from '../overviewModel';
 import { PlatterRing } from './PlatterRing';
-import { FolderOpen, HardDrive } from 'lucide-react';
-import { Icon } from './Icon';
+import { FolderOpen, FolderPlus, HardDrive, Icon } from './Icon';
 import type { VolumeSummary } from '../api';
 import { useScanName } from '../hooks/useResultName';
 import { useAppStore } from '../store';
@@ -78,7 +77,7 @@ export function EmptyState() {
             <div className="empty-actions">
               {shownTarget !== null && <ScanButton label={drive?.total ? 'Scan drive' : 'Scan folder'} />}
               <button type="button" className={shownTarget === null ? 'btn primary' : 'btn'} onClick={chooseFolderAndScan}>
-                <Icon icon={FolderOpen} />{strings.chooseFolder}
+                <Icon icon={FolderPlus} />{strings.chooseFolder}
               </button>
             </div>
             {canDrop && <p className="drop-hint">{strings.dropHint}</p>}

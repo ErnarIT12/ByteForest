@@ -18,6 +18,17 @@ describe('locationsOf', () => {
     expect(downloads).toMatchObject({ value: 'C:\\Users\\me\\Downloads', name: 'Downloads', used: null });
   });
 
+  it('has a letter for every drive, which tells them apart where only the icon fits', () => {
+    const volumes: VolumeSummary[] = [
+      ...drives,
+      { path: '/Volumes/backup', label: 'backup', fs: 'apfs', total: 100 * GB, free: 1 },
+      { path: '/', label: '', fs: 'ext4', total: 100 * GB, free: 1 },
+    ];
+    expect(locationsOf(volumes, folders, 'D:\\Data\\old').map(({ name, mark }) => [name, mark])).toEqual([
+      ['Home folder', ''], ['C: System', 'C'], ['backup', 'B'], ['/', '/'], ['Downloads', ''], ['old', ''],
+    ]);
+  });
+
   it('adds a folder that was chosen, once', () => {
     expect(locationsOf(drives, folders, 'D:\\Data\\old').at(-1))
       .toMatchObject({ value: 'D:\\Data\\old', name: 'old', title: 'D:\\Data\\old' });

@@ -10,6 +10,8 @@ export interface Location {
   /** Value stored as the target: a drive letter or a folder path. */
   value: string;
   name: string;
+  /** The letter that tells a drive from the others where only the icon fits; empty for folders. */
+  mark: string;
   /** Second line (free space); empty for folders. */
   detail: string;
   title: string;
@@ -30,6 +32,7 @@ function ofDrive(drive: VolumeSummary): Location {
   return {
     value: drive.path ?? drive.letter ?? '',
     name,
+    mark: isHome ? '' : drive.letter ?? ([...name][0] ?? '').toUpperCase(),
     detail: drive.total > 0 ? strings.driveFree(formatBytes(drive.free)) : '',
     title: drive.path ?? name,
     icon: isHome ? House : HardDrive,
@@ -41,6 +44,7 @@ function ofUserFolder(folder: UserFolder): Location {
   return {
     value: folder.path,
     name: strings.userFolderNames[folder.kind as keyof typeof strings.userFolderNames] ?? folder.name,
+    mark: '',
     detail: '',
     title: folder.path,
     icon: FOLDER_ICONS[folder.kind] ?? Folder,
@@ -49,7 +53,7 @@ function ofUserFolder(folder: UserFolder): Location {
 }
 
 function ofFolder(path: string): Location {
-  return { value: path, name: folderLabel(path), detail: '', title: path, icon: FolderOpen, used: null };
+  return { value: path, name: folderLabel(path), mark: '', detail: '', title: path, icon: FolderOpen, used: null };
 }
 
 /** Drives, the user's folders, and `target` when it is neither. */

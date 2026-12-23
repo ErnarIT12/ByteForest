@@ -59,17 +59,16 @@
   flex-direction: column;
   gap: var(--pad-page);
   min-height: 0;
-  padding: var(--pad-row-x);
+  /* The place of the scroll bar is kept, so that nothing changes its width when there is one. */
+  padding: var(--pad-row-x) calc(var(--pad-row-x) - 10px) var(--pad-row-x) var(--pad-row-x);
+  scrollbar-gutter: stable;
   overflow-x: hidden;
   overflow-y: auto;
 }
-.sidebar[data-rail] .sidebar-body {
-  padding-inline: 8px;
-  scrollbar-width: none;
-}
-.sidebar[data-rail] .sidebar-body::-webkit-scrollbar {
-  display: none;
-}
+/* A thin bar tells that there are more icons below the edge. */
+.sidebar[data-rail] .sidebar-body { padding-inline: 8px 4px; }
+.sidebar[data-rail] .sidebar-body::-webkit-scrollbar { width: 4px; }
+.sidebar[data-rail] .sidebar-body::-webkit-scrollbar-thumb { border-width: 0 1px; }
 .sidebar[data-rail] .settings {
   padding-inline: 8px;
 }
@@ -111,11 +110,11 @@
 .sidebar-item:disabled { color: var(--text-3); }
 /* On the rail the icon is all there is to see. */
 .sidebar-item:disabled .sidebar-icon { opacity: 0.45; }
-.sidebar-item[aria-current="true"],
+/* Two things are current, and only the view, which is where one is, has a frame. */
+.sidebar-item[aria-current="true"] { background: var(--current); }
 .sidebar-item[aria-current="page"] {
   border-color: var(--border-strong);
   background: var(--surface-raised);
-  color: var(--text);
 }
 .sidebar-item[aria-current="true"] .sidebar-icon,
 .sidebar-item[aria-current="page"] .sidebar-icon { color: var(--text); }
@@ -175,6 +174,15 @@
   font-variant-numeric: tabular-nums;
 }
 .sidebar[data-rail] .sidebar-item { position: relative; }
+/* Beside the icon, which stays in line with the others. */
+.sidebar-mark { display: none; }
+.sidebar[data-rail] .sidebar-mark {
+  display: block;
+  position: absolute;
+  left: calc(50% + 11px);
+  color: var(--text-2);
+  font: 400 0.6875rem var(--mono);
+}
 .sidebar[data-rail] .sidebar-count {
   position: absolute;
   top: 2px;
