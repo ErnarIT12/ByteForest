@@ -3,7 +3,7 @@ import type { CleanupGroup, CleanupItem } from '../api';
 import { idsOf, ruleText } from '../cleanupModel';
 import { useSuggestions } from '../cleanupSuggestions';
 import { showInTree, useDiscardPile } from '../discardPile';
-import { useFileActions } from '../fileActions';
+import { openMenuOn } from '../fileActions';
 import { formatBytes, formatFiletime, formatInt } from '../format';
 import { useRowKeys } from '../hooks/useRowKeys';
 import { spellControls } from '../names';
@@ -79,10 +79,7 @@ const SuggestionRow = memo(function SuggestionRow({ item, index, scanId, reachab
   const tabIndex = reachable ? 0 : -1;
   const changed = formatFiletime(item.newest);
   return (
-    <li className="suggestion-row" data-row={index} onContextMenu={(event) => {
-      event.preventDefault();
-      void useFileActions.getState().openMenu(scanId, item.id, event.clientX, event.clientY);
-    }}>
+    <li className="suggestion-row" data-row={index} onContextMenu={openMenuOn(scanId, item.id)}>
       {canPick && (
         <input type="checkbox" tabIndex={tabIndex} checked={queued || within !== null}
           disabled={busy || within !== null} title={within === null ? undefined : strings.goesWith(within)}
