@@ -15,6 +15,7 @@ mod protect;
 mod record;
 mod remove;
 mod report;
+mod search;
 mod snapshot;
 mod suggest;
 mod sunburst;
@@ -41,6 +42,7 @@ pub use protect::{PathStyle, ProtectedPlaces, Protection};
 pub use record::EntryRecord;
 pub use remove::{RemoveError, Removed};
 pub use report::{MAX_REPORT_DEPTH, MAX_REPORT_ROWS, Report, ReportOptions, ReportRow, write_csv};
+pub use search::{FileFilter, SearchKind, SearchOutcome};
 pub use snapshot::{
     MAX_COMPRESSION_RATIO, MAX_LABEL_LEN, MAX_NAME_LEN, MAX_NODE_COUNT, MAX_PAYLOAD_LEN,
     SNAPSHOT_VERSION, Snapshot, SnapshotError, SnapshotHeader, SnapshotLimits, read_snapshot,
@@ -50,4 +52,4 @@ pub use suggest::{CleanupLevel, CleanupRule, SuggestOptions, Suggestion, Suggest
 pub use sunburst::{MAX_SUNBURST_DEPTH, OTHER_ARC_ID, SunburstArc, SunburstOptions};
 pub use tree::{DirAgg, NodeId, Tree};
 pub use treemap::{Rect, TreemapOptions, header_fits};
-pub use view::{FileFilter, NodeView, SearchKind, SearchOutcome, SortKey};
+pub use view::{NodeView, SortKey};
