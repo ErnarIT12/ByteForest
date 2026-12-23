@@ -5,6 +5,7 @@ mod app_folders;
 mod autosnap;
 mod commands;
 mod dto;
+mod duplicates;
 #[cfg(windows)]
 mod elevation;
 mod logging;
@@ -73,10 +74,10 @@ fn main() {
             commands::compare_with_snapshot,
             commands::clear_baseline,
             commands::top_changes,
-            commands::duplicate_candidates,
-            commands::get_cached_duplicates,
-            commands::start_duplicates,
-            commands::cancel_duplicates,
+            duplicates::duplicate_candidates,
+            duplicates::get_cached_duplicates,
+            duplicates::start_duplicates,
+            duplicates::cancel_duplicates,
             autosnap::list_auto_snapshots,
             autosnap::open_snapshot,
             autosnap::compare_with_auto_snapshot,
