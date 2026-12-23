@@ -9,7 +9,6 @@ import {
   SCAN_CANCELLED,
   type BaselineInfo,
   type BatchTrashResult,
-  type FileCategory,
   type LocationStep,
   type NodeView,
   type OpenedSnapshot,
@@ -73,16 +72,6 @@ export interface RevealRequest {
   showTree?: boolean;
 }
 
-/** Pre-filled search (opened from a folder's file-type breakdown). */
-export interface SearchPreset {
-  /** Bumped for every request so the same preset can be applied again. */
-  seq: number;
-  category?: FileCategory;
-  extension?: string;
-  /** Folder the search is limited to. */
-  under: { id: number; name: string };
-}
-
 interface AppState {
   drives: VolumeSummary[] | null;
   drivesError: string | null;
@@ -133,8 +122,6 @@ interface AppState {
   reveal: RevealRequest | null;
   /** Last removal; the folder tree refreshes its cached pages when `seq` changes. */
   invalidation: TreeInvalidation | null;
-  /** Latest request to open the search pane with these filters. */
-  searchPreset: SearchPreset | null;
   error: string | null;
   /** Heading of the error toast; null means the default scan failure title. */
   errorTitle: string | null;
@@ -183,8 +170,6 @@ interface AppActions {
   applyBatchRemoval(result: BatchTrashResult, selectionChain: readonly number[] | null): void;
   /** Starts (info) or stops (null) comparing; views refetch to pick up the changes. */
   setBaseline(info: BaselineInfo | null): void;
-  /** Asks the explorer to show the file search with the filters of `preset`. */
-  openSearch(preset: Omit<SearchPreset, 'seq'>): void;
   dismissError(): void;
   setElevating(elevating: boolean): void;
   /** Shows a non-scan failure of the restart as administrator in the toast. */
@@ -228,7 +213,6 @@ const initialState: AppState = {
   reveal: null,
   invalidation: null,
   resultView: 'overview',
-  searchPreset: null,
   error: null,
   errorTitle: null,
   elevating: false,
@@ -387,7 +371,6 @@ export const useAppStore = create<AppStore>()((set, get) => ({
       reveal: null,
       invalidation: null,
       resultView: viewAfterScan(s),
-      searchPreset: null,
     });
   },
 
@@ -443,7 +426,6 @@ export const useAppStore = create<AppStore>()((set, get) => ({
       reveal: null,
       invalidation: null,
       resultView: 'map',
-      searchPreset: null,
     });
   },
 
@@ -552,8 +534,6 @@ export const useAppStore = create<AppStore>()((set, get) => ({
   setBaseline: (info) =>
     set((s) => ({ baseline: info, baselineSeq: s.baselineSeq + 1, generation: s.generation + 1 })),
 
-  openSearch: (preset) =>
-    set((s) => ({ resultView: 'files', searchPreset: { ...preset, seq: (s.searchPreset?.seq ?? 0) + 1 } })),
   dismissError: () => set({ error: null, errorTitle: null }),
   setElevating: (elevating) => set({ elevating }),
   elevationFailed: (message) =>

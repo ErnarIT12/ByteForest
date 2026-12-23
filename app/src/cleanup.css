@@ -34,21 +34,6 @@ p.move-note.danger {
 }
 .move-note.danger > svg { color: inherit; }
 
-/* A path in one line: its beginning gives way first, then the folder, the name last */
-.path-text {
-  display: flex;
-  min-width: 0;
-  font-family: var(--mono);
-  font-size: 0.75rem;
-  white-space: pre;
-}
-.path-head, .path-parent { display: flex; }
-:is(.path-head, .path-parent) > span, .path-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
-/* The next part gives way only when the one before it cannot any more. */
-.path-head { flex: 0 1e12 auto; color: var(--text-2); }
-.path-parent { flex: 0 1e6 auto; }
-.path-name { flex: 0 1 auto; }
-
 /* Cleanup screen: what could go beside what was selected */
 
 .cleanup-split {

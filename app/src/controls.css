@@ -256,11 +256,11 @@ input[type="checkbox"]:disabled {
   border-color: var(--border-strong);
   color: var(--text);
 }
-.chip[aria-pressed="true"] {
+.chip[aria-pressed="true"],
+.swift-select[data-set] {
   border-color: var(--border-strong);
   background: var(--surface);
   color: var(--text);
-  font-weight: 500;
 }
 .chip:focus-visible {
   outline: 2px solid var(--focus-ring);

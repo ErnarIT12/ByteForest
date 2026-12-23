@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { folderAbove, pickedIn } from './selectionModel';
+import { folderAbove, pickedIn, rangeTo } from './selectionModel';
 
 describe('folderAbove', () => {
   it('finds the selected folder that an entry lies in, at any depth', () => {
@@ -34,5 +34,21 @@ describe('pickedIn', () => {
   it('counts those as well of which only the number is known', () => {
     expect(pickedIn([1, 2, 3], items.slice(0, 1), new Set([2, 3]), new Set(['/a'])))
       .toEqual({ total: 3, selected: 3, within: 1 });
+  });
+});
+
+describe('rangeTo', () => {
+  const ids = [40, 10, 30, 20, 50];
+
+  it('goes from the last ticked row to this one in the order on screen, both included', () => {
+    expect(rangeTo(ids, 10, 20)).toEqual([10, 30, 20]);
+    expect(rangeTo(ids, 20, 10)).toEqual([10, 30, 20]);
+    expect(rangeTo(ids, 30, 30)).toEqual([30]);
+    expect(rangeTo(ids, 40, 50)).toEqual(ids);
+  });
+
+  it('is this row alone when there is none before or it is not listed any more', () => {
+    expect(rangeTo(ids, null, 30)).toEqual([30]);
+    expect(rangeTo(ids, 99, 30)).toEqual([30]);
   });
 });

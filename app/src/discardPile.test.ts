@@ -19,7 +19,7 @@ vi.mock('./api', async (importOriginal) => ({ ...(await importOriginal<object>()
 import { resetSettingsStore } from './hooks/useSettings';
 import { useFileActions } from './fileActions';
 import { forgetQueues } from './discardMemory';
-import { useDiscardPile } from './discardPile';
+import { setQueued, useDiscardPile } from './discardPile';
 import { useAppStore } from './store';
 
 const root: NodeView = {
@@ -166,6 +166,19 @@ describe('Discard Pile queue', () => {
     await settle();
     expect(useDiscardPile.getState().ids).toEqual([5, 6, 7]);
     expect(api.discardSummary).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('setQueued', () => {
+  it('adds or takes out all of the items at once', async () => {
+    api.discardSummary.mockResolvedValueOnce(summaryOf(4, 5, 6)).mockResolvedValueOnce(summaryOf(5));
+    setQueued([4, 5, 6], true);
+    await settle();
+    expect(useDiscardPile.getState().ids).toEqual([4, 5, 6]);
+    setQueued([4, 6], false);
+    await settle();
+    expect(useDiscardPile.getState().ids).toEqual([5]);
+    expect(api.discardSummary).toHaveBeenCalledTimes(2);
   });
 });
 
