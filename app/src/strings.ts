@@ -294,6 +294,7 @@ export const strings = {
   tooltipCategory: (name: string) => `Type: ${name}`,
 
   // Snapshots and comparison
+  historyTitle: 'Scan history',
   snapshots: 'Save or compare…',
   snapshotsMenuLabel: 'Snapshot actions',
   snapshotSave: 'Save snapshot…',
@@ -302,9 +303,8 @@ export const strings = {
   snapshotSaved: (path: string) => `Snapshot saved to ${path}`,
   snapshotSaveFailed: 'Could not save the snapshot',
   snapshotCompareFailed: 'Could not compare with the snapshot',
-  comparingWith: (label: string, date: string, net: string) =>
-    `Comparing with ${label} · ${date} · net ${net}`,
-  comparingSummary: (added: string, removed: string) => `${added} new · ${removed} gone`,
+  changedSince: (net: string, when: string) => `${net} since ${when}`,
+  sameSizeSince: (when: string) => `Same total size as on ${when}`,
   stopComparing: 'Stop',
   compareBannerLabel: 'Snapshot comparison',
   colChange: 'Change',
@@ -319,6 +319,8 @@ export const strings = {
     `${size} gone in ${items} ${one ? 'item' : 'items'}`,
   changesOrder: 'biggest changes first',
   changeOpensFolder: 'Opens the folder it was in',
+  changesShowAll: (n: string) => `Show all ${n} changes`,
+  changesShowFewer: 'Show fewer changes',
   changesBefore: 'Before',
   changesNow: 'Now',
   changesFailed: 'Could not load the changes',

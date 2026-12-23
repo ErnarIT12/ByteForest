@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { topChanges, type ChangeEntry, type ChangeList } from '../api';
 import { changesSummary, deltaCell } from '../diffView';
-import { formatBytes } from '../format';
+import { formatBytes, formatDelta, formatInt } from '../format';
 import { useAppStore } from '../store';
 import { strings } from '../strings';
 
@@ -15,26 +15,33 @@ interface Loaded {
 
 function ChangeRow({ change, onOpen }: { change: ChangeEntry; onOpen: (change: ChangeEntry) => void }) {
   const gone = change.status === 'removed';
-  const cell = deltaCell(change);
+  const badge = gone || change.status === 'added' ? deltaCell(change) : null;
   return (
     <tr>
       <td>
-        <button type="button" className="match-name" onClick={() => onOpen(change)}
-          title={gone ? `${change.path}\n${strings.changeOpensFolder}` : change.path}>
-          {change.name}
-        </button>
+        <span className="change-name">
+          <button type="button" className="match-name" onClick={() => onOpen(change)}
+            title={gone ? `${change.path}\n${strings.changeOpensFolder}` : change.path}>
+            <span className="match-title">{change.name}</span>
+          </button>
+          {badge && <span className={`delta ${badge.tone}`}>{badge.text}</span>}
+        </span>
       </td>
-      <td>{change.base === null ? '—' : formatBytes(change.base)}</td>
+      <td className="change-before">{change.base === null ? '—' : formatBytes(change.base)}</td>
       <td>{gone ? '—' : formatBytes(change.current)}</td>
-      <td>{cell && <span className={`delta ${cell.tone}`}>{cell.text}</span>}</td>
+      <td><span className={change.delta > 0 ? 'delta grown' : 'delta shrunk'}>{formatDelta(change.delta)}</span></td>
     </tr>
   );
 }
 
-/** The biggest changes since the snapshot; a row opens the item, or the folder it was in. */
-export function ChangesList({ scanId, active, onOpen, opening, navigationError }: {
+/**
+ * The biggest changes since the snapshot; a row opens the item, or the folder it was in.
+ * `first` limits the rows until the user asks for all of them.
+ */
+export function ChangesList({ scanId, active, first, onOpen, opening, navigationError }: {
   scanId: number;
   active: boolean;
+  first?: number;
   onOpen: (change: ChangeEntry) => void;
   opening: boolean;
   navigationError: string | null;
@@ -43,6 +50,7 @@ export function ChangesList({ scanId, active, onOpen, opening, navigationError }
   const comparing = useAppStore((s) => s.baseline !== null);
   const key = `${scanId}:${generation}`;
   const [loaded, setLoaded] = useState<Loaded | null>(null);
+  const [showAll, setShowAll] = useState(false);
   const current = loaded?.key === key ? loaded : null;
 
   useEffect(() => {
@@ -56,8 +64,9 @@ export function ChangesList({ scanId, active, onOpen, opening, navigationError }
   }, [active, comparing, current, key, scanId]);
 
   const list = current?.list;
+  const cut = first !== undefined && (list?.changes.length ?? 0) > first;
   return (
-    <section className="file-search" aria-label={strings.changesMode}>
+    <section className="file-search changes" aria-label={strings.changesMode}>
       <p className="file-result-summary" role="status">
         {opening ? 'Locating file…' : !current ? strings.changesLoading : list && changesSummary(list)}
       </p>
@@ -72,18 +81,23 @@ export function ChangesList({ scanId, active, onOpen, opening, navigationError }
             <thead>
               <tr>
                 <th scope="col">{strings.colName}</th>
-                <th scope="col">{strings.changesBefore}</th>
+                <th scope="col" className="change-before">{strings.changesBefore}</th>
                 <th scope="col">{strings.changesNow}</th>
                 <th scope="col">{strings.colChange}</th>
               </tr>
             </thead>
             <tbody>
-              {list.changes.map((change) => (
+              {(cut && !showAll ? list.changes.slice(0, first) : list.changes).map((change) => (
                 <ChangeRow key={`${change.status}:${change.path}`} change={change} onOpen={onOpen} />
               ))}
             </tbody>
           </table>
         </div>
+      )}
+      {cut && (
+        <button type="button" className="btn changes-more" onClick={() => setShowAll(!showAll)}>
+          {showAll ? strings.changesShowFewer : strings.changesShowAll(formatInt(list!.changes.length))}
+        </button>
       )}
     </section>
   );

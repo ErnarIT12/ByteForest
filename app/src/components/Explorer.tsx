@@ -7,8 +7,7 @@ import { Breadcrumbs } from './Breadcrumbs';
 import { ChangesList } from './ChangesList';
 import { CompareBanner } from './CompareBanner';
 import { SnapshotBanner } from './SnapshotBanner';
-import { RecentScans } from './RecentScans';
-import { SnapshotsMenu } from './SnapshotsMenu';
+import { HistoryView } from './HistoryView';
 import { CleanupQueue } from './CleanupQueue';
 import { DuplicatesView } from './DuplicatesView';
 import { FileSearch } from './FileSearch';
@@ -89,6 +88,8 @@ export function Explorer({ root, scanId, split, onSplitChange }: {
   const treeButton = useRef<HTMLButtonElement>(null);
   // The Changes view only exists while comparing.
   const changes = changesMode && comparing;
+  // The list of changes takes the room of the details, which are about one item of the tree.
+  const inspecting = !search && !mapOnly && !changes;
 
   // Drops a pending "locate file" request so it cannot switch the pane back.
   useEffect(() => {
@@ -142,17 +143,7 @@ export function Explorer({ root, scanId, split, onSplitChange }: {
       opening={opening} navigationError={error} />
   );
   if (view === 'history') return (
-    <main className="explorer cleanup-view">
-      <header className="scan-heading"><h1>Scan history</h1><SnapshotsMenu /></header>
-      <section className="cleanup-content history-content">
-        <RecentScans rail={false} detailed />
-        {comparing && <>
-          <CompareBanner />
-          <ChangesList scanId={scanId} active opening={opening} navigationError={error}
-            onOpen={openChange} />
-        </>}
-      </section>
-    </main>
+    <HistoryView scanId={scanId} opening={opening} navigationError={error} onOpen={openChange} />
   );
   if (view === 'cleanup') return (
     <main className="explorer cleanup-view">
@@ -175,7 +166,9 @@ export function Explorer({ root, scanId, split, onSplitChange }: {
       // Flexible tracks share the width split : (1 - split) whatever the content; the
       // minimums keep both panes usable in a narrow window.
       style={{ gridTemplateColumns: search || mapOnly ? 'minmax(0, 1fr)' : `minmax(300px, ${split}fr) 8px minmax(300px, ${1 - split}fr)`,
-        gridTemplateRows: search || mapOnly ? undefined : `auto minmax(110px, ${treeShare}fr) 8px minmax(100px, ${1 - treeShare}fr)` }}
+        gridTemplateRows: search || mapOnly ? undefined
+          : inspecting ? `auto minmax(110px, ${treeShare}fr) 8px minmax(100px, ${1 - treeShare}fr)`
+            : 'auto minmax(0, 1fr)' }}
     >
       <header className="scan-heading">
         <h1 title={root.name}>{search ? 'Largest files' : root.name}</h1>
@@ -228,8 +221,8 @@ export function Explorer({ root, scanId, split, onSplitChange }: {
             onOpen={(id) => void openResult(id)} />
         </div>
       </section>
-      {!search && !mapOnly && <Splitter horizontal value={treeShare} min={0.25} max={0.8} onChange={setTreeShare} />}
-      {!search && !mapOnly && <InspectorPane scanId={scanId} rootId={root.id} scanSize={root.size} />}
+      {inspecting && <Splitter horizontal value={treeShare} min={0.25} max={0.8} onChange={setTreeShare} />}
+      {inspecting && <InspectorPane scanId={scanId} rootId={root.id} scanSize={root.size} />}
     </main>
   );
 }

@@ -1,6 +1,7 @@
 /** Presentation of a node's snapshot comparison result. */
-import type { ChangeEntry, ChangeList, GoneInfo } from './api';
+import type { BaselineInfo, ChangeEntry, ChangeList, GoneInfo } from './api';
 import { formatBytes, formatDelta, formatInt } from './format';
+import { formatUnixMsFull, sameScanTarget } from './snapshotsModel';
 import { strings } from './strings';
 
 export type DeltaTone = 'added' | 'grown' | 'shrunk' | 'removed';
@@ -26,6 +27,16 @@ export function deltaCell(diff: Pick<ChangeEntry, 'status' | 'delta'> | null | u
     default:
       return null;
   }
+}
+
+/** What a comparison comes to, with the result of `target` on the screen. */
+export function comparisonText(baseline: BaselineInfo, target: string | null): string {
+  const when = formatUnixMsFull(baseline.created_unix_ms);
+  const text = baseline.total_delta === 0
+    ? strings.sameSizeSince(when)
+    : strings.changedSince(formatDelta(baseline.total_delta), when);
+  const sameLocation = target !== null && sameScanTarget(baseline.label, target);
+  return sameLocation ? text : `${text} · ${baseline.label}`;
 }
 
 /** One line above the list of changes: what is new and what is gone altogether. */

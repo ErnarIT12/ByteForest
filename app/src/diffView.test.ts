@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { ChangeEntry } from './api';
-import { changesSummary, deltaCell } from './diffView';
+import { changesSummary, comparisonText, deltaCell } from './diffView';
+import { formatUnixMsFull } from './snapshotsModel';
 
 describe('deltaCell', () => {
   it('shows nothing without a comparison or when nothing changed', () => {
@@ -32,6 +33,23 @@ describe('deltaCell', () => {
       text: 'Gone',
       tone: 'removed',
     });
+  });
+});
+
+describe('comparisonText', () => {
+  const nothing = { bytes: 0, count: 0 };
+  const created = Date.UTC(2026, 10, 15, 14, 30);
+  const info = { label: 'C:', created_unix_ms: created, total_delta: 2048, added: nothing, removed: nothing };
+  const when = formatUnixMsFull(created);
+
+  it('starts with the change, so that a narrow panel cuts the date and not the number', () => {
+    expect(comparisonText(info, 'c:')).toBe(`+2.0 KB since ${when}`);
+    expect(comparisonText({ ...info, total_delta: -2048 }, 'C:')).toBe(`−2.0 KB since ${when}`);
+    expect(comparisonText({ ...info, total_delta: 0 }, 'C:')).toBe(`Same total size as on ${when}`);
+  });
+
+  it('names the location of a snapshot of another one', () => {
+    expect(comparisonText(info, 'D:')).toBe(`+2.0 KB since ${when} · C:`);
   });
 });
 
