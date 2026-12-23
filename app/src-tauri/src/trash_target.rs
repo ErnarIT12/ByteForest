@@ -1,8 +1,13 @@
 //! What may be moved to the Recycle Bin / Trash, and the checks on the disk right before it.
 
+use std::collections::{HashMap, HashSet};
+use std::fs::{self, Metadata};
+use std::io;
 use std::path::{Path, PathBuf};
+use std::sync::{Arc, PoisonError};
 
-use bf_core::{NodeId, Tree};
+use bf_core::{NodeFlags, NodeId, Tree};
+use bf_scan::{DuplicateOutcome, FileStamp};
 
 use crate::commands::{
     case_insensitive_names, lineage, native_path, node_id_checked, with_live_scan,
@@ -10,14 +15,119 @@ use crate::commands::{
 use crate::places;
 use crate::state::AppState;
 
-/// A verified path inside a live scan tree ready to be moved to the trash, along with the
-/// scan root and relative parent components used to detect symlink/junction redirection
-/// right before deletion.
+/// Most copies of one duplicate group that are looked at to find one that stays.
+const MAX_KEPT_CHECKED: usize = 64;
+
+/// What a plan needs to know about the finished scan.
+#[derive(Clone, Copy)]
+struct Scanned<'a> {
+    tree: &'a Tree,
+    /// Where the scanned folder led when the scan started.
+    real_root: Option<&'a Path>,
+    /// The duplicates found in this scan, for requests that rely on a copy staying behind.
+    duplicates: Option<&'a DuplicateOutcome>,
+}
+
+/// An item of a live scan that may be moved to the trash, with everything needed to tell right
+/// before the move that the path still leads to it.
 #[derive(Debug, PartialEq, Eq)]
 pub(crate) struct TrashTarget {
     root: PathBuf,
+    real_root: Option<PathBuf>,
     rel_parent: Vec<String>,
     path: PathBuf,
+    seen: Seen,
+}
+
+/// What the scan saw at the path. The path alone does not tell that something else took its
+/// place since.
+#[derive(Debug, PartialEq, Eq)]
+struct Seen {
+    is_dir: bool,
+    is_link: bool,
+    copy: Option<VerifiedCopy>,
+}
+
+/// A file whose contents were found to be identical with others.
+#[derive(Clone, Debug, PartialEq, Eq)]
+struct VerifiedCopy {
+    stamp: FileStamp,
+    /// Identical files that are to stay; one of them must still be there unchanged. Empty when
+    /// the request covers every copy.
+    kept: Arc<[(PathBuf, FileStamp)]>,
+}
+
+impl Seen {
+    /// Refuses when `found`, which is at the path now, is not what the scan saw.
+    fn check(&self, found: &Metadata) -> Result<(), String> {
+        if is_directory(found) != self.is_dir || (found.is_symlink() && !self.is_link) {
+            return Err("This item changed since the scan. Rescan to refresh.".to_owned());
+        }
+        let Some(copy) = &self.copy else {
+            return Ok(());
+        };
+        if FileStamp::of(found) != copy.stamp {
+            return Err(
+                "This copy changed after it was compared. Search for duplicates again.".to_owned(),
+            );
+        }
+        let stays = |(path, stamp): &(PathBuf, FileStamp)| {
+            fs::symlink_metadata(path)
+                .is_ok_and(|meta| meta.is_file() && FileStamp::of(&meta) == *stamp)
+        };
+        if !copy.kept.is_empty() && !copy.kept.iter().any(stays) {
+            return Err(
+                "The copy that should stay is gone or changed. Search for duplicates again."
+                    .to_owned(),
+            );
+        }
+        Ok(())
+    }
+}
+
+/// Whether `meta` describes a folder or a link to one, as the scanners count them.
+fn is_directory(meta: &Metadata) -> bool {
+    #[cfg(windows)]
+    {
+        use std::os::windows::fs::MetadataExt;
+        use windows::Win32::Storage::FileSystem::FILE_ATTRIBUTE_DIRECTORY;
+        meta.file_attributes() & FILE_ATTRIBUTE_DIRECTORY.0 != 0
+    }
+    #[cfg(not(windows))]
+    {
+        meta.is_dir()
+    }
+}
+
+/// Keeps the folder of an item where it is until the item has been moved. While the handle is
+/// open, Windows does not let anyone rename, move or delete that folder or a folder above it,
+/// so a path that was checked cannot start to lead elsewhere. Other systems have no such lock.
+#[derive(Debug)]
+struct Pinned(
+    #[cfg(windows)]
+    #[allow(dead_code)]
+    fs::File,
+);
+
+fn pin(folder: &Path) -> io::Result<Pinned> {
+    #[cfg(windows)]
+    {
+        use std::os::windows::fs::OpenOptionsExt;
+        use windows::Win32::Storage::FileSystem::{
+            FILE_FLAG_BACKUP_SEMANTICS, FILE_LIST_DIRECTORY, FILE_SHARE_READ, FILE_SHARE_WRITE,
+        };
+        fs::OpenOptions::new()
+            .access_mode(FILE_LIST_DIRECTORY.0)
+            .share_mode(FILE_SHARE_READ.0 | FILE_SHARE_WRITE.0)
+            .custom_flags(FILE_FLAG_BACKUP_SEMANTICS.0)
+            .open(folder)
+            .map(Pinned)
+    }
+    #[cfg(not(windows))]
+    {
+        let _ = folder;
+        Ok(Pinned())
+    }
 }
 
 /// The path of a node that may be moved to the trash, derived only from the tree.
@@ -39,8 +149,13 @@ fn trash_target(tree: &Tree, node: u32) -> Result<PathBuf, String> {
     Ok(path)
 }
 
-/// Builds a [`TrashTarget`] with the scan root and relative parent segments for `node`.
-fn trash_plan(tree: &Tree, node: u32) -> Result<TrashTarget, String> {
+/// Builds the [`TrashTarget`] of `node`.
+fn trash_plan(
+    scanned: Scanned<'_>,
+    node: u32,
+    copy: Option<VerifiedCopy>,
+) -> Result<TrashTarget, String> {
+    let tree = scanned.tree;
     let path = trash_target(tree, node)?;
     let root = native_path(tree, tree.root())?;
     let id = NodeId(node);
@@ -50,11 +165,51 @@ fn trash_plan(tree: &Tree, node: u32) -> Result<TrashTarget, String> {
         .map(|anc| tree.name(anc).to_owned())
         .collect();
     rel_parent.reverse();
+    let flags = tree.flags(id);
     Ok(TrashTarget {
         root,
+        real_root: scanned.real_root.map(Path::to_owned),
         rel_parent,
         path,
+        seen: Seen {
+            is_dir: flags.contains(NodeFlags::DIR),
+            is_link: flags.contains(NodeFlags::REPARSE),
+            copy,
+        },
     })
+}
+
+/// The confirmed duplicates among `ids` (the outermost nodes of one request), each with the
+/// copies that the request leaves in place.
+fn verified_copies(
+    tree: &Tree,
+    ids: &[NodeId],
+    duplicates: &DuplicateOutcome,
+) -> HashMap<NodeId, VerifiedCopy> {
+    let going: HashSet<NodeId> = ids.iter().copied().collect();
+    let mut copies = HashMap::new();
+    for group in &duplicates.groups {
+        let mut listed = group.ids.iter().filter(|id| going.contains(id)).peekable();
+        if listed.peek().is_none() {
+            continue;
+        }
+        let kept: Arc<[_]> = group
+            .ids
+            .iter()
+            .filter(|&&id| {
+                !tree.is_removed(id) && !lineage(tree, id).any(|item| going.contains(&item))
+            })
+            .take(MAX_KEPT_CHECKED)
+            .filter_map(|id| Some((native_path(tree, *id).ok()?, *duplicates.seen.get(id)?)))
+            .collect();
+        for id in listed {
+            if let Some(&stamp) = duplicates.seen.get(id) {
+                let kept = Arc::clone(&kept);
+                copies.insert(*id, VerifiedCopy { stamp, kept });
+            }
+        }
+    }
+    copies
 }
 
 /// Compares two canonical paths component by component (case-insensitively on Windows/macOS).
@@ -84,64 +239,98 @@ fn paths_match(a: &Path, b: &Path) -> bool {
     }
 }
 
-/// Verifies on disk right before deletion that `target` still exists and that no intermediate
-/// directory between the scan root and `target`'s parent was replaced with a symlink or
-/// junction pointing elsewhere.
-fn verify_trash_target(target: &TrashTarget) -> Result<(), String> {
-    std::fs::symlink_metadata(&target.path).map_err(|err| match err.kind() {
-        std::io::ErrorKind::NotFound => {
-            "This entry no longer exists. Rescan to refresh.".to_owned()
-        }
+/// Why something about a path could not be read, for the person who asked to move it.
+fn access_error(err: io::Error) -> String {
+    match err.kind() {
+        io::ErrorKind::NotFound => "This entry no longer exists. Rescan to refresh.".to_owned(),
         _ => format!("Unable to access this entry: {err}"),
-    })?;
+    }
+}
+
+/// Checks on the disk, right before the move, that `target` still names what the scan saw:
+/// the scanned folder leads where it led, no folder on the way was replaced with a link or
+/// junction, and the item itself is the same. The result keeps the way there fixed and must
+/// live until the move is over.
+fn verify_trash_target(target: &TrashTarget) -> Result<Pinned, String> {
     let parent = target
         .path
         .parent()
         .ok_or_else(|| "A drive or filesystem root cannot be moved to the trash.".to_owned())?;
-    let canonical_root = std::fs::canonicalize(&target.root)
+    let pinned = pin(parent).map_err(access_error)?;
+    let found = fs::symlink_metadata(&target.path).map_err(access_error)?;
+    let real_root = fs::canonicalize(&target.root)
         .map_err(|err| format!("Unable to verify the scan root: {err}"))?;
-    let canonical_parent = std::fs::canonicalize(parent)
+    let real_parent = fs::canonicalize(parent)
         .map_err(|err| format!("Unable to verify the parent folder: {err}"))?;
-    let mut expected_parent = canonical_root;
+    if !target
+        .real_root
+        .as_ref()
+        .is_some_and(|scanned| paths_match(scanned, &real_root))
+    {
+        return Err("The scanned folder leads somewhere else now. Rescan to refresh.".to_owned());
+    }
+    let mut expected_parent = real_root;
     for part in &target.rel_parent {
         expected_parent.push(part);
     }
-    if !paths_match(&canonical_parent, &expected_parent) {
+    if !paths_match(&real_parent, &expected_parent) {
         return Err(
             "Refused to move item: a parent folder changed or is a symbolic link.".to_owned(),
         );
     }
     // The scanned folder itself may be a link into a protected place.
     if let Some(name) = target.path.file_name()
-        && let Some(why) = places::protection_of(&canonical_parent.join(name))
+        && let Some(why) = places::protection_of(&real_parent.join(name))
     {
         return Err(places::refusal(why).to_owned());
     }
-    Ok(())
+    target.seen.check(&found)?;
+    Ok(pinned)
 }
 
-/// The target of `node` for moving it to the trash; refused for snapshot results.
+/// Runs `f` on the live result `scan_id`; refused for snapshot results.
+fn with_scanned<T>(
+    state: &AppState,
+    scan_id: u64,
+    f: impl FnOnce(Scanned<'_>) -> Result<T, String>,
+) -> Result<T, String> {
+    with_live_scan(state, scan_id, |tree| {
+        let real_root = state
+            .tree
+            .read()
+            .map_err(|_| "internal error: state poisoned")?
+            .as_ref()
+            .and_then(|scan| scan.real_root.clone());
+        f(Scanned {
+            tree,
+            real_root: real_root.as_deref(),
+            duplicates: None,
+        })
+    })
+}
+
+/// The target of `node` for moving it to the trash on its own.
 pub(crate) fn trash_target_live(
     state: &AppState,
     scan_id: u64,
     node: u32,
 ) -> Result<TrashTarget, String> {
-    with_live_scan(state, scan_id, |tree| trash_plan(tree, node))
+    with_scanned(state, scan_id, |scanned| trash_plan(scanned, node, None))
 }
 
-/// Moves `target` to the Recycle Bin / Trash on a blocking thread after verifying parent
-/// containment on disk, then checks it is gone.
+/// Moves `target` to the Recycle Bin / Trash on a blocking thread after checking it on disk,
+/// then checks it is gone.
 pub(crate) async fn trash_path(target: TrashTarget) -> Result<(), String> {
     let check_path = target.path.clone();
     tauri::async_runtime::spawn_blocking(move || {
-        verify_trash_target(&target)?;
+        let _pinned = verify_trash_target(&target)?;
         trash::delete(&target.path)
             .map_err(|err| format!("Could not move the item to the trash: {err}"))
     })
     .await
     .map_err(|err| err.to_string())??;
-    match std::fs::symlink_metadata(&check_path) {
-        Err(err) if err.kind() == std::io::ErrorKind::NotFound => Ok(()),
+    match fs::symlink_metadata(&check_path) {
+        Err(err) if err.kind() == io::ErrorKind::NotFound => Ok(()),
         Err(err) => Err(format!("Unable to verify the item was removed: {err}")),
         Ok(_) => Err("The item is still on disk after moving it to the trash.".to_owned()),
     }
@@ -155,16 +344,46 @@ pub(crate) struct PlannedItem {
 }
 
 /// The outermost existing nodes of `nodes`, each with its target derived only from the tree.
-pub(crate) fn plan_batch(tree: &Tree, nodes: &[u32]) -> Vec<PlannedItem> {
+fn plan_batch(scanned: Scanned<'_>, nodes: &[u32]) -> Vec<PlannedItem> {
     let ids: Vec<NodeId> = nodes.iter().map(|&n| NodeId(n)).collect();
-    tree.outermost(&ids)
-        .into_iter()
+    let ids = scanned.tree.outermost(&ids);
+    let mut copies = scanned.duplicates.map_or_else(HashMap::new, |duplicates| {
+        verified_copies(scanned.tree, &ids, duplicates)
+    });
+    ids.into_iter()
         .map(|id| PlannedItem {
             id: id.0,
-            name: tree.name(id).to_owned(),
-            target: trash_plan(tree, id.0),
+            name: scanned.tree.name(id).to_owned(),
+            target: trash_plan(scanned, id.0, copies.remove(&id)),
         })
         .collect()
+}
+
+/// Plans the move of `nodes`. A file that was found to be a duplicate only goes when it is
+/// still the file that was compared and, unless every copy was asked for, one that stays is
+/// still there.
+pub(crate) fn plan_batch_live(
+    state: &AppState,
+    scan_id: u64,
+    nodes: &[u32],
+) -> Result<Vec<PlannedItem>, String> {
+    with_scanned(state, scan_id, |scanned| {
+        let cache = state
+            .dupes_cache
+            .read()
+            .unwrap_or_else(PoisonError::into_inner);
+        let duplicates = cache
+            .as_ref()
+            .filter(|found| found.scan_id == scan_id)
+            .map(|found| &found.outcome);
+        Ok(plan_batch(
+            Scanned {
+                duplicates,
+                ..scanned
+            },
+            nodes,
+        ))
+    })
 }
 
 /// Trees shared by the tests of this module and of `trashing`.
@@ -226,7 +445,196 @@ pub(crate) mod fixtures {
 mod tests {
     use super::fixtures::{nested_tree, system_tree};
     use super::*;
-    use bf_core::{EntryRecord, NodeFlags, TreeBuilder};
+    use bf_core::{DuplicateGroup, EntryRecord, TreeBuilder};
+
+    /// The files of `root` as a finished scan. `names` are paths below it with `/`; a name that
+    /// ends with `/` is a folder. The node of `names[i]` is `i + 1` in the result's order.
+    fn scanned_tree(root: &Path, names: &[&str]) -> (Tree, HashMap<String, u32>) {
+        let mut b = TreeBuilder::new(1, root.to_str().unwrap());
+        let mut keys = HashMap::from([(String::new(), 1)]);
+        for (i, name) in names.iter().enumerate() {
+            let key = i as u64 + 2;
+            let clean = name.trim_end_matches('/');
+            let (parent, own) = clean.rsplit_once('/').unwrap_or(("", clean));
+            b.push(EntryRecord {
+                key,
+                parent_key: keys[parent],
+                name: own.into(),
+                flags: if name.ends_with('/') {
+                    NodeFlags::DIR
+                } else {
+                    NodeFlags::empty()
+                },
+                size: 4,
+                alloc: 4,
+                mtime: 0,
+            });
+            keys.insert(clean.to_owned(), key);
+        }
+        let tree = b.finish();
+        let path_of = |id: NodeId| {
+            let mut parts: Vec<&str> = lineage(&tree, id)
+                .take_while(|&item| item != tree.root())
+                .map(|item| tree.name(item))
+                .collect();
+            parts.reverse();
+            parts.join("/")
+        };
+        let ids = (0..tree.len() as u32)
+            .map(|id| (path_of(NodeId(id)), id))
+            .collect();
+        (tree, ids)
+    }
+
+    fn scanned<'a>(tree: &'a Tree, real_root: &'a Path) -> Scanned<'a> {
+        Scanned {
+            tree,
+            real_root: Some(real_root),
+            duplicates: None,
+        }
+    }
+
+    /// A confirmed group of `names` as they are on the disk now.
+    fn duplicates(root: &Path, ids: &HashMap<String, u32>, names: &[&str]) -> DuplicateOutcome {
+        let stamp = |name: &str| FileStamp::of(&fs::symlink_metadata(root.join(name)).unwrap());
+        DuplicateOutcome {
+            groups: vec![DuplicateGroup {
+                size: 4,
+                hash: [7; 32],
+                ids: names.iter().map(|&name| NodeId(ids[name])).collect(),
+            }],
+            seen: names
+                .iter()
+                .map(|&name| (NodeId(ids[name]), stamp(name)))
+                .collect(),
+            ..DuplicateOutcome::default()
+        }
+    }
+
+    fn check(item: &PlannedItem) -> Result<(), String> {
+        verify_trash_target(item.target.as_ref().unwrap()).map(|_| ())
+    }
+
+    #[test]
+    fn an_item_that_became_something_else_is_refused() {
+        let dir = tempfile::tempdir().unwrap();
+        let real = dir.path().canonicalize().unwrap();
+        fs::write(real.join("file"), b"real").unwrap();
+        fs::create_dir(real.join("folder")).unwrap();
+        let (tree, ids) = scanned_tree(&real, &["file", "folder/"]);
+        let verify = |name: &str| {
+            let target = trash_plan(scanned(&tree, &real), ids[name], None).unwrap();
+            verify_trash_target(&target).map(|_| ())
+        };
+        assert_eq!(verify("file"), Ok(()));
+        assert_eq!(verify("folder"), Ok(()));
+
+        fs::remove_file(real.join("file")).unwrap();
+        fs::create_dir(real.join("file")).unwrap();
+        fs::remove_dir(real.join("folder")).unwrap();
+        fs::write(real.join("folder"), b"now a file").unwrap();
+        for name in ["file", "folder"] {
+            let err = verify(name).unwrap_err();
+            assert!(err.contains("changed since the scan"), "{err}");
+        }
+
+        fs::remove_file(real.join("folder")).unwrap();
+        let err = verify("folder").unwrap_err();
+        assert!(err.contains("no longer exists"), "{err}");
+    }
+
+    #[test]
+    #[cfg(unix)]
+    fn a_file_that_became_a_link_is_refused_but_a_scanned_link_can_go() {
+        let dir = tempfile::tempdir().unwrap();
+        let real = dir.path().canonicalize().unwrap();
+        fs::write(real.join("other"), b"real").unwrap();
+        std::os::unix::fs::symlink(real.join("other"), real.join("link")).unwrap();
+        let found = fs::symlink_metadata(real.join("link")).unwrap();
+        let seen = |is_link| Seen {
+            is_dir: false,
+            is_link,
+            copy: None,
+        };
+        assert_eq!(seen(true).check(&found), Ok(()));
+        assert!(seen(false).check(&found).is_err());
+    }
+
+    #[test]
+    fn a_copy_that_changed_after_it_was_compared_stays() {
+        let dir = tempfile::tempdir().unwrap();
+        let real = dir.path().canonicalize().unwrap();
+        for name in ["a", "b"] {
+            fs::write(real.join(name), b"same").unwrap();
+        }
+        let (tree, ids) = scanned_tree(&real, &["a", "b"]);
+        let found = duplicates(&real, &ids, &["a", "b"]);
+        let batch = Scanned {
+            duplicates: Some(&found),
+            ..scanned(&tree, &real)
+        };
+        let plan = plan_batch(batch, &[ids["b"]]);
+        assert_eq!(check(&plan[0]), Ok(()));
+
+        fs::write(real.join("b"), b"edited since").unwrap();
+        let err = check(&plan[0]).unwrap_err();
+        assert!(err.contains("changed after it was compared"), "{err}");
+        // On its own, without relying on the comparison, the file can still go.
+        let target = trash_plan(scanned(&tree, &real), ids["b"], None).unwrap();
+        assert!(verify_trash_target(&target).is_ok());
+    }
+
+    #[test]
+    fn a_copy_stays_when_the_one_to_keep_is_gone() {
+        let dir = tempfile::tempdir().unwrap();
+        let real = dir.path().canonicalize().unwrap();
+        fs::create_dir(real.join("sub")).unwrap();
+        for name in ["a", "b", "sub/c"] {
+            fs::write(real.join(name), b"same").unwrap();
+        }
+        let (tree, ids) = scanned_tree(&real, &["a", "b", "sub/", "sub/c"]);
+        let found = duplicates(&real, &ids, &["a", "b", "sub/c"]);
+        let batch = Scanned {
+            duplicates: Some(&found),
+            ..scanned(&tree, &real)
+        };
+        // `a` stays, so `b` and the folder with `c` may go while `a` is there.
+        let request = [ids["b"], ids["sub"]];
+        let plan = plan_batch(batch, &request);
+        assert!(plan.iter().all(|item| check(item).is_ok()));
+
+        fs::remove_file(real.join("a")).unwrap();
+        let copy = plan.iter().find(|item| item.name == "b").unwrap();
+        let err = check(copy).unwrap_err();
+        assert!(err.contains("should stay is gone"), "{err}");
+
+        // Asking for every copy is a decision of its own.
+        let all = plan_batch(batch, &[ids["a"], ids["b"], ids["sub"]]);
+        let copy = all.iter().find(|item| item.name == "b").unwrap();
+        assert_eq!(check(copy), Ok(()));
+    }
+
+    #[test]
+    #[cfg(unix)]
+    fn a_scanned_folder_that_leads_elsewhere_now_is_refused() {
+        let dir = tempfile::tempdir().unwrap();
+        let base = dir.path().canonicalize().unwrap();
+        for side in ["one", "two"] {
+            fs::create_dir(base.join(side)).unwrap();
+            fs::write(base.join(side).join("file"), b"real").unwrap();
+        }
+        let link = base.join("link");
+        std::os::unix::fs::symlink(base.join("one"), &link).unwrap();
+        let real = link.canonicalize().unwrap();
+        let (tree, ids) = scanned_tree(&link, &["file"]);
+        let target = trash_plan(scanned(&tree, &real), ids["file"], None).unwrap();
+        assert!(verify_trash_target(&target).is_ok());
+
+        fs::remove_file(&link).unwrap();
+        std::os::unix::fs::symlink(base.join("two"), &link).unwrap();
+        let err = verify_trash_target(&target).unwrap_err();
+        assert!(err.contains("leads somewhere else"), "{err}");
+    }
 
     #[test]
     fn trash_target_refuses_root_and_removed_nodes() {
@@ -263,7 +671,8 @@ mod tests {
             alloc: 0,
             mtime: 0,
         });
-        let target = trash_plan(&b.finish(), 1).unwrap();
+        let tree = b.finish();
+        let target = trash_plan(scanned(&tree, Path::new("/usr")), 1, None).unwrap();
         let err = verify_trash_target(&target).unwrap_err();
         assert!(err.contains("operating system"), "{err}");
     }
@@ -271,7 +680,7 @@ mod tests {
     #[test]
     fn batch_plan_refuses_the_root_and_keeps_only_outermost_nodes() {
         let tree = nested_tree();
-        let plan = plan_batch(&tree, &[0, 4, 3, 1, 5]);
+        let plan = plan_batch(scanned(&tree, Path::new("/")), &[0, 4, 3, 1, 5]);
         let ids: Vec<u32> = plan.iter().map(|p| p.id).collect();
         assert_eq!(ids, [1, 5]);
         assert_eq!(plan[0].name, "dir");
@@ -282,10 +691,10 @@ mod tests {
         let root_dir = tempfile::tempdir().unwrap();
         let outside_dir = tempfile::tempdir().unwrap();
         let sub = root_dir.path().join("sub");
-        std::fs::create_dir(&sub).unwrap();
+        fs::create_dir(&sub).unwrap();
         let victim = sub.join("file.txt");
-        std::fs::write(&victim, b"real").unwrap();
-        std::fs::write(outside_dir.path().join("file.txt"), b"outside").unwrap();
+        fs::write(&victim, b"real").unwrap();
+        fs::write(outside_dir.path().join("file.txt"), b"outside").unwrap();
 
         let mut b = TreeBuilder::new(1, root_dir.path().to_str().unwrap());
         b.push(EntryRecord {
@@ -310,13 +719,14 @@ mod tests {
         let file_id = (0..tree.len() as u32)
             .find(|&i| tree.name(NodeId(i)) == "file.txt")
             .unwrap();
-        let target = trash_plan(&tree, file_id).unwrap();
+        let real = root_dir.path().canonicalize().unwrap();
+        let target = trash_plan(scanned(&tree, &real), file_id, None).unwrap();
 
         // Normal nested file passes verification.
         assert!(verify_trash_target(&target).is_ok());
 
         // Replace `sub` with a junction (Windows) or symlink (Unix) pointing outside the scan root.
-        std::fs::remove_dir_all(&sub).unwrap();
+        fs::remove_dir_all(&sub).unwrap();
         #[cfg(windows)]
         {
             let status = std::process::Command::new("cmd")
@@ -343,9 +753,9 @@ mod tests {
         );
         // Clean up the junction/symlink before tempdir drops.
         #[cfg(windows)]
-        let _ = std::fs::remove_dir(&sub);
+        let _ = fs::remove_dir(&sub);
         #[cfg(unix)]
-        let _ = std::fs::remove_file(&sub);
+        let _ = fs::remove_file(&sub);
         assert!(outside_dir.path().join("file.txt").exists());
     }
 }

@@ -1,5 +1,6 @@
 //! Application state shared by all commands.
 
+use std::path::PathBuf;
 use std::sync::{Arc, Mutex, RwLock};
 
 use bf_core::{DuplicateFilter, SnapshotDiff, Tree};
@@ -53,6 +54,8 @@ pub struct CompletedScan {
     /// What was scanned (`C:` or a folder path); used to label snapshots.
     pub target: String,
     pub source: Source,
+    /// Where the scanned folder led when the scan started, with links resolved.
+    pub real_root: Option<PathBuf>,
 }
 
 /// A loaded snapshot the current scan is compared against.

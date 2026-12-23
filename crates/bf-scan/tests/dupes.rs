@@ -2,9 +2,9 @@ use std::sync::Mutex;
 
 use bf_core::{DuplicateFilter, Tree};
 use bf_scan::{
-    CancelToken, HashOptions, HashPhase, HashProgress, MAX_HASH_THREADS, MIN_HASH_THREADS,
-    PARTIAL_CHUNK, ScanError, ScanRoot, Scanner, WalkScanner, default_hash_threads,
-    find_duplicates, native_path_of,
+    CancelToken, FileStamp, HashOptions, HashPhase, HashProgress, MAX_HASH_THREADS,
+    MIN_HASH_THREADS, PARTIAL_CHUNK, ScanError, ScanRoot, Scanner, WalkScanner,
+    default_hash_threads, find_duplicates, native_path_of,
 };
 
 fn temp_dir() -> tempfile::TempDir {
@@ -99,6 +99,15 @@ fn finds_small_and_large_duplicates_and_distinguishes_middle_differences() {
         .collect();
     names1.sort_unstable();
     assert_eq!(names1, ["small_a.bin", "small_b.bin"]);
+
+    // Every confirmed file, and nothing else, comes with what it looked like.
+    let names = ["big_1.bin", "big_2.bin", "small_a.bin", "small_b.bin"];
+    assert_eq!(outcome.seen.len(), names.len());
+    for (&id, &stamp) in &outcome.seen {
+        assert!(names.contains(&tree.name(id)));
+        let meta = std::fs::symlink_metadata(root.join(tree.name(id))).unwrap();
+        assert_eq!(stamp, FileStamp::of(&meta));
+    }
 
     // Partial phase rejected head_a / head_b so total bytes_read is strictly less than
     // reading all 5 large files in full.

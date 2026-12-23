@@ -17,6 +17,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Security
 
+- Right before a move to the Recycle Bin / Trash, ByteForest checks that the item is still what the scan saw: a file that became a folder or a link, or a scanned folder that now leads elsewhere, stays where it is.
+- A duplicate only moves while it is unchanged since it was compared and an identical copy is still in place.
+- Names that Windows silently changes (ending in a dot or a space, or reserved for devices) are never used as a path, so a neighbour with a similar name cannot be removed, opened or compared by mistake.
+- On Windows the parent folder is held in place while an item moves.
 - **Protected places**: system folders, folders with installed programs, user profiles and the folders programs keep their data in can no longer be queued for cleanup or moved to the Recycle Bin / Trash. The menu and the inspector say why. What is inside those folders, except the operating system itself, can still go.
 - Updated `serde_json` to 1.0.157 and, in dev tooling, `minimatch` to 11.0.21 to fix published advisories.
 - Updated `cross-spawn` to 7.1.2 in dev tooling to fix a command injection on Windows when spawning batch files (GHSA-ghv9-86vm-4v8m).
