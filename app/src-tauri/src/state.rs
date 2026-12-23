@@ -25,10 +25,8 @@ pub struct ScanSlot {
 pub struct DupesSlot {
     /// Id of the most recently started duplicate search (`0` before the first).
     pub job_id: u64,
-    /// Cancel token of that search, if it has started.
+    /// Cancel token of that search until it has reported how it ended.
     pub token: Option<CancelToken>,
-    /// A duplicate search was started and has not reported its outcome yet.
-    pub running: bool,
 }
 
 /// Cached duplicate-hashing result for a specific `(scan_id, filter)` pair.
