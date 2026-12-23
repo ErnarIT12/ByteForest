@@ -24,6 +24,8 @@ pub struct ScanProgressEvent {
 pub struct ScanDone {
     /// Scan that finished.
     pub scan_id: u64,
+    /// When it did. Its automatic snapshot carries the same time.
+    pub finished_unix_ms: i64,
     /// Summary of the finished scan.
     pub stats: ScanStats,
     /// The root node of the new tree.

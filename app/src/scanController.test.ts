@@ -251,6 +251,7 @@ describe('listenToScanEvents', () => {
 
     doneCb?.({
       scan_id: 1,
+      finished_unix_ms: 0,
       stats: { files: 1, dirs: 0, bytes: 10, elapsed_ms: 1, method: 'Walk', fallback_reason: null, skipped_records: 0, errors: 0 },
       root: { id: 0, name: 'C:', size: 10, alloc: 10, files: 1, dirs: 0, is_dir: true, has_children: false, mtime: 0, percent_of_parent: 0 },
     });

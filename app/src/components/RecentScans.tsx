@@ -13,6 +13,7 @@ import {
   countSnapshots,
   formatRelativeTime,
   formatUnixMsFull,
+  isOnScreen,
   limitSnapshotRows,
   groupSnapshots,
   snapshotSize,
@@ -68,7 +69,7 @@ export function RecentScans({ rail, detailed }: Props) {
   const canOpen = canOpenSnapshot({ scanning });
 
   const compareReason = (snap: AutoSnapshot) =>
-    compareDisabledReason({ scanning, resultScanId, resultTarget, resultSource }, snap.label);
+    compareDisabledReason({ scanning, resultScanId, resultTarget, resultSource }, snap);
 
   return (
     <section className="sidebar-section" aria-labelledby="sidebar-recent">
@@ -111,9 +112,12 @@ export function RecentScans({ rail, detailed }: Props) {
                           <span className="snapshot-when">{detailed ? when : formatRelativeTime(snap.created_unix_ms, now)}</span>
                           <span className="snapshot-size">{snapshotSize(snap)}</span>
                         </button>
-                        {detailed && <button type="button" className="btn" disabled={compareReason(snap) !== null}
-                          title={compareReason(snap) ?? 'Compare with the current scan'}
-                          onClick={() => void compareWithAutoSnapshotId(snap.id)}>Compare</button>}
+                        {detailed && (isOnScreen({ resultSource, resultTarget }, snap)
+                          ? <span className="snapshot-shown">{strings.snapshotOnScreen}</span>
+                          : <button type="button" className="btn" disabled={compareReason(snap) !== null}
+                              title={compareReason(snap) ?? strings.compareHint}
+                              aria-label={strings.snapshotCompareAria(group.label, when)}
+                              onClick={() => void compareWithAutoSnapshotId(snap.id)}>{strings.compare}</button>)}
                         <button type="button" className="icon-btn snapshot-more" aria-haspopup="menu"
                           aria-label={strings.snapshotMoreActions} title={strings.snapshotMoreActions}
                           onClick={(e) => {

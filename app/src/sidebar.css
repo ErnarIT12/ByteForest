@@ -192,6 +192,8 @@
 .snapshot-when { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .snapshot-size { flex: none; color: var(--text-2); font-variant-numeric: tabular-nums; }
 .snapshot-more { flex: none; }
+.snapshot-row > .btn, .snapshot-shown { flex: none; min-width: 84px; text-align: center; }
+.snapshot-shown { color: var(--text-2); font-size: 0.8125rem; }
 
 .sidebar-detail, .snapshot-size, .snapshot-when {
   font-family: var(--mono);

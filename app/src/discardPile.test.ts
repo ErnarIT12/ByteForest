@@ -33,6 +33,7 @@ const root: NodeView = {
 };
 const done: ScanDone = {
   scan_id: 1,
+  finished_unix_ms: 1_700_000_000_000,
   root,
   stats: {
     files: 10,

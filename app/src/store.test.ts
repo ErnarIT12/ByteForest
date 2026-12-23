@@ -17,6 +17,7 @@ const node = (id: number, name: string): NodeView => ({
 
 const done = (scanId: number): ScanDone => ({
   scan_id: scanId,
+  finished_unix_ms: 1_700_000_000_000,
   root: node(0, 'C:'),
   stats: {
     files: 1,
@@ -537,6 +538,6 @@ describe('opened snapshots', () => {
     s.beginScan('C:');
     s.scanResolved(8);
     useAppStore.getState().handleDone(done(8));
-    expect(useAppStore.getState().resultSource).toEqual({ kind: 'live' });
+    expect(useAppStore.getState().resultSource).toEqual({ kind: 'live', finished_unix_ms: 1_700_000_000_000 });
   });
 });

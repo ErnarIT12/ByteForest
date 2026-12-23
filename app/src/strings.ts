@@ -313,6 +313,8 @@ export const strings = {
   changesMode: 'Changes',
   changesLoading: 'Loading changes…',
   changesNone: 'No file or folder changed in size since then.',
+  snapshotOnScreen: 'On screen',
+  snapshotIsOnScreen: 'This is the scan on screen.',
   itemCount: (n: string, one: boolean) => `${n} ${one ? 'item' : 'items'}`,
   changesNew: (size: string, items: string, one: boolean) =>
     `${size} new in ${items} ${one ? 'item' : 'items'}`,
@@ -355,6 +357,8 @@ export const strings = {
   snapshotOpen: 'Open',
   snapshotOpenAria: (label: string, when: string) => `Open the snapshot of ${label} from ${when}`,
   snapshotCompareCurrent: 'Compare with Current',
+  compare: 'Compare',
+  compareHint: 'Compare with the current scan',
   snapshotCompareAria: (label: string, when: string) =>
     `Compare the current result with the snapshot of ${label} from ${when}`,
   snapshotMoreActions: 'More snapshot actions',
