@@ -388,6 +388,8 @@ input {
   border-bottom: 1px solid var(--border);
 }
 .caption-space { flex: 1; min-width: 16px; align-self: stretch; }
+/* The arrows line up with the content below, not the space around them. */
+.history-buttons { display: flex; flex: none; margin-inline-start: -8px; }
 
 .brand-mark {
   display: inline-flex;

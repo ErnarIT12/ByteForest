@@ -217,14 +217,6 @@ export function SunburstCanvas() {
     lastWheel.current = now;
   };
 
-  const onMouseUp = (e: MouseEvent<HTMLDivElement>) => {
-    // Mouse "back" button.
-    if (e.button === 3) {
-      e.preventDefault();
-      useAppStore.getState().goUp();
-    }
-  };
-
   /** Right click: selects the arc under the pointer, then opens the menu. */
   const onContextMenu = (e: MouseEvent<HTMLDivElement>) => {
     e.preventDefault();
@@ -318,7 +310,6 @@ export function SunburstCanvas() {
       onClick={onClick}
       onContextMenu={onContextMenu}
       onWheel={onWheel}
-      onMouseUp={onMouseUp}
       style={{ cursor: hovered || hoverCenter ? 'pointer' : 'default' }}
     >
       <canvas ref={baseRef} className="treemap-layer" style={{ width: cssW, height: cssH }} />

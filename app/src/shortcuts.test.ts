@@ -11,7 +11,8 @@ import { useDupesSearch } from './dupesSearch';
 import { useFileActions } from './fileActions';
 import { coverWindow } from './interlock';
 import { chordText } from './keys';
-import { SHORTCUTS, handleShortcut, shortcut } from './shortcuts';
+import { useNavHistory } from './navHistory';
+import { SHORTCUTS, handleMouseButton, handleShortcut, shortcut } from './shortcuts';
 import { useAppStore } from './store';
 import { strings } from './strings';
 
@@ -32,6 +33,7 @@ function press(init: Partial<KeyboardEvent>) {
 
 const inField = { target: { tagName: 'INPUT', type: 'search' } as unknown as EventTarget };
 const onCheckbox = { target: { tagName: 'INPUT', type: 'checkbox' } as unknown as EventTarget };
+const step = vi.fn(async () => {});
 
 beforeEach(() => {
   vi.clearAllMocks();
@@ -46,6 +48,7 @@ beforeEach(() => {
   useDiscardPile.setState({ busy: false, confirming: null });
   useFileActions.setState({ confirm: null, notice: '' });
   useDupesSearch.setState({ job: null });
+  useNavHistory.setState({ step });
 });
 
 describe('the table of shortcuts', () => {
@@ -59,12 +62,32 @@ describe('the table of shortcuts', () => {
   it('names what the window is known by', () => {
     const hint = (id: Parameters<typeof shortcut>[0]) =>
       [chordText(shortcut(id).windows[0], false), chordText(shortcut(id).mac[0], true)];
+    expect(hint('back')).toEqual(['Alt+←', '⌘[']);
+    expect(hint('forward')).toEqual(['Alt+→', '⌘]']);
     expect(hint('refresh')).toEqual(['F5', '⌘R']);
     expect(hint('quit')).toEqual(['Ctrl+Q', '⌘Q']);
   });
 });
 
 describe('a shortcut', () => {
+  it('goes back and forward', () => {
+    expect(press({ key: 'ArrowLeft', altKey: true })).toBe(true);
+    expect(step).toHaveBeenLastCalledWith('back');
+    press({ key: 'ArrowRight', altKey: true });
+    expect(step).toHaveBeenLastCalledWith('forward');
+    press({ key: 'BrowserBack' });
+    expect(step).toHaveBeenLastCalledWith('back');
+    expect(step).toHaveBeenCalledTimes(3);
+  });
+
+  it('is with Cmd on a Mac', () => {
+    useAppStore.setState({ isMac: true });
+    press({ key: 'ArrowLeft', altKey: true });
+    expect(step).not.toHaveBeenCalled();
+    press({ key: '[', code: 'BracketLeft', metaKey: true });
+    expect(step).toHaveBeenCalledExactlyOnceWith('back');
+  });
+
   it('works where nothing is typed, such as on a checkbox', () => {
     press({ key: 'Backspace', ...onCheckbox });
     expect(app().focusId).toBe(1);
@@ -91,7 +114,9 @@ describe('a shortcut', () => {
   });
 
   it('happens once, however long the keys are held', () => {
+    expect(press({ key: 'ArrowLeft', altKey: true, repeat: true })).toBe(true);
     expect(press({ key: 'Backspace', repeat: true })).toBe(true);
+    expect(step).not.toHaveBeenCalled();
     expect(app().focusId).toBe(2);
   });
 });
@@ -199,5 +224,27 @@ describe('quitting', () => {
     press({ key: 'q', ctrlKey: true });
     await vi.waitFor(() => expect(app().errorTitle).toBe(strings.quitFailed));
     expect(app().error).toBe('no');
+  });
+});
+
+describe('the side buttons of a mouse', () => {
+  const click = (button: number) => {
+    const event = new Event('mouseup', { cancelable: true });
+    Object.defineProperty(event, 'button', { value: button });
+    handleMouseButton(event as MouseEvent);
+    return event.defaultPrevented;
+  };
+
+  it('go back and forward', () => {
+    expect([click(3), click(4)]).toEqual([true, true]);
+    expect(step.mock.calls).toEqual([['back'], ['forward']]);
+  });
+
+  it('are nothing under a dialog, and the other buttons are as ever', () => {
+    const uncover = coverWindow();
+    expect(click(3)).toBe(true);
+    uncover();
+    expect([click(0), click(1), click(2)]).toEqual([false, false, false]);
+    expect(step).not.toHaveBeenCalled();
   });
 });

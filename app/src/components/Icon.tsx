@@ -3,6 +3,8 @@ import type { LucideIcon, LucideProps } from 'lucide-react';
 /** The icons the app uses, re-exported so the bundle only contains these glyphs. */
 export {
   Activity,
+  ArrowLeft,
+  ArrowRight,
   ArrowUp,
   Box,
   Check,

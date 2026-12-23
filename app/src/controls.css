@@ -290,8 +290,13 @@ input[type="checkbox"]:disabled {
 .icon-btn:active:not(:disabled) {
   background: var(--pressed);
 }
-.icon-btn:disabled {
+.icon-btn:disabled,
+.icon-btn[aria-disabled="true"] {
   opacity: 0.35;
+}
+.icon-btn[aria-disabled="true"]:is(:hover, :active) {
+  background: transparent;
+  color: var(--text-2);
 }
 
 /* Redesigned toggle switch and numeric input */

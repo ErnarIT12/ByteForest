@@ -1,17 +1,18 @@
 /**
- * The keys that work in the whole window. The handler and what is said about them both read
- * this one table; keys of a list, the tree or the map are handled there.
+ * The keys that work in the whole window. The handler and the hints on buttons both read this
+ * one table; keys of a list, the tree or the map are handled there.
  */
 import { useDupesSearch } from './dupesSearch';
 import { heldBy, isCovered } from './interlock';
 import { isPressed, isTypingTarget, type Chord } from './keys';
+import { useNavHistory } from './navHistory';
 import { requestQuit } from './quit';
 import { refresh } from './scanController';
 import { useAppStore } from './store';
 import { strings } from './strings';
 import { isReloadKey } from './webviewGuard';
 
-export type ShortcutId = 'up' | 'refresh' | 'quit';
+export type ShortcutId = 'back' | 'forward' | 'up' | 'refresh' | 'quit';
 
 export interface Shortcut {
   id: ShortcutId;
@@ -26,7 +27,23 @@ export interface Shortcut {
   run(): void;
 }
 
+const go = (direction: 'back' | 'forward') => () => void useNavHistory.getState().step(direction);
+
 export const SHORTCUTS: readonly Shortcut[] = [
+  {
+    id: 'back',
+    label: strings.back,
+    windows: [{ key: 'ArrowLeft', alt: true }, { key: 'BrowserBack' }],
+    mac: [{ key: '[', mod: true }, { key: 'ArrowLeft', mod: true }],
+    run: go('back'),
+  },
+  {
+    id: 'forward',
+    label: strings.forward,
+    windows: [{ key: 'ArrowRight', alt: true }, { key: 'BrowserForward' }],
+    mac: [{ key: ']', mod: true }, { key: 'ArrowRight', mod: true }],
+    run: go('forward'),
+  },
   {
     id: 'up',
     label: strings.up,
@@ -71,4 +88,11 @@ export function handleShortcut(event: KeyboardEvent): void {
   if (!found || (isCovered() && !found.always) || found.applies?.() === false) return;
   event.preventDefault();
   if (!event.repeat) found.run();
+}
+
+/** The side buttons of a mouse go back and forward. */
+export function handleMouseButton(event: MouseEvent): void {
+  if (event.button !== 3 && event.button !== 4) return;
+  event.preventDefault();
+  if (!isCovered()) go(event.button === 3 ? 'back' : 'forward')();
 }
