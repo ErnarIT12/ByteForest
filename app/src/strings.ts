@@ -743,8 +743,8 @@ export const strings = {
     `${counted(files, 'file')} in ${counted(groups, 'group')} of the same size, ${bytes} to compare`,
   dupesCandidatesNone: 'No files share an exact size with these filters.',
   dupesPhase: {
-    Partial: 'Checking file headers',
-    Full: 'Hashing duplicates',
+    Partial: 'Comparing beginnings and ends',
+    Full: 'Comparing whole files',
   },
   dupesProgressLabel: 'Files compared',
   /** The running search, shown in the status bar while another view is open. */
@@ -763,21 +763,30 @@ export const strings = {
   ) => `${phase}: ${done} of ${total} files (${bytesDone} / ${bytesTotal})`,
   dupesResultSummary: (groups: number, files: number, reclaimable: string) =>
     `${counted(groups, 'group')} · ${counted(files, 'file')} · ${reclaimable} reclaimable`,
-  dupesResultCapped: (shown: string, total: string) =>
-    `Showing top ${shown} of ${total} groups by reclaimable space.`,
+  dupesResultCapped: (shown: number, total: number) =>
+    `Showing top ${formatInt(shown)} of ${formatInt(total)} groups by reclaimable space.`,
   dupesSkippedNotice: (count: number) =>
     `${counted(count, 'file')} ${count === 1 ? 'was' : 'were'} skipped (unreadable, changed, linked, or cloud-only).`,
   dupesNoneFound: 'No duplicate files found with these filters.',
-  dupesKeepOldest: 'Keep oldest',
-  dupesKeepNewest: 'Keep newest',
-  dupesKeepShortestPath: 'Keep shortest path',
-  dupesAutoSelectLabel: 'Auto-select extra copies for cleanup',
-  dupesGroupCopies: (count: string) => `${count} copies`,
+  dupesGroups: 'Groups of equal files',
+  /** What stays of some copies: a button says it, and its menu changes it. */
+  dupesKeep: {
+    oldest: 'Keep oldest',
+    newest: 'Keep newest',
+    shortestPath: 'Keep shortest path',
+    all: 'Keep all',
+    none: 'Keep none',
+  },
+  dupesKeepSome: (kept: number, copies: number) => `Keep ${formatInt(kept)} of ${formatInt(copies)}`,
+  dupesInEveryGroup: (keep = 'Keep') => `${keep} in every group`,
+  dupesKeepOf: (keep: string, name: string) => `${keep}: ${name}`,
+  dupesKeepMenu: 'Copies to keep',
+  dupesKept: 'Kept',
+  dupesGroupCopies: (count: number, size: string) => `${formatInt(count)} copies of ${unbroken(size)}`,
   dupesGroupReclaimable: (size: string) => `${size} reclaimable`,
   dupesNoCopyStays: 'No copy stays',
   dupesHashTitle: (hash: string) => `BLAKE3: ${hash}`,
-  dupesSelectCopy: (path: string) => `Select ${path} for cleanup`,
-  dupesShowInMap: (name: string) => `Show in disk map: ${name}`,
+  dupesCopiesOf: (name: string) => `Copies of ${name}`,
 
   // View switch
   mapTitle: 'Disk map',
@@ -817,6 +826,7 @@ export const strings = {
   scanFailed: 'Scan failed',
   elevateFailed: 'Could not restart as administrator',
   dismiss: 'Dismiss',
-  showMoreRows: (next: string, remaining: string) => `Show ${next} more (${remaining} remaining)`,
+  showMoreRows: (next: number, remaining: number) =>
+    `Show ${formatInt(next)} more${remaining > next ? ` (${formatInt(remaining)} remaining)` : ''}`,
   andMore: (count: string) => `and ${count} more`,
 } as const;

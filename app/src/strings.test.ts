@@ -52,6 +52,11 @@ describe('texts that count', () => {
     expect(strings.historyDeleteBody(3)).toContain('of all 3 scans');
   });
 
+  it('says how many are left only when there are more than come next', () => {
+    expect(strings.showMoreRows(50, 1234)).toBe('Show 50 more (1,234 remaining)');
+    expect(strings.showMoreRows(7, 7)).toBe('Show 7 more');
+  });
+
   it('shortens the number of files of a running scan', () => {
     expect(strings.filesSoFar(1)).toBe('1 file');
     expect(strings.filesSoFar(1234)).toBe('1.2K files');

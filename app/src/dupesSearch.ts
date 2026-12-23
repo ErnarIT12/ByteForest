@@ -14,7 +14,7 @@ import {
   type FileCategory,
   type HashProgress,
 } from './api';
-import { DEFAULT_MIN_SIZE } from './dupesModel';
+import { DEFAULT_MIN_SIZE, type KeepRule } from './dupesModel';
 import { useAppStore } from './store';
 import { strings } from './strings';
 
@@ -49,6 +49,8 @@ interface DupesSearch extends DupesFilters {
   error: string | null;
   /** What the last finished search found; a new object per search. */
   found: { groups: number; bytes: number } | null;
+  /** The rule that was chosen last for the copies to keep. */
+  keep: KeepRule | null;
 
   /** Asks another question, which ends a search that would answer the old one. */
   change(filters: Partial<DupesFilters>): void;
@@ -73,6 +75,7 @@ export const useDupesSearch = create<DupesSearch>()((set, get) => ({
   job: null,
   error: null,
   found: null,
+  keep: null,
 
   change: (filters) => {
     const { job } = get();

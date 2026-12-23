@@ -161,7 +161,7 @@ export function FileTable({ scanId, found, live, onOpen }: {
           rows.continueAt(limit);
           useFileSearch.setState({ rows: limit + PAGE_SIZE });
         }}>
-          {strings.showMoreRows(formatInt(Math.min(PAGE_SIZE, remaining)), formatInt(remaining))}
+          {strings.showMoreRows(Math.min(PAGE_SIZE, remaining), remaining)}
         </button>
       ) : note && <p className="files-end">{note}</p>}
     </div>

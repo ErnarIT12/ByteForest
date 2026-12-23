@@ -8,6 +8,7 @@ export {
   ArrowUp,
   Box,
   Check,
+  ChevronDown,
   ChevronRight,
   CircleAlert,
   ClipboardCopy,
