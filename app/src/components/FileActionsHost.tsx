@@ -5,20 +5,17 @@ import { useDiscardPile } from '../discardPile';
 import { useFileActions } from '../fileActions';
 import { formatBytes, formatInt } from '../format';
 import { useNotices } from '../hooks/useNotices';
-import { shortenPath } from '../names';
 import { canChangeDisk } from '../snapshotsModel';
 import { useAppStore } from '../store';
 import { strings } from '../strings';
 import { ConfirmDialog } from './ConfirmDialog';
 import { ContextMenu } from './ContextMenu';
-import { FileName } from './FileName';
+import { FileName, PathText } from './FileName';
 import { LastCopiesNote, UnseenNote, UnseenNotes } from './MoveNotes';
 import './contextMenu.css';
 
 /** Items a confirmation names one by one; the others are counted. */
 const NAMED = 5;
-/** Characters of a path that fit beside its size in the dialog. */
-const PATH_LENGTH = 44;
 
 /** Renders the context menu, the trash confirmation and the feedback line of file actions. */
 export function FileActionsHost() {
@@ -115,9 +112,7 @@ function LargestItems({ items }: { items: readonly DiscardItem[] }) {
     <ul className="modal-items">
       {largest(items, NAMED).map((item) => (
         <li key={item.id}>
-          <span className="modal-item-path" title={item.path}>
-            <FileName text={shortenPath(item.path, PATH_LENGTH)} />
-          </span>
+          <span title={item.path}><PathText path={item.path} /></span>
           <span>{formatBytes(item.size)}</span>
         </li>
       ))}
