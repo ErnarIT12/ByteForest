@@ -1,9 +1,12 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-const api = vi.hoisted(() => ({ nodeDetails: vi.fn(), revealNodeInFileManager: vi.fn() }));
+const api = vi.hoisted(() => ({
+  nodeDetails: vi.fn(), revealNodeInFileManager: vi.fn(), openTrash: vi.fn(), listDrives: vi.fn(),
+}));
 vi.mock('./api', async (importOriginal) => ({ ...(await importOriginal<object>()), ...api }));
 
-import { openMenuOn, useFileActions } from './fileActions';
+import { refreshDrives, refreshDrivesOnReturn } from './drives';
+import { openMenuOn, showTrash, useFileActions } from './fileActions';
 import { useAppStore } from './store';
 
 const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
@@ -44,5 +47,25 @@ describe('reveal', () => {
     await settle();
     expect(api.revealNodeInFileManager).toHaveBeenCalledWith(1, 7);
     expect(useFileActions.getState().notice).toBe('scan results have changed');
+  });
+});
+
+describe('showTrash', () => {
+  it('reads the drives again on the way back, because the bin may have been emptied', async () => {
+    api.listDrives.mockResolvedValue([]);
+    api.openTrash.mockResolvedValue(undefined);
+    await refreshDrives();
+    showTrash();
+    refreshDrivesOnReturn();
+    await settle();
+    expect(api.openTrash).toHaveBeenCalledTimes(1);
+    expect(api.listDrives).toHaveBeenCalledTimes(2);
+  });
+
+  it('tells why the bin could not be shown', async () => {
+    api.openTrash.mockRejectedValue('no file manager');
+    showTrash();
+    await settle();
+    expect(useFileActions.getState().notice).toBe('no file manager');
   });
 });

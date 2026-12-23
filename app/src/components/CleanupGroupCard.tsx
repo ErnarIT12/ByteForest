@@ -3,7 +3,7 @@ import type { CleanupGroup, CleanupItem } from '../api';
 import { idsOf, ruleText } from '../cleanupModel';
 import { useSuggestions } from '../cleanupSuggestions';
 import { setQueued, showInTree, useDiscardPile } from '../discardPile';
-import { openMenuOn } from '../fileActions';
+import { openMenuOn, showTrash } from '../fileActions';
 import { formatBytes, formatFiletime, formatInt } from '../format';
 import { useRangePick } from '../hooks/useRangePick';
 import { useRowKeys } from '../hooks/useRowKeys';
@@ -163,6 +163,9 @@ export function CleanupGroupCard({ group, scanId, open, readOnly }: {
       <div className="suggestion-text">
         <p>{text}</p>
         {how && <p className="suggestion-how"><WithCode text={how} /></p>}
+        {group.rule === 'recycle_bin' && (
+          <button type="button" className="btn" onClick={showTrash}>{strings.openTrash(isMac)}</button>
+        )}
       </div>
       {open && <SuggestionItems id={items} group={group} scanId={scanId} title={title} canPick={canPick} />}
     </li>

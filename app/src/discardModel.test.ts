@@ -71,21 +71,22 @@ describe('outcomeText', () => {
   const failed = [{ id: 6, name: 'n6', error: 'in use' }];
 
   it('says what was moved and what was not', () => {
-    expect(outcomeText({ ...outcome, moved: 1, bytes: 1024 })).toBe('Moved 1 item (1.0 KB).');
-    expect(outcomeText({ ...outcome, moved: 2, bytes: 1024, failed }))
-      .toBe("Moved 2 items (1.0 KB). 1 couldn't be moved.");
-    expect(outcomeText({ ...outcome, failed })).toBe("Nothing was moved. 1 couldn't be moved.");
+    expect(outcomeText({ ...outcome, moved: 1, bytes: 1024 }, false))
+      .toBe('Moved 1 item (1.0 KB) to the Recycle Bin. The space is free once it is emptied.');
+    expect(outcomeText({ ...outcome, moved: 2, bytes: 1024, failed }, true))
+      .toBe("Moved 2 items (1.0 KB) to the Trash. The space is free once it is emptied. 1 couldn't be moved.");
+    expect(outcomeText({ ...outcome, failed }, false)).toBe("Nothing was moved. 1 couldn't be moved.");
   });
 
   it('says that a stopped batch left the rest selected', () => {
-    expect(outcomeText({ ...outcome, moved: 1, bytes: 1024, stopped: true }))
-      .toBe('Stopped. Moved 1 item (1.0 KB). The rest is still selected.');
-    expect(outcomeText({ ...outcome, stopped: true }))
+    expect(outcomeText({ ...outcome, moved: 1, bytes: 1024, stopped: true }, true))
+      .toBe('Stopped. Moved 1 item (1.0 KB) to the Trash. The space is free once it is emptied. The rest is still selected.');
+    expect(outcomeText({ ...outcome, stopped: true }, true))
       .toBe('Stopped. Nothing was moved. The rest is still selected.');
   });
 
   it('gives the reason when nothing could start', () => {
-    expect(outcomeText({ ...outcome, error: 'no scan yet' }))
+    expect(outcomeText({ ...outcome, error: 'no scan yet' }, false))
       .toBe('Could not move the items: no scan yet');
   });
 });

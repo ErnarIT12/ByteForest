@@ -111,6 +111,7 @@ p.move-note.danger {
 }
 .suggestion-text { display: grid; gap: 4px; padding-left: 24px; }
 .suggestion-how { color: var(--text); }
+.suggestion-text > .btn { justify-self: start; margin-top: 4px; }
 .suggestion-how code {
   padding: 1px 4px;
   border-radius: var(--radius-sm);
@@ -206,6 +207,7 @@ p.move-note.danger {
   border-top: 1px solid var(--border);
 }
 .queue > footer > p { font-variant-numeric: tabular-nums; }
+.queue-actions { display: flex; flex-wrap: wrap; gap: 8px; }
 
 /* How much is free now and will be; on the bar, what stays beside what goes */
 .forecast { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; margin-bottom: 4px; }
