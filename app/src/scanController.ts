@@ -13,8 +13,8 @@ import {
   startScan,
 } from './api';
 import { driveLetterOf, isAcceptableStartupTarget, isDeclined } from './elevation';
+import { scanTargetFor } from './scanTargets';
 import { acceptEvent, useAppStore } from './store';
-
 import { strings } from './strings';
 
 export async function chooseFolderAndScan(): Promise<void> {
@@ -44,6 +44,19 @@ export async function runScan(target: string): Promise<void> {
   } catch (e) {
     if (request === requestSeq) useAppStore.getState().scanFailedToStart(String(e));
   }
+}
+
+/**
+ * What a click on a location does. Its live result goes on screen without a new scan, a scan
+ * of it that runs is left alone, and anything else is scanned.
+ */
+export function openLocation(value: string): void {
+  const target = scanTargetFor(value);
+  const { resultTarget, resultSource, scanning, scanTarget } = useAppStore.getState();
+  const shown = resultTarget === target && resultSource.kind === 'live';
+  useAppStore.getState().setTarget(value);
+  if (shown) useAppStore.setState({ resultView: 'map' });
+  else if (!scanning || scanTarget !== target) void runScan(target);
 }
 
 /** Asks the back end to stop the running scan; the outcome arrives as a "cancelled" error. */

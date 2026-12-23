@@ -252,6 +252,13 @@ function finishedGate(gate: ScanGate, id: number): ScanGate {
   return { ...gate, lastKnown: Math.max(gate.lastKnown, id) };
 }
 
+/** A new scan of the shown location goes on where the user works; any other one opens the map. */
+function viewAfterScan({ resultView, resultTarget, scanTarget }: AppState): AppState['resultView'] {
+  if (resultView === 'settings') return resultView;
+  const working = resultView === 'files' || resultView === 'dupes' || resultView === 'cleanup';
+  return working && resultTarget === scanTarget ? resultView : 'map';
+}
+
 /**
  * The state patch shared by single and batch removals: smaller totals, a focus that leaves
  * removed folders, and a bumped generation so views drop their caches.
@@ -372,6 +379,7 @@ export const useAppStore = create<AppStore>()((set, get) => ({
       root: d.root,
       rootId: d.root.id,
       resultTarget: s.scanTarget,
+      target: s.scanTarget === null ? s.target : locationOf(s.scanTarget),
       resultScanId: d.scan_id,
       resultSource: { kind: 'live' },
       generation: s.generation + 1,
@@ -382,7 +390,7 @@ export const useAppStore = create<AppStore>()((set, get) => ({
       selectedId: null,
       reveal: null,
       invalidation: null,
-      resultView: 'map',
+      resultView: viewAfterScan(s),
       searchPreset: null,
       dupesPreset: null,
     });

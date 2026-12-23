@@ -5,8 +5,8 @@ import { useDiscardSync } from '../hooks/useDiscardSync';
 import { setSidebarCollapsed, useSidebarCollapsed } from '../hooks/useSidebarCollapsed';
 import { useMediaQuery } from '../hooks/useMediaQuery';
 import { watchAutoSnapshots } from '../autoSnapshots';
-import { chooseFolderAndScan, runScan } from '../scanController';
-import { folderLabel, scanTargetFor } from '../scanTargets';
+import { chooseFolderAndScan, openLocation } from '../scanController';
+import { folderLabel } from '../scanTargets';
 import { DRIVE_WARN_PCT } from '../overviewModel';
 import { useAppStore } from '../store';
 import { strings } from '../strings';
@@ -194,11 +194,6 @@ export function Sidebar() {
 
   useEffect(() => watchAutoSnapshots(), []);
 
-  const choose = (value: string) => {
-    useAppStore.getState().setTarget(value);
-    void runScan(scanTargetFor(value));
-  };
-
   const locations = useMemo<Location[]>(() => {
     const items: Location[] = [
       ...(drives ?? []).map(driveLocation),
@@ -253,7 +248,7 @@ export function Sidebar() {
           ) : locations.length === 0 && !isMac ? (
             <p className="sidebar-note">{strings.noDrives}</p>
           ) : (
-            <LocationList locations={locations} target={target} onChoose={choose} />
+            <LocationList locations={locations} target={target} onChoose={openLocation} />
           )}
           <button type="button" className="sidebar-item sidebar-action" title={strings.chooseFolder}
             onClick={chooseFolderAndScan}>
