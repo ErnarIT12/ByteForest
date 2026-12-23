@@ -161,6 +161,12 @@ export function findFiles(): void {
   });
 }
 
+/** Opens the screen for everything that has `name` in its name. */
+export function openFilesNamed(name: string, kind: SearchKind): void {
+  useFileSearch.setState({ ...NO_FILTERS, kind, name, sort: 'size_desc' });
+  useAppStore.setState({ resultView: 'files' });
+}
+
 /** Opens the screen for what is in `folder`, which can be the root of the scan. */
 export function openFilesIn(
   folder: { id: number; name: string },

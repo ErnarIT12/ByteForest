@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import type { SettingsSectionId } from '../settingsModel';
 import { strings } from '../strings';
+import { openView } from '../views';
 import { useReducedMotion } from './useSettings';
 
 export const NAV_ITEMS: readonly { id: SettingsSectionId; label: string }[] = [
@@ -11,6 +12,19 @@ export const NAV_ITEMS: readonly { id: SettingsSectionId; label: string }[] = [
   { id: 'cleanup', label: strings.settingsSectionCleanup },
   { id: 'about', label: strings.settingsSectionAbout },
 ];
+
+/** Puts a section at the top of the screen and the focus on its heading. */
+function showSection(id: SettingsSectionId, behavior: ScrollBehavior): void {
+  const section = document.getElementById(`settings-${id}`);
+  section?.querySelector('h2')?.focus({ preventScroll: true });
+  section?.scrollIntoView({ behavior, block: 'start' });
+}
+
+/** Opens the Settings at a section. */
+export function openSettings(id: SettingsSectionId): void {
+  openView('settings');
+  requestAnimationFrame(() => showSection(id, 'auto'));
+}
 
 export function useSettingsNavigation() {
   const reducedMotion = useReducedMotion();
@@ -50,9 +64,7 @@ export function useSettingsNavigation() {
 
   const jumpTo = (id: SettingsSectionId) => {
     setActive(id);
-    const target = document.getElementById(`settings-${id}`);
-    target?.querySelector('h2')?.focus({ preventScroll: true });
-    target?.scrollIntoView({ behavior: reducedMotion ? 'auto' : 'smooth', block: 'start' });
+    showSection(id, reducedMotion ? 'auto' : 'smooth');
   };
 
   return { active, scrollRef, jumpTo };

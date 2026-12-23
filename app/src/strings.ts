@@ -10,6 +10,7 @@ export const strings = {
   cancel: 'Cancel',
   close: 'Close',
   scanAria: 'Scan the selected drive',
+  cancelScan: 'Cancel scan',
   cancelAria: 'Cancel the running scan',
   phase: {
     Reading: 'Reading MFT',
@@ -131,6 +132,30 @@ export const strings = {
   shortcutEnds: 'First or last row',
   shortcutSelect: 'Select a row',
   shortcutSelectRange: 'Select all rows up to this one',
+  paletteTitle: 'Command palette',
+  paletteOpen: 'Search',
+  paletteHint: 'Search views, actions, locations and files',
+  paletteViews: 'Go to',
+  paletteActions: 'Actions',
+  paletteSelected: (name: string) => `Selected: ${name}`,
+  paletteSettings: (section: string) => `Settings: ${section}`,
+  paletteTheme: (name: string) => `Theme: ${name}`,
+  paletteMap: (view: string) => `Disk map: ${view}`,
+  paletteColors: (mode: string) => `Map colors: ${mode}`,
+  paletteAll: (count: string, folders: boolean) =>
+    ['Show all', count, folders ? 'folders' : 'files'].filter(Boolean).join(' '),
+  paletteNone: (text: string) => `Nothing found for “${text}”`,
+  paletteCount: (count: string, one: boolean) => `${count} ${one ? 'result' : 'results'}`,
+  /** Other words that find a section of the Settings, or a theme. */
+  settingsWords: {
+    appearance: 'theme accent background palette density scale size motion',
+    scanning: 'administrator exclude folders names',
+    snapshots: 'automatic history keep',
+    overview: 'interval pause processes',
+    cleanup: 'confirm delete trash recycle bin',
+    about: 'version license logs data shortcuts quit',
+  },
+  themeWords: { dark: 'dark night', light: 'light bright', system: 'automatic default' },
   /** How the keys are written that have no sign of their own. */
   keyNames: {
     ' ': 'Space',

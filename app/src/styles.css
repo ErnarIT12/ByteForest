@@ -450,14 +450,23 @@ main:focus-visible {
   white-space: nowrap;
 }
 .topbar .btn:not(.primary) { background: var(--surface-raised); }
+.palette-button { flex: none; }
+/* No window controls follow it on a Mac. */
+.palette-button:last-child { margin-inline-end: 12px; }
+.palette-button kbd { color: var(--text-2); font: 400 0.75rem var(--mono); }
 @media (max-width: 1100px) {
   .topbar-target { max-width: 160px; }
   .topbar .last-scan { display: none; }
+}
+@media (max-width: 1200px) {
+  .palette-button kbd { display: none; }
 }
 @media (max-width: 1080px) {
   .topbar { gap: 8px; padding-inline-start: 16px; }
   .caption-space { min-width: 0; }
   .topbar-controls .fast-scan-button { display: none; }
+  .topbar .palette-button { min-width: 0; padding: 0 var(--space-2); }
+  .palette-button > span { display: none; }
   .topbar .progress-text { white-space: normal; line-height: 1.1; }
   .caption-buttons button { width: 36px; }
 }

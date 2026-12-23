@@ -4,6 +4,7 @@ import { useAppStore } from '../store';
 import { strings } from '../strings';
 import { FastScanButton } from './FastScanButton';
 import { HistoryButtons } from './HistoryButtons';
+import { PaletteButton } from './PaletteButton';
 import { ScanButton } from './ScanButton';
 import { ScanProgressText } from './ScanProgressText';
 
@@ -60,6 +61,7 @@ export function TopBar() {
         </div>
       ) : null}
       <div className="caption-space" data-tauri-drag-region />
+      <PaletteButton />
       {!isMac && <WindowControls />}
     </header>
   );

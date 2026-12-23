@@ -14,6 +14,7 @@ import { useFileActions } from './fileActions';
 import { coverWindow } from './interlock';
 import { chordText } from './keys';
 import { useNavHistory } from './navHistory';
+import { usePalette } from './paletteModel';
 import { SHORTCUTS, handleMouseButton, handleShortcut, shortcut } from './shortcuts';
 import { useAppStore } from './store';
 import { strings } from './strings';
@@ -133,6 +134,19 @@ describe('a shortcut', () => {
     }
     expect([app().resultView, app().focusId]).toEqual(['map', 2]);
     expect(api.quitApp).not.toHaveBeenCalled();
+  });
+
+  it('opens the palette, also from a text field, but not while a word is composed there', () => {
+    const isOpen = () => usePalette.getState().open;
+    press({ key: 'k', ctrlKey: true, isComposing: true, ...inField });
+    expect(isOpen()).toBe(false);
+    expect(press({ key: 'k', ctrlKey: true, ...inField })).toBe(true);
+    expect(isOpen()).toBe(true);
+    usePalette.setState({ open: false });
+    const uncover = coverWindow();
+    press({ key: 'k', ctrlKey: true });
+    uncover();
+    expect(isOpen()).toBe(false);
   });
 
   it('is nothing while a dialog or a menu is open', () => {
