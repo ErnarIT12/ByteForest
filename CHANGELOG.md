@@ -44,7 +44,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - The inspector keeps what can be done with the selected item in sight, however low the window is: **Add to cleanup**, **Move to Recycle Bin…** and a menu with everything else at the bottom, name, size, path and share at the top. It also says how many files and folders a folder contains, lists its file types by size and does not go blank while the next item loads.
 - Below the expanded map a bar shows the selected item with the same actions.
 - The folder tree has more room: the switch above it is there only while two scans are compared. Messages about what was done appear at the lower edge of the window, where they cover no buttons.
-- However deep a folder is, its name has room in the folder tree. The arrows that open a folder are larger and so easier to hit.
+- However deep a folder is and however narrow the panel, its name has room in the folder tree. The other columns step back for it one after the other; while comparing, the change stays the longest. The arrows that open a folder are larger and so easier to hit.
 - A long path above the map no longer shrinks to unreadable stubs: it shows the scanned location, a menu with the folders in between, and the last two. The button that expands the map stands beside it, so the controls take one row less in a small window.
 - The scanned location goes by its short name, such as `C: System` or `Downloads`, in the heading, above the map and in the folder tree. The full path is in the tooltip.
 - The menu of a folder has **Export report…** as well.

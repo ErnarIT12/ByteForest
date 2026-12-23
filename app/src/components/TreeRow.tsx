@@ -95,7 +95,7 @@ export const TreeRow = memo(function TreeRow({
         </span>
         {queued && <Icon icon={Trash2} className="queued-mark" label={strings.inDiscardPile} />}
       </div>
-      <div className="cell num">{formatBytes(node.size)}</div>
+      <div className="cell num col-size">{formatBytes(node.size)}</div>
       {showDelta && (
         <div className="cell num col-delta">
           {change && <span className={`delta ${change.tone}`}>{change.text}</span>}

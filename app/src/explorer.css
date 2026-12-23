@@ -97,12 +97,11 @@
   min-height: 0;
   background: var(--surface);
   container-type: inline-size;
-  --tree-cols: minmax(7.75rem, 1fr) 5.5rem 5.5rem 3.75rem 7.25rem;
 }
+/* Every column has its width, and the name all that is left. */
 .tree-header,
 .tree-row {
-  display: grid;
-  grid-template-columns: var(--tree-cols);
+  display: flex;
   align-items: center;
 }
 .tree-header {
@@ -151,7 +150,9 @@
   color: var(--text-3);
 }
 .cell {
-  min-width: 0;
+  flex: none;
+  box-sizing: border-box;
+  width: 5.5rem;
   padding: 0 8px;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -165,7 +166,11 @@
 .cell.date {
   color: var(--text-2);
 }
+.cell.col-files { width: 3.75rem; }
+.cell.col-modified { width: 7.25rem; }
 .cell.name {
+  flex: 1;
+  min-width: 0;
   display: flex;
   align-items: center;
   gap: 8px;
@@ -234,39 +239,16 @@ span.kind-icon { display: grid; }
   font-variant-numeric: tabular-nums;
 }
 
-/* Comparing with a snapshot adds a change column after the size. */
-.tree-panel.comparing {
-  --tree-cols: minmax(7.75rem, 1fr) 5.5rem 5.5rem 5.5rem 3.75rem 7.25rem;
-}
-
-@container tree (max-width: 35rem) {
-  .tree-panel :is(.tree-row, .tree-header) {
-    --tree-cols: minmax(7.75rem, 1fr) 5.5rem 5.5rem 3.75rem;
-  }
-  .tree-panel.comparing :is(.tree-row, .tree-header) {
-    --tree-cols: minmax(7.75rem, 1fr) 5.5rem 5.5rem 5.5rem 3.75rem;
-  }
-  .col-modified {
-    display: none;
-  }
-}
+/* A column is there only while names have enough room beside it. Comparing with a snapshot adds
+   one for the change, which is worth more than all the others. */
+@container tree (max-width: 40rem) { .comparing .col-modified { display: none; } }
+@container tree (max-width: 35rem) { .cell.col-modified { display: none; } }
+@container tree (max-width: 33rem) { .comparing .col-files { display: none; } }
 @container tree (max-width: 27.5rem) {
-  .tree-panel :is(.tree-row, .tree-header) {
-    --tree-cols: minmax(4.5rem, 1fr) 5.5rem 5.25rem;
-  }
-  .tree-panel.comparing :is(.tree-row, .tree-header) {
-    --tree-cols: minmax(4.5rem, 1fr) 5.5rem 5.5rem 5.25rem;
-  }
-  .col-files {
-    display: none;
-  }
+  .cell.col-files, .comparing .percent { display: none; }
 }
-/* Where not all of it fits, what changed is worth more than the share. */
-@container tree (max-width: 23rem) {
-  .tree-panel.comparing .percent { display: none; }
-  .tree-panel.comparing :is(.tree-row, .tree-header) {
-    --tree-cols: minmax(4.5rem, 1fr) 5.5rem 5.5rem;
-  }
+@container tree (max-width: 17.5rem) {
+  .cell.percent, .comparing .col-size { display: none; }
 }
 
 /* Splitter */
