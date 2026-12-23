@@ -258,7 +258,10 @@ export const strings = {
   ofView: 'of view',
   folder: 'Folder',
   file: 'File',
-  treemapEmpty: 'This folder is empty',
+  mapNothing: 'Nothing here takes up space',
+  mapAllSmall: 'Everything here is too small to show',
+  /** After the name of an item. */
+  mapTooSmall: 'is too small to show here',
 
   // Sunburst
   sunburstLabel: 'Sunburst chart of the focused folder',

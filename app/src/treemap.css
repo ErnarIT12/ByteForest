@@ -102,6 +102,24 @@ button.crumb:is(:hover, [aria-expanded="true"]) {
   pointer-events: none;
 }
 
+/* The selected item when it is not drawn */
+.map-chip {
+  position: absolute;
+  inset: auto auto 12px 12px;
+  display: flex;
+  gap: 4px;
+  max-width: calc(100% - 24px);
+  padding: 4px 8px;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius);
+  background: var(--surface);
+  color: var(--text);
+  font-size: 0.75rem;
+  white-space: nowrap;
+  pointer-events: none;
+}
+.map-chip-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; font-weight: 500; }
+
 /* What is under the pointer. The box is placed in the window, so the map does not cut it. */
 .tooltip {
   position: fixed;

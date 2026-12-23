@@ -1,17 +1,41 @@
 import type { ReactNode, Ref } from 'react';
 import { formatBytes } from '../format';
 import type { useMapInput } from '../hooks/useMapInput';
+import { useAppStore } from '../store';
 import { strings } from '../strings';
+import { FileName } from './FileName';
 import type { DrawingSize } from './MapLayers';
 import { MapTooltip, type TooltipSubject } from './MapTooltip';
 
+/** Why something, or everything, is not to be seen. */
+export function MapNote({ failed, empty, bytes, sought }: {
+  failed: string | null;
+  /** Nothing is drawn. */
+  empty: boolean;
+  /** Size of the open folder. */
+  bytes: number;
+  /** Name of the selected item if it is not drawn. */
+  sought?: string;
+}) {
+  if (failed) return <div className="treemap-note">{failed}</div>;
+  if (sought) return (
+    <div className="map-chip">
+      <span className="map-chip-name"><FileName text={sought} /></span> {strings.mapTooSmall}
+    </div>
+  );
+  return empty && <div className="treemap-note">{bytes > 0 ? strings.mapAllSmall : strings.mapNothing}</div>;
+}
+
 /** What both maps have around their drawing: the keyboard focus, what is said about them and the tooltip. */
 export function MapFrame({
-  ref, label, kind, size, input: { hover, props }, selected, hovered, viewSize, keepMiddle, note, children,
+  ref, label, kind, folderId, size, input: { hover, props }, selected, hovered, viewSize, keepMiddle, empty, failed,
+  children,
 }: {
   ref: Ref<HTMLDivElement>;
   label: string;
   kind: string;
+  /** The folder that is drawn. */
+  folderId: number | undefined;
   /** Size of the drawing, null while there is none. */
   size: DrawingSize | null;
   input: ReturnType<typeof useMapInput>;
@@ -22,10 +46,15 @@ export function MapFrame({
   viewSize: number;
   /** The middle has something to read that the tooltip is not to hide. */
   keepMiddle?: boolean;
-  /** Text in the middle: why there is nothing to see. */
-  note: string | null;
+  /** There is nothing in the drawing. */
+  empty: boolean;
+  /** Why there is no drawing. */
+  failed: string | null;
   children: ReactNode;
 }) {
+  /** What a list opened here. It lies in the open folder, so if it is not drawn, it is too small. */
+  const sought = useAppStore(({ reveal, selectedId, focusId }) =>
+    (focusId === folderId && reveal?.path.at(-1) === selectedId ? reveal?.filename : undefined));
   return (
     <div
       ref={ref}
@@ -47,7 +76,7 @@ export function MapFrame({
             formatBytes(selected.size),
           )}
       </div>
-      {note && <div className="treemap-note">{note}</div>}
+      <MapNote failed={failed} empty={empty} bytes={viewSize} sought={selected ? undefined : sought} />
       {hover && hovered && (
         <MapTooltip subject={hovered} hover={hover} viewSize={viewSize} keepMiddle={keepMiddle} />
       )}

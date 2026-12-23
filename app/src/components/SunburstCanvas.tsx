@@ -118,13 +118,15 @@ export function SunburstCanvas() {
       ref={frame}
       label={strings.sunburstLabel}
       kind={strings.sunburstRoleDescription}
+      folderId={layout?.root.id}
       size={layout}
       input={input}
       selected={layout?.arcs[selected] ?? null}
       hovered={layout?.arcs[hovered] ?? null}
       viewSize={layout?.root.size ?? 0}
       keepMiddle
-      note={failed ?? (layout?.arcs.length === 0 ? strings.treemapEmpty : null)}
+      empty={layout?.arcs.length === 0}
+      failed={failed}
     >
       <MapLayers size={layout} paint={paint} marks={marks} />
     </MapFrame>
