@@ -30,6 +30,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - Backspace goes up only while the map is open. In other views it moved the hidden map, and on the sunburst it went up two folders at once.
 - **Changes** lists what shrank and what is gone, not only what grew, the biggest change first. After freeing space it used to say that nothing had changed. A click on something that is gone opens the folder it was in. `byteforest scan --diff` prints the same list.
 - A comparison started in Scan history appears at the top of that screen. It used to be added below the list of scans, out of sight. On the map, **Changes** takes the whole column; in a small window not one row had room.
+- Scan history shows how large every scan was. The number beside a saved scan used to be the size of its file.
 - The command line writes paths the way the system does. On macOS and Linux it joined them with `\`.
 - After a cancelled or failed scan the previous result stays usable: its items can be moved, compared and checked for duplicates again, and a snapshot comparison stays open. Cancelling at the last moment no longer replaces the result after all, and the shown location is selected again.
 - While a scan runs, the shown items can still be collected for cleanup. Moving them waits for the end of the scan, and the menu, the inspector and Cleanup say so.

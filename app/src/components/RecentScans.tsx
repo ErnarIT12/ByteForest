@@ -15,6 +15,7 @@ import {
   formatUnixMsFull,
   limitSnapshotRows,
   groupSnapshots,
+  snapshotSize,
 } from '../snapshotsModel';
 import { useAppStore } from '../store';
 import { strings } from '../strings';
@@ -104,11 +105,11 @@ export function RecentScans({ rail, detailed }: Props) {
                     return (
                       <li key={snap.id} className="snapshot-row">
                         <button type="button" className="snapshot-open" disabled={!canOpen}
-                          title={`${when}\n${group.target}\n${formatInt(snap.node_count)} items`}
+                          title={`${when}\n${group.target}\n${strings.itemCount(formatInt(snap.node_count), snap.node_count === 1)}`}
                           aria-label={strings.snapshotOpenAria(group.label, when)}
                           onClick={() => void openAutoSnapshot(snap.id)}>
                           <span className="snapshot-when">{detailed ? when : formatRelativeTime(snap.created_unix_ms, now)}</span>
-                          <span className="snapshot-size">{formatBytes(snap.bytes_on_disk)}</span>
+                          <span className="snapshot-size">{snapshotSize(snap)}</span>
                         </button>
                         {detailed && <button type="button" className="btn" disabled={compareReason(snap) !== null}
                           title={compareReason(snap) ?? 'Compare with the current scan'}

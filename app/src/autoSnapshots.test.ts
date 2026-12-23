@@ -13,7 +13,7 @@ const snap = (id: string): api.AutoSnapshot => ({
   label: 'C:',
   created_unix_ms: 1000,
   node_count: 10,
-  bytes_on_disk: 128,
+  bytes: 128,
 });
 
 const flush = () => new Promise((r) => setTimeout(r, 0));

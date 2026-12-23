@@ -6,7 +6,9 @@
 //! by [`is_valid_snapshot_id`] and resolved inside the auto folder by [`resolve_id`], so a
 //! crafted id can neither leave that folder nor reach a file that is not a `.bfsnap`.
 
+use std::collections::HashMap;
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 
 use bf_core::{NodeView, Tree, read_snapshot_header};
@@ -15,9 +17,11 @@ use tauri::{AppHandle, Emitter, Manager, State};
 
 use crate::commands::{
     current_source, current_tree, file_name_part_ascii, install_baseline, load_baseline,
-    read_snapshot_file, replace_result, unix_ms_now, utc_stamp, write_snapshot_file,
+    read_snapshot_file, read_snapshot_file_total, replace_result, unix_ms_now, utc_stamp,
+    write_snapshot_file,
 };
 use crate::dto::{BaselineInfo, SourceDto};
+use crate::scan_log::{self, ScanRecord};
 use crate::state::{AppState, CompletedScan, Source};
 
 /// Event sent after the list of automatic snapshots changed.
@@ -39,7 +43,8 @@ pub struct AutoSnapshot {
     pub label: String,
     pub created_unix_ms: i64,
     pub node_count: u32,
-    pub bytes_on_disk: u64,
+    /// Total size of the scan; `None` until the snapshot was read for it.
+    pub bytes: Option<u64>,
 }
 
 /// Result of `open_snapshot`: like `scan://done`, for a result loaded from a file.
@@ -176,11 +181,62 @@ pub fn list_dir(dir: &Path) -> Vec<AutoSnapshot> {
             label: header.label,
             created_unix_ms: header.created_unix_ms,
             node_count: header.node_count,
-            bytes_on_disk: meta.len(),
+            bytes: None,
         });
     }
     found.sort_by(|a, b| (b.created_unix_ms, &b.id).cmp(&(a.created_unix_ms, &a.id)));
     found
+}
+
+/// The log of the scans saved in `dir`; it lies beside that folder.
+fn log_path(dir: &Path) -> PathBuf {
+    dir.with_file_name("scans.json")
+}
+
+/// [`list_dir`] with the sizes that the log knows.
+fn list_with_sizes(dir: &Path) -> Vec<AutoSnapshot> {
+    let records = scan_log::load(&log_path(dir)).unwrap_or_else(|e| {
+        tracing::warn!("cannot read the log of scans: {e}");
+        Vec::new()
+    });
+    let sizes: HashMap<&str, u64> = records
+        .iter()
+        .map(|record| (record.snapshot.as_str(), record.total.size))
+        .collect();
+    let mut list = list_dir(dir);
+    for snapshot in &mut list {
+        snapshot.bytes = sizes.get(snapshot.id.as_str()).copied();
+    }
+    list
+}
+
+/// Reads the snapshots whose size the log does not know: they were saved before there was
+/// one. Returns whether it knows more now.
+fn add_missing_sizes(dir: &Path) -> bool {
+    let mut found = Vec::new();
+    for snapshot in list_with_sizes(dir) {
+        if snapshot.bytes.is_some() {
+            continue;
+        }
+        let read = resolve_id(dir, &snapshot.id).and_then(|path| read_snapshot_file_total(&path));
+        match read {
+            Ok((header, total)) => found.push(ScanRecord {
+                snapshot: snapshot.id,
+                target: header.label,
+                finished_unix_ms: header.created_unix_ms,
+                total,
+            }),
+            Err(e) => tracing::warn!("cannot add up snapshot {}: {e}", snapshot.id),
+        }
+    }
+    !found.is_empty() && log_scans(dir, found)
+}
+
+/// Records what the scans saved in `dir` came to. A failure is only logged.
+fn log_scans(dir: &Path, records: Vec<ScanRecord>) -> bool {
+    scan_log::add(&log_path(dir), records, |id| dir.join(id).is_file())
+        .inspect_err(|e| tracing::warn!("cannot write the log of scans: {e}"))
+        .is_ok()
 }
 
 /// Deletes all but the newest `keep` snapshots of `dir` (across every target) and returns
@@ -204,8 +260,15 @@ pub fn apply_retention(dir: &Path, keep: usize) -> Vec<String> {
 fn save_into(dir: &Path, tree: &Tree, target: &str, keep: usize) -> Result<(), String> {
     std::fs::create_dir_all(dir).map_err(|e| format!("cannot create {}: {e}", dir.display()))?;
     let created = unix_ms_now();
-    let path = dir.join(auto_snapshot_name(target, created));
-    write_snapshot_file(tree, target, created, &path)?;
+    let id = auto_snapshot_name(target, created);
+    write_snapshot_file(tree, target, created, &dir.join(&id))?;
+    let record = ScanRecord {
+        snapshot: id,
+        target: target.to_owned(),
+        finished_unix_ms: created,
+        total: tree.total(tree.root()),
+    };
+    log_scans(dir, vec![record]);
     apply_retention(dir, keep);
     Ok(())
 }
@@ -229,13 +292,27 @@ pub fn spawn_auto_save(app: AppHandle, tree: Arc<Tree>, target: String, keep: us
 
 // ---------------------------------------------------------------- commands
 
-/// The saved automatic snapshots, newest first.
+/// Set once this run of the app went through the snapshots without a known size.
+static SIZES_READ: AtomicBool = AtomicBool::new(false);
+
+/// The saved automatic snapshots, newest first. Sizes that are not known yet are read in the
+/// background, after which the list is announced as changed.
 #[tauri::command]
 pub async fn list_auto_snapshots(app: AppHandle) -> Result<Vec<AutoSnapshot>, String> {
     let dir = auto_dir(&app)?;
-    tauri::async_runtime::spawn_blocking(move || list_dir(&dir))
+    let listed = dir.clone();
+    let list = tauri::async_runtime::spawn_blocking(move || list_with_sizes(&listed))
         .await
-        .map_err(|e| e.to_string())
+        .map_err(|e| e.to_string())?;
+    let unknown = list.iter().any(|snapshot| snapshot.bytes.is_none());
+    if unknown && !SIZES_READ.swap(true, Ordering::Relaxed) {
+        std::thread::spawn(move || {
+            if add_missing_sizes(&dir) {
+                let _ = app.emit(SNAPSHOTS_CHANGED, ());
+            }
+        });
+    }
+    Ok(list)
 }
 
 /// Replaces the current result with the snapshot `id`, read-only. Refused while a scan runs.
@@ -326,7 +403,11 @@ pub async fn delete_auto_snapshot(app: AppHandle, id: String) -> Result<(), Stri
     let dir = auto_dir(&app)?;
     tauri::async_runtime::spawn_blocking(move || {
         let path = resolve_id(&dir, &id)?;
-        std::fs::remove_file(path).map_err(|e| format!("Could not delete the snapshot: {e}"))
+        std::fs::remove_file(path).map_err(|e| format!("Could not delete the snapshot: {e}"))?;
+        if let Err(e) = scan_log::forget(&log_path(&dir), &id) {
+            tracing::warn!("cannot write the log of scans: {e}");
+        }
+        Ok::<_, String>(())
     })
     .await
     .map_err(|e| e.to_string())??;
@@ -469,7 +550,6 @@ mod tests {
         assert_eq!(listed[0].label, "C:");
         assert_eq!(listed[0].created_unix_ms, 300);
         assert_eq!(listed[0].node_count, 2);
-        assert!(listed[0].bytes_on_disk > 0);
         assert!(list_dir(&dir.path().join("missing")).is_empty());
     }
 
@@ -499,8 +579,9 @@ mod tests {
         })
         .unwrap();
         save_into(&auto, &tiny_tree(), "C:", 1).unwrap();
-        let listed = list_dir(&auto);
+        let listed = list_with_sizes(&auto);
         assert_eq!(listed.len(), 1);
+        assert_eq!(listed[0].bytes, Some(10));
         assert_ne!(listed[0].id, "ancient-1.bfsnap");
         assert_eq!(listed[0].label, "C:");
         let names: Vec<String> = std::fs::read_dir(&auto)
@@ -508,6 +589,26 @@ mod tests {
             .map(|e| e.unwrap().file_name().to_string_lossy().into_owned())
             .collect();
         assert!(names.iter().all(|n| !n.ends_with(".tmp")), "{names:?}");
+    }
+
+    #[test]
+    fn sizes_of_older_snapshots_are_read_once() {
+        let dir = temp_dir();
+        let auto = dir.path().join("auto");
+        std::fs::create_dir_all(&auto).unwrap();
+        write_at(&auto, "old-1.bfsnap", 100);
+        write_at(&auto, "old-2.bfsnap", 200);
+        // The header is sound, what follows is not.
+        let bytes = std::fs::read(auto.join("old-1.bfsnap")).unwrap();
+        std::fs::write(auto.join("cut-3.bfsnap"), &bytes[..bytes.len() - 1]).unwrap();
+        let sizes =
+            || -> Vec<Option<u64>> { list_with_sizes(&auto).iter().map(|s| s.bytes).collect() };
+        assert_eq!(sizes(), [None, None, None]);
+        assert!(add_missing_sizes(&auto));
+        assert_eq!(sizes(), [Some(10), Some(10), None]);
+        // Nothing new to learn.
+        assert!(!add_missing_sizes(&auto));
+        assert_eq!(list_dir(&auto).len(), 3);
     }
 
     #[test]
