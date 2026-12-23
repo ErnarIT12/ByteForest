@@ -3,11 +3,11 @@ import { CommandPalette } from './components/CommandPalette';
 import { DropOverlay } from './components/DropOverlay';
 import { ElevationBar } from './components/ElevationBar';
 import { EmptyState } from './components/EmptyState';
-import { ErrorToast } from './components/ErrorToast';
 import { FileActionsHost } from './components/FileActionsHost';
 import { Explorer } from './components/Explorer';
 import { HistoryView } from './components/HistoryView';
 import { OverviewView } from './components/OverviewView';
+import { ProblemBar } from './components/ProblemBar';
 import { ScanAnnouncer } from './components/ScanAnnouncer';
 import { SettingsView } from './components/SettingsView';
 import { ShortcutsDialog } from './components/ShortcutsDialog';
@@ -81,11 +81,11 @@ export default function App() {
   return (
     <div className="app">
       <TopBar />
+      <ProblemBar />
       <ElevationBar />
       <Sidebar />
       {main}
       <StatusBar />
-      <ErrorToast />
       <FileActionsHost />
       <ShortcutsDialog />
       <CommandPalette />

@@ -309,7 +309,6 @@ export const strings = {
   announceStart: (drive: string) => `Scanning ${drive}`,
   announceDone: (files: number, secs: string) => `Scan finished: ${counted(files, 'file')} in ${secs}`,
   announceCancelled: 'Scan cancelled',
-  announceFailed: 'Scan failed',
 
   // Context menu and file actions
   fileActionsLabel: 'Actions for the selected item',
@@ -485,7 +484,7 @@ export const strings = {
   crashTitle: 'ByteForest could not show this view',
   crashBody: 'Reload the window to go on. The last scan has to be run again.',
   crashReload: 'Reload window',
-  chooseFolderFailed: 'Unable to choose a folder',
+  chooseFolderFailed: 'Could not choose a folder',
   dropHint: 'Or drop a folder anywhere in this window.',
   dropToScan: (name: string) => `Drop to scan “${name}”`,
   dropOnlyOne: 'Drop one folder at a time.',
@@ -825,7 +824,13 @@ export const strings = {
   overviewError: 'Could not read system metrics',
 
   // Errors
-  scanFailed: 'Scan failed',
+  scanFailed: (name: string) => `Could not scan ${name}`,
+  scanDenied: 'ByteForest is not allowed to read it.',
+  scanDeniedMac:
+    'ByteForest is not allowed to read it. You can allow it in System Settings, Privacy & Security, Full Disk Access.',
+  scanMissing: 'It was moved, renamed or deleted, or its drive is not connected.',
+  stopScanFailed: 'Could not stop the scan',
+  windowControlFailed: 'Could not change the window',
   elevateFailed: 'Could not restart as administrator',
   dismiss: 'Dismiss',
   showMoreRows: (next: number, remaining: number) =>

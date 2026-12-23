@@ -85,8 +85,9 @@ describe('settings persistence', () => {
       { settings: { ...DEFAULT_SETTINGS, legacy_preferences_migrated: true }, damaged: true });
     await initializeSettings();
     expect(setSettings).toHaveBeenCalledTimes(1);
-    expect(useAppStore.getState().errorTitle).toBe(strings.settingsDamagedTitle);
-    expect(useAppStore.getState().error).toContain('settings.json.bad');
+    expect(useAppStore.getState().problem).toMatchObject({
+      title: strings.settingsDamagedTitle, text: expect.stringContaining('settings.json.bad'),
+    });
   });
 
   it('does not claim to have kept a damaged file that is still in place', async () => {
@@ -94,7 +95,7 @@ describe('settings persistence', () => {
     vi.mocked(getSettings).mockResolvedValue({ settings: DEFAULT_SETTINGS, damaged: true });
     vi.mocked(setSettings).mockRejectedValue('disk full');
     await initializeSettings();
-    expect(useAppStore.getState().error).not.toContain('settings.json.bad');
+    expect(useAppStore.getState().problem?.text).not.toContain('settings.json.bad');
     expect(useSettingsStore.getState().saveError).toContain('disk full');
   });
 });

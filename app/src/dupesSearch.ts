@@ -4,7 +4,7 @@
  */
 import { create } from 'zustand';
 import {
-  SCAN_CANCELLED,
+  DUPES_CANCELLED,
   cancelDuplicates,
   onDupesDone,
   onDupesError,
@@ -138,7 +138,7 @@ export async function listenToDupesEvents(): Promise<() => void> {
       const job = current(job_id);
       if (!job) return;
       const interrupted = job.cancelling ? null : strings.dupesInterrupted;
-      set({ job: null, error: message === SCAN_CANCELLED ? interrupted : message });
+      set({ job: null, error: message === DUPES_CANCELLED ? interrupted : message });
     }),
   ]);
   const unlisteners = settled.flatMap((item) => (item.status === 'fulfilled' ? [item.value] : []));

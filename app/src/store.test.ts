@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it } from 'vitest';
-import { SCAN_CANCELLED, type NodeView, type OpenedSnapshot, type ScanDone } from './api';
+import type { NodeView, OpenedSnapshot, ScanDone } from './api';
 import { acceptEvent, useAppStore, type AppStore } from './store';
 
 const node = (id: number, name: string): NodeView => ({
@@ -92,7 +92,7 @@ describe('store navigation', () => {
     scanned();
     useAppStore.getState().beginScan('C');
     // Starting scan 2 cancels scan 1, which reports "cancelled" before startScan resolves.
-    useAppStore.getState().handleError({ scan_id: 1, message: 'cancelled' });
+    useAppStore.getState().handleError({ scan_id: 1, cause: 'cancelled', message: 'cancelled' });
     expect(useAppStore.getState().scanning).toBe(true);
     useAppStore.getState().handleProgress({ scan_id: 2, files: 5, dirs: 1, bytes: 9, phase: 'Parsing', share: null });
     expect(useAppStore.getState().progress?.files).toBe(5);
@@ -105,10 +105,10 @@ describe('store navigation', () => {
   it('a cancelled scan returns to idle without an error', () => {
     useAppStore.getState().beginScan('C');
     useAppStore.getState().scanResolved(1);
-    useAppStore.getState().handleError({ scan_id: 1, message: SCAN_CANCELLED });
+    useAppStore.getState().handleError({ scan_id: 1, cause: 'cancelled', message: 'cancelled' });
     const s = useAppStore.getState();
     expect(s.scanning).toBe(false);
-    expect(s.error).toBeNull();
+    expect(s.problem).toBeNull();
     expect(s.lastOutcome).toBe('cancelled');
   });
 
@@ -121,7 +121,7 @@ describe('store navigation', () => {
     setTarget('D');
     beginScan('D:');
     scanResolved(2);
-    handleError({ scan_id: 2, message: SCAN_CANCELLED });
+    handleError({ scan_id: 2, cause: 'cancelled', message: 'cancelled' });
     expect(useAppStore.getState().target).toBe('C');
     setTarget('D');
     beginScan('D:');
@@ -134,7 +134,7 @@ describe('store navigation', () => {
     setTarget('D');
     beginScan('D:');
     scanResolved(1);
-    handleError({ scan_id: 1, message: SCAN_CANCELLED });
+    handleError({ scan_id: 1, cause: 'cancelled', message: 'cancelled' });
     expect(useAppStore.getState().target).toBe('D');
   });
 });
@@ -168,15 +168,23 @@ describe('scan target', () => {
     expect(useAppStore.getState().resultTarget).toBe('C:\\Users\\me');
   });
 
-  it('clears a stale error title when a scan error replaces it', () => {
+  it('says which location could not be scanned, and what helps', () => {
     const s = useAppStore.getState();
-    s.elevationFailed('spawn failed');
-    expect(useAppStore.getState().errorTitle).not.toBeNull();
-    s.beginScan('C:');
+    s.setElevated(false);
+    s.reportProblem('Could not close', new Error('spawn failed'));
+    expect(useAppStore.getState().problem).toEqual({ title: 'Could not close', text: 'spawn failed' });
+    s.beginScan('C:\\Users\\me\\Private');
+    expect(useAppStore.getState().problem).toBeNull();
     s.scanResolved(1);
-    useAppStore.getState().handleError({ scan_id: 1, message: 'boom' });
-    expect(useAppStore.getState().errorTitle).toBeNull();
-    expect(useAppStore.getState().error).toBe('boom');
+    s.handleError({ scan_id: 1, cause: 'denied', message: 'access denied' });
+    expect(useAppStore.getState().problem).toMatchObject({
+      title: 'Could not scan Private', restart: 'C:\\Users\\me\\Private',
+    });
+    s.beginScan('D:');
+    s.scanFailedToStart({ cause: 'missing', message: 'os error 3' });
+    expect(useAppStore.getState().problem?.title).toBe('Could not scan D:');
+    s.dismissProblem();
+    expect(useAppStore.getState().problem).toBeNull();
   });
 });
 
@@ -439,13 +447,13 @@ describe('snapshot comparison', () => {
   });
 
   it('an interrupted scan leaves the comparison of the shown result alone', () => {
-    for (const message of [SCAN_CANCELLED, 'boom']) {
+    for (const cause of ['cancelled', 'other'] as const) {
       scanned();
       useAppStore.getState().setBaseline(info);
       useAppStore.getState().beginScan('C');
       expect(useAppStore.getState().baseline).toEqual(info);
       useAppStore.getState().scanResolved(2);
-      useAppStore.getState().handleError({ scan_id: 2, message });
+      useAppStore.getState().handleError({ scan_id: 2, cause, message: 'boom' });
       expect(useAppStore.getState()).toMatchObject({ scanning: false, baseline: info, resultScanId: 1 });
       useAppStore.getState().reset();
     }
@@ -504,7 +512,7 @@ describe('recent scans', () => {
     const s = useAppStore.getState();
     s.beginScan('C:');
     s.scanResolved(1);
-    s.handleError({ scan_id: 1, message: 'boom' });
+    s.handleError({ scan_id: 1, cause: 'other', message: 'boom' });
     expect(useAppStore.getState().recentScans).toEqual([]);
   });
 });

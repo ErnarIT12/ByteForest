@@ -3,12 +3,13 @@
 //! Every event carries the `scan_id` returned by `start_scan`; the UI must ignore events
 //! whose id is not the latest one it started.
 
+use std::io;
 use std::path::MAIN_SEPARATOR;
 
 use bf_core::{
     Change, DiffStatus, FileCategory, Gone, NodeFlags, NodeId, NodeView, SnapshotDiff, Tree,
 };
-use bf_scan::{HashProgress, ScanProgress, ScanStats};
+use bf_scan::{HashProgress, ScanError, ScanProgress, ScanStats};
 use serde::Serialize;
 
 /// Payload of `scan://progress`: the counters plus the scan id.
@@ -58,8 +59,86 @@ pub struct ExcludedInfo {
 pub struct ScanErrorEvent {
     /// Scan that failed.
     pub scan_id: u64,
+    /// Why, flattened into the same JSON object.
+    #[serde(flatten)]
+    pub problem: ScanProblem,
+}
+
+/// Why a scan has no result.
+#[derive(Serialize, Clone, Debug, PartialEq, Eq)]
+pub struct ScanProblem {
+    pub cause: ScanCause,
     /// Human-readable reason.
     pub message: String,
+}
+
+/// The causes that the UI has its own words for.
+#[derive(Serialize, Clone, Copy, Debug, PartialEq, Eq)]
+#[serde(rename_all = "snake_case")]
+pub enum ScanCause {
+    /// Someone stopped the scan, or started another one.
+    Cancelled,
+    /// The system does not let this user read the location.
+    Denied,
+    /// Nothing is there: it was moved or deleted, or its drive is not connected.
+    Missing,
+    /// Anything else. The message says what.
+    Other,
+}
+
+impl ScanProblem {
+    pub fn cancelled() -> Self {
+        Self::from(ScanError::Cancelled)
+    }
+}
+
+impl From<io::Error> for ScanProblem {
+    fn from(error: io::Error) -> Self {
+        /// Windows about a drive without a disk in it.
+        const ERROR_NOT_READY: i32 = 21;
+        let cause = match error.kind() {
+            io::ErrorKind::PermissionDenied => ScanCause::Denied,
+            io::ErrorKind::NotFound => ScanCause::Missing,
+            _ if cfg!(windows) && error.raw_os_error() == Some(ERROR_NOT_READY) => {
+                ScanCause::Missing
+            }
+            _ => ScanCause::Other,
+        };
+        Self {
+            cause,
+            message: error.to_string(),
+        }
+    }
+}
+
+impl From<ScanError> for ScanProblem {
+    fn from(error: ScanError) -> Self {
+        let cause = match error {
+            ScanError::Io(error) => return error.into(),
+            ScanError::Cancelled => ScanCause::Cancelled,
+            ScanError::AccessDenied => ScanCause::Denied,
+            _ => ScanCause::Other,
+        };
+        Self {
+            cause,
+            message: error.to_string(),
+        }
+    }
+}
+
+impl From<String> for ScanProblem {
+    fn from(message: String) -> Self {
+        Self {
+            cause: ScanCause::Other,
+            message,
+        }
+    }
+}
+
+impl From<&str> for ScanProblem {
+    fn from(message: &str) -> Self {
+        message.to_string().into()
+    }
 }
 
 /// One treemap rectangle as sent to the UI: the layout rectangle plus what the canvas needs
@@ -380,6 +459,34 @@ mod tests {
                 (true, false),
                 none
             ]
+        );
+    }
+
+    #[test]
+    fn the_ui_learns_why_a_scan_has_no_result() {
+        let io = |kind| ScanError::Io(io::Error::from(kind));
+        for (error, cause) in [
+            (ScanError::Cancelled, ScanCause::Cancelled),
+            (ScanError::AccessDenied, ScanCause::Denied),
+            (io(io::ErrorKind::PermissionDenied), ScanCause::Denied),
+            (io(io::ErrorKind::NotFound), ScanCause::Missing),
+            (io(io::ErrorKind::TimedOut), ScanCause::Other),
+            (ScanError::NotNtfs, ScanCause::Other),
+        ] {
+            let message = error.to_string();
+            assert_eq!(ScanProblem::from(error), ScanProblem { cause, message });
+        }
+    }
+
+    #[test]
+    fn a_failed_scan_is_one_flat_object() {
+        let event = ScanErrorEvent {
+            scan_id: 7,
+            problem: ScanError::AccessDenied.into(),
+        };
+        assert_eq!(
+            serde_json::to_value(event).unwrap(),
+            serde_json::json!({ "scan_id": 7, "cause": "denied", "message": "access denied" })
         );
     }
 }

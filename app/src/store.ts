@@ -5,30 +5,30 @@
  * Actions here never call IPC; `scanController.ts` does that and feeds results in.
  */
 import { create } from 'zustand';
-import {
-  SCAN_CANCELLED,
-  type BaselineInfo,
-  type BatchTrashResult,
-  type LocationStep,
-  type NodeView,
-  type OpenedSnapshot,
-  type ResultSource,
-  type ExcludedInfo,
-  type ScanDone,
-  type ScanErrorEvent,
-  type ScanProgress,
-  type ScanStats,
-  type TrashResult,
-  type UserFolder,
-  type VolumeSummary,
+import type {
+  BaselineInfo,
+  BatchTrashResult,
+  ExcludedInfo,
+  LocationStep,
+  NodeView,
+  OpenedSnapshot,
+  ResultSource,
+  ScanDone,
+  ScanErrorEvent,
+  ScanProgress,
+  ScanStats,
+  TrashResult,
+  UserFolder,
+  VolumeSummary,
 } from './api';
+import { locationScanned } from './locations';
 import { loadMapView, saveMapView, type MapView } from './mapView';
+import { messageOf, scanProblem, type Problem } from './problems';
 import {
   addRecentScan, loadRecentScans, saveRecentScans, withoutRecentScan, type RecentScan,
 } from './recentScans';
 import { locationOf } from './scanTargets';
 import { orderUserFolders } from './sidebarModel';
-import { strings } from './strings';
 
 /** Asks the folder tree to re-read the pages of `parentId` and its ancestors after a removal. */
 export interface TreeInvalidation {
@@ -126,9 +126,8 @@ interface AppState {
   reveal: RevealRequest | null;
   /** Last removal; the folder tree refreshes its cached pages when `seq` changes. */
   invalidation: TreeInvalidation | null;
-  error: string | null;
-  /** Heading of the error toast; null means the default scan failure title. */
-  errorTitle: string | null;
+  /** What went wrong last, until it is dismissed or another scan starts. */
+  problem: Problem | null;
   /** Waiting for the UAC prompt of a restart as administrator. */
   elevating: boolean;
   /** The post-scan elevation hint was closed (reset by the next scan). */
@@ -150,7 +149,8 @@ interface AppActions {
   scanResolved(scanId: number): void;
   /** A `startScan` call that was superseded by a newer one still tells us its id. */
   noteScanId(scanId: number): void;
-  scanFailedToStart(message: string): void;
+  /** `error` is what `startScan` rejected with. */
+  scanFailedToStart(error: unknown): void;
   handleProgress(p: ScanProgress): void;
   handleDone(d: ScanDone): void;
   handleError(e: ScanErrorEvent): void;
@@ -177,10 +177,10 @@ interface AppActions {
   applyBatchRemoval(result: BatchTrashResult, selectionChain: readonly number[] | null): void;
   /** Starts (info) or stops (null) comparing; views refetch to pick up the changes. */
   setBaseline(info: BaselineInfo | null): void;
-  dismissError(): void;
+  /** Shows that something else than a scan went wrong: `title` says what, `error` why. */
+  reportProblem(title: string, error: unknown): void;
+  dismissProblem(): void;
   setElevating(elevating: boolean): void;
-  /** Shows a non-scan failure of the restart as administrator in the toast. */
-  elevationFailed(message: string): void;
   dismissElevationBar(): void;
   /** Back to the initial state (tests). */
   reset(): void;
@@ -221,8 +221,7 @@ const initialState: AppState = {
   reveal: null,
   invalidation: null,
   resultView: 'overview',
-  error: null,
-  errorTitle: null,
+  problem: null,
   elevating: false,
   elevationBarDismissed: false,
 };
@@ -235,6 +234,13 @@ function finishedGate(gate: ScanGate, id: number): ScanGate {
 /** The location a scan that ended early leaves selected: the shown one, if a result is shown. */
 function targetAfterFailure({ resultTarget, target }: AppState): string | null {
   return resultTarget === null ? target : locationOf(resultTarget);
+}
+
+/** What to say about the scan that was going on when `error` came. */
+function scanFailure({ scanTarget, drives, userFolders, elevated, isMac }: AppState, error: unknown): Problem {
+  const target = scanTarget ?? '';
+  const { name } = locationScanned(target, drives ?? [], userFolders);
+  return scanProblem(error, { target, name, elevated, isMac });
 }
 
 /** A new scan of the shown location goes on where the user works; any other one opens the map. */
@@ -319,8 +325,7 @@ export const useAppStore = create<AppStore>()((set, get) => ({
       scanTarget: target,
       scanStartedAt: Date.now(),
       progress: null,
-      error: null,
-      errorTitle: null,
+      problem: null,
       elevationBarDismissed: false,
       gate: { ...s.gate, pending: true },
     }));
@@ -336,13 +341,12 @@ export const useAppStore = create<AppStore>()((set, get) => ({
   noteScanId: (scanId) =>
     set((s) => ({ gate: { ...s.gate, lastKnown: Math.max(s.gate.lastKnown, scanId) } })),
 
-  scanFailedToStart: (message) =>
+  scanFailedToStart: (error) =>
     set((s) => ({
       scanning: false,
       target: targetAfterFailure(s),
       progress: null,
-      error: message,
-      errorTitle: null,
+      problem: scanFailure(s, error),
       lastOutcome: 'failed',
       gate: { ...s.gate, pending: false },
     })),
@@ -395,15 +399,15 @@ export const useAppStore = create<AppStore>()((set, get) => ({
   handleError: (e) => {
     const s = get();
     if (!acceptEvent(s.gate, e.scan_id)) return;
+    const cancelled = e.cause === 'cancelled';
     set({
       scanning: false,
       target: targetAfterFailure(s),
       progress: null,
       gate: finishedGate(s.gate, e.scan_id),
       lastFinished: e.scan_id,
-      lastOutcome: e.message === SCAN_CANCELLED ? 'cancelled' : 'failed',
-      error: e.message === SCAN_CANCELLED ? null : e.message,
-      errorTitle: null,
+      lastOutcome: cancelled ? 'cancelled' : 'failed',
+      problem: cancelled ? null : scanFailure(s, e),
     });
   },
 
@@ -412,8 +416,7 @@ export const useAppStore = create<AppStore>()((set, get) => ({
     set({
       scanning: false,
       progress: null,
-      error: null,
-      errorTitle: null,
+      problem: null,
       gate: { pending: false, current: o.scan_id, lastKnown: Math.max(s.gate.lastKnown, o.scan_id) },
       lastFinished: o.scan_id,
       lastOutcome: 'done',
@@ -552,10 +555,9 @@ export const useAppStore = create<AppStore>()((set, get) => ({
   setBaseline: (info) =>
     set((s) => ({ baseline: info, baselineSeq: s.baselineSeq + 1, generation: s.generation + 1 })),
 
-  dismissError: () => set({ error: null, errorTitle: null }),
+  reportProblem: (title, error) => set({ problem: { title, text: messageOf(error) } }),
+  dismissProblem: () => set({ problem: null }),
   setElevating: (elevating) => set({ elevating }),
-  elevationFailed: (message) =>
-    set({ error: message, errorTitle: strings.elevateFailed, elevating: false }),
   dismissElevationBar: () => set({ elevationBarDismissed: true }),
   reset: () => set(initialState),
 }));

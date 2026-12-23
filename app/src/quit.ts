@@ -11,7 +11,5 @@ export function requestQuit(): void {
     setNotice(strings.quitWhileMoving);
     return;
   }
-  quitApp().catch((error: unknown) => {
-    useAppStore.setState({ errorTitle: strings.quitFailed, error: String(error) });
-  });
+  quitApp().catch((error: unknown) => useAppStore.getState().reportProblem(strings.quitFailed, error));
 }

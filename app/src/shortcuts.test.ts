@@ -281,8 +281,8 @@ describe('quitting', () => {
   it('says so if it fails', async () => {
     api.quitApp.mockRejectedValue('no');
     press({ key: 'q', ctrlKey: true });
-    await vi.waitFor(() => expect(app().errorTitle).toBe(strings.quitFailed));
-    expect(app().error).toBe('no');
+    await vi.waitFor(() => expect(app().problem?.title).toBe(strings.quitFailed));
+    expect(app().problem?.text).toBe('no');
   });
 });
 
