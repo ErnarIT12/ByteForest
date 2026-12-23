@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { setTreemapColorMode, useTreemapColorMode } from '../hooks/useTreemapColorMode';
 import { locateNode, type ChangeEntry, type LocationStep, type NodeView } from '../api';
+import { focusTree } from '../showNode';
 import { useAppStore } from '../store';
 import { Breadcrumbs } from './Breadcrumbs';
 import { ChangesList } from './ChangesList';
@@ -83,7 +84,6 @@ export function Explorer({ root, scanId, split, onSplitChange }: {
   const setChangesMode = (value: boolean) => setChangesState({ key: resetKey, value });
 
   const request = useRef(0);
-  const treeButton = useRef<HTMLButtonElement>(null);
   // The Changes view only exists while comparing.
   const changes = changesMode && comparing;
   // The list of changes takes the room of the details, which are about one item of the tree.
@@ -114,7 +114,7 @@ export function Explorer({ root, scanId, split, onSplitChange }: {
       show(scanId, steps);
       setChangesMode(false);
       setMapOnly(false);
-      requestAnimationFrame(() => treeButton.current?.focus());
+      focusTree();
     } catch (failure) {
       if (isCurrent()) setNavState({ key: navKey, opening: false, error: String(failure) });
       return;
@@ -178,7 +178,7 @@ export function Explorer({ root, scanId, split, onSplitChange }: {
         <SnapshotBanner />
         <CompareBanner />
         <div className="explorer-modes" role="group" aria-label="Result view">
-          <button type="button" ref={treeButton} aria-pressed={!changes} onClick={() => showPane('tree')}>Tree</button>
+          <button type="button" aria-pressed={!changes} onClick={() => showPane('tree')}>Tree</button>
           {comparing && (
             <button type="button" aria-pressed={changes} onClick={() => showPane('changes')}>{strings.changesMode}</button>
           )}
