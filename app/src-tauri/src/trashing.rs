@@ -110,7 +110,7 @@ pub struct TrashProgressEvent {
 const PROGRESS_INTERVAL: Duration = Duration::from_millis(100);
 
 /// Most node ids a Discard Pile command accepts at once.
-const MAX_DISCARD_IDS: usize = 10_000;
+pub(crate) const MAX_DISCARD_IDS: usize = 10_000;
 
 /// One row of the Discard Pile.
 #[derive(Serialize, Debug, PartialEq, Eq)]
@@ -120,6 +120,8 @@ pub struct DiscardItem {
     path: String,
     size: u64,
     is_dir: bool,
+    /// The duplicate finder compared this file, which only holds for the scan it is part of.
+    verified_copy: bool,
 }
 
 /// A node that was asked for but must stay on the disk.
@@ -190,13 +192,17 @@ fn discard_summary_of(
             None => ids.push(id),
         }
     }
-    let going = tree.outermost(&ids);
-    let mut lost = duplicates.map_or_else(Vec::new, |found| {
-        let going: HashSet<NodeId> = going.iter().copied().collect();
-        tree.groups_without_survivor(&found.groups, &going)
-    });
+    let outermost = tree.outermost(&ids);
+    let going: HashSet<NodeId> = outermost.iter().copied().collect();
+    let groups = duplicates.map_or(&[][..], |found| &found.groups);
+    let mut lost = tree.groups_without_survivor(groups, &going);
     sort_duplicate_groups(&mut lost);
-    let items: Vec<DiscardItem> = going
+    let compared: HashSet<NodeId> = groups
+        .iter()
+        .flat_map(|group| group.ids.iter().copied())
+        .filter(|id| going.contains(id))
+        .collect();
+    let items: Vec<DiscardItem> = outermost
         .into_iter()
         .map(|id| DiscardItem {
             id: id.0,
@@ -204,6 +210,7 @@ fn discard_summary_of(
             path: display_path(tree, id),
             size: tree.total(id).size,
             is_dir: tree.flags(id).contains(NodeFlags::DIR),
+            verified_copy: compared.contains(&id),
         })
         .collect();
     let bytes = items
@@ -664,6 +671,13 @@ mod tests {
             []
         );
         assert_eq!(discard_summary_of(&tree, &[1, 5], None).last_copies, []);
+        let copies = |nodes: &[u32], found| -> Vec<bool> {
+            let items = discard_summary_of(&tree, nodes, found).items;
+            items.iter().map(|item| item.verified_copy).collect()
+        };
+        // A folder with a copy inside was chosen for itself.
+        assert_eq!(copies(&[1, 5], Some(&found)), [false, true]);
+        assert_eq!(copies(&[1, 5], None), [false, false]);
     }
 
     #[test]

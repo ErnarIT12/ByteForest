@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import type { DiscardItem, FailedItem } from '../api';
-import { outcomeText } from '../discardModel';
+import { lossText, outcomeText } from '../discardModel';
 import { revealQueued, useDiscardPile } from '../discardPile';
 import { formatBytes, formatInt } from '../format';
 import { useAppStore } from '../store';
@@ -17,6 +17,7 @@ export function CleanupQueue() {
   const summary = useDiscardPile((s) => s.summary);
   const busy = useDiscardPile((s) => s.busy);
   const outcome = useDiscardPile((s) => s.outcome);
+  const left = useDiscardPile((s) => s.left);
   const section = useRef<HTMLElement>(null);
   const count = summary?.count ?? 0;
 
@@ -27,6 +28,7 @@ export function CleanupQueue() {
         <Icon icon={Trash2} />
         {strings.discardTitle}
       </h2>
+      <p className="queue-left" role="status">{left && lossText(left)}</p>
       {!summary || count === 0 ? (
         <p className="queue-empty">{strings.discardEmpty}</p>
       ) : (

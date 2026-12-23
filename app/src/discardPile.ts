@@ -14,6 +14,7 @@ import {
   type Protection,
   type TrashProgress,
 } from './api';
+import { recallQueue, rememberQueue, type QueueLoss } from './discardMemory';
 import { addIds, pruneIds, removeId, removeIds, type DiscardOutcome } from './discardModel';
 import { useSettingsStore } from './hooks/useSettings';
 import { canChangeDisk, moveBlockedReason } from './snapshotsModel';
@@ -22,6 +23,8 @@ import { useAppStore } from './store';
 interface DiscardState {
   /** Scan result the queue belongs to; null while there is none. */
   scanId: number | null;
+  /** The location that scan is of; null for a snapshot, where nothing can be queued. */
+  location: string | null;
   ids: readonly number[];
   idSet: ReadonlySet<number>;
   /** Backend description of the queue; null until the first answer. */
@@ -38,6 +41,8 @@ interface DiscardState {
   outcome: DiscardOutcome | null;
   /** The last protected place someone tried to queue; a new object per attempt. */
   refusal: { name: string; protection: Protection } | null;
+  /** What the last new scan of this location cost the queue. */
+  left: QueueLoss | null;
 
   has(id: number): boolean;
   add(ids: readonly number[]): void;
@@ -45,8 +50,11 @@ interface DiscardState {
   /** Removes `toRemove` and adds `toAdd` in a single batch refresh. */
   updateBatch(toAdd: readonly number[], toRemove: readonly number[]): void;
   clear(): void;
-  /** Ties the queue to a scan result; a different one starts an empty queue. */
-  bindScan(scanId: number | null): void;
+  /**
+   * Ties the queue to the shown result. A new scan of the same `location` brings back what was
+   * queued there; another location or a snapshot (null) has a queue of its own.
+   */
+  bindScan(scanId: number | null, location: string | null): void;
   /**
    * Asks the backend which queued items still exist and prunes the others. Resolves with the
    * description of the queue as it is now, or null when there is nothing to describe.
@@ -68,6 +76,7 @@ const emptyQueue = {
   lastCopyIds: new Set<number>() as ReadonlySet<number>,
   confirming: null,
   refusal: null,
+  left: null,
 };
 const idle = { busy: false, stopping: false, progress: null };
 
@@ -124,6 +133,14 @@ export const useDiscardPile = create<DiscardState>()((set, get) => {
     return summary;
   };
 
+  /** Queues again what was queued at `location` before, as far as the new scan has it. */
+  const bringBack = async (scanId: number, location: string) => {
+    const before = await recallQueue(location, scanId);
+    if (!before || get().scanId !== scanId) return;
+    setIds(addIds(get().ids, before.ids, useAppStore.getState().rootId));
+    if (before.loss.missing + before.loss.copies > 0) set({ left: before.loss });
+  };
+
   /** Moves exactly the items of `described`, which is what the user has seen and accepted. */
   const move = async (described: DiscardSummary) => {
     const { scanId, busy } = get();
@@ -132,6 +149,7 @@ export const useDiscardPile = create<DiscardState>()((set, get) => {
     set({
       confirming: null,
       outcome: null,
+      left: null,
       busy: true,
       stopping: false,
       progress: { done: 0, total: nodes.length },
@@ -175,6 +193,7 @@ export const useDiscardPile = create<DiscardState>()((set, get) => {
     ...emptyQueue,
     ...idle,
     scanId: null,
+    location: null,
     outcome: null,
 
     has: (id) => get().idSet.has(id),
@@ -206,11 +225,14 @@ export const useDiscardPile = create<DiscardState>()((set, get) => {
       set({ ...emptyQueue, idSet: new Set(), outcome: null });
     },
 
-    bindScan: (scanId) => {
-      if (get().scanId === scanId) return;
+    bindScan: (scanId, location) => {
+      const shown = get();
+      if (shown.scanId === scanId) return;
+      if (shown.location !== null) rememberQueue(shown.location, shown.idSet, shown.summary);
       dropRefreshes();
       // A batch that is still running ends on its own and reports then.
-      set({ ...emptyQueue, idSet: new Set(), scanId });
+      set({ ...emptyQueue, idSet: new Set(), scanId, location });
+      if (scanId !== null && location !== null) void bringBack(scanId, location);
     },
 
     refresh: () => {
