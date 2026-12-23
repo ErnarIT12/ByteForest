@@ -239,10 +239,7 @@ impl Tree {
             let dates = needs_dates.then(|| self.latest_changes());
             // Explicit stack: trees can be very deep. A match is not descended into, so only
             // the outermost match of a nested chain counts.
-            let mut stack: Vec<u32> = match under {
-                Some(under) => vec![under],
-                None => self.children_raw(0).collect(),
-            };
+            let mut stack: Vec<u32> = self.children_raw(under.unwrap_or(0)).collect();
             while let Some(raw) = stack.pop() {
                 let id = NodeId(raw);
                 let flags = self.flags(id);
