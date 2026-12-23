@@ -359,7 +359,7 @@ export const useAppStore = create<AppStore>()((set, get) => ({
       ? addRecentScan(s.recentScans, {
           target: s.scanTarget,
           label: d.root.name,
-          finishedAt: Date.now(),
+          finishedAt: d.finished_unix_ms,
           bytes: d.root.size,
         })
       : s.recentScans;
@@ -378,7 +378,7 @@ export const useAppStore = create<AppStore>()((set, get) => ({
       resultTarget: s.scanTarget,
       target: s.scanTarget === null ? s.target : locationOf(s.scanTarget),
       resultScanId: d.scan_id,
-      resultSource: { kind: 'live' },
+      resultSource: { kind: 'live', finished_unix_ms: d.finished_unix_ms },
       generation: s.generation + 1,
       baseline: null,
       baselineSeq: s.baselineSeq + 1,

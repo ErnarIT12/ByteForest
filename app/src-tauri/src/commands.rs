@@ -470,6 +470,7 @@ fn finish_scan(
             let tree = Arc::new(tree);
             let for_autosave = Arc::clone(&tree);
             let autosave_label = label.clone();
+            let finished_unix_ms = unix_ms_now();
             let mut stored = false;
             let root = tree.view(tree.root());
             tracing::info!(
@@ -489,6 +490,7 @@ fn finish_scan(
                 stored = true;
                 Ok(ScanDone {
                     scan_id,
+                    finished_unix_ms,
                     stats,
                     root,
                     excluded,
@@ -500,6 +502,7 @@ fn finish_scan(
                     app.clone(),
                     for_autosave,
                     autosave_label,
+                    finished_unix_ms,
                     usize::from(settings.auto_snapshot_keep),
                 );
             }

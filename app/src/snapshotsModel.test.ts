@@ -8,6 +8,7 @@ import {
   countSnapshots,
   formatRelativeTime,
   groupSnapshots,
+  isOnScreen,
   limitSnapshotRows,
   moveBlockedReason,
   sameScanTarget,
@@ -115,17 +116,33 @@ describe('enable and disable rules', () => {
   };
 
   it('allows comparing a live result of the same target', () => {
-    expect(compareDisabledReason(live, 'C:')).toBeNull();
-    expect(compareDisabledReason(live, 'c:')).toBeNull();
+    expect(compareDisabledReason(live, snap('a', 'C:', 1))).toBeNull();
+    expect(compareDisabledReason(live, snap('a', 'c:', 1))).toBeNull();
   });
 
   it('refuses while scanning, without a result, for other targets and for snapshot views', () => {
-    expect(compareDisabledReason({ ...live, scanning: true }, 'C:')).not.toBeNull();
-    expect(compareDisabledReason({ ...live, resultScanId: null, resultTarget: null }, 'C:')).not.toBeNull();
-    expect(compareDisabledReason(live, 'D:')).not.toBeNull();
+    expect(compareDisabledReason({ ...live, scanning: true }, snap('a', 'C:', 1))).not.toBeNull();
+    expect(compareDisabledReason({ ...live, resultScanId: null, resultTarget: null }, snap('a', 'C:', 1))).not.toBeNull();
+    expect(compareDisabledReason(live, snap('a', 'D:', 1))).not.toBeNull();
     expect(
-      compareDisabledReason({ ...live, resultSource: { kind: 'snapshot', created_unix_ms: 1 } }, 'C:'),
+      compareDisabledReason({ ...live, resultSource: { kind: 'snapshot', created_unix_ms: 1 } }, snap('a', 'C:', 2)),
     ).not.toBeNull();
+  });
+
+  it('does not compare a scan with itself', () => {
+    const shown: ResultContext = { ...live, resultSource: { kind: 'live', finished_unix_ms: 500 } };
+    expect(isOnScreen(shown, snap('a', 'c:', 500))).toBe(true);
+    expect(compareDisabledReason(shown, snap('a', 'c:', 500))).toBe('This is the scan on screen.');
+    expect(isOnScreen(shown, snap('a', 'C:', 400))).toBe(false);
+    expect(compareDisabledReason(shown, snap('a', 'C:', 400))).toBeNull();
+    // Another place, scanned in the same moment.
+    expect(isOnScreen(shown, snap('a', 'D:', 500))).toBe(false);
+  });
+
+  it('knows an opened snapshot again', () => {
+    const opened: ResultContext = { ...live, resultSource: { kind: 'snapshot', created_unix_ms: 500 } };
+    expect(isOnScreen(opened, snap('a', 'C:', 500))).toBe(true);
+    expect(isOnScreen({ ...opened, resultTarget: null }, snap('a', 'C:', 500))).toBe(false);
   });
 
   it('opens snapshots only while no scan runs', () => {

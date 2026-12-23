@@ -17,8 +17,7 @@ use tauri::{AppHandle, Emitter, Manager, State};
 
 use crate::commands::{
     current_source, current_tree, file_name_part_ascii, install_baseline, load_baseline,
-    read_snapshot_file, read_snapshot_file_total, replace_result, unix_ms_now, utc_stamp,
-    write_snapshot_file,
+    read_snapshot_file, read_snapshot_file_total, replace_result, utc_stamp, write_snapshot_file,
 };
 use crate::dto::{BaselineInfo, SourceDto};
 use crate::scan_log::{self, ScanRecord};
@@ -256,16 +255,22 @@ pub fn apply_retention(dir: &Path, keep: usize) -> Vec<String> {
     removed
 }
 
-/// Writes the snapshot of a finished scan into `dir` and prunes `dir`.
-fn save_into(dir: &Path, tree: &Tree, target: &str, keep: usize) -> Result<(), String> {
+/// Writes the snapshot of a scan that finished at `finished_unix_ms` into `dir` and prunes
+/// `dir`.
+fn save_into(
+    dir: &Path,
+    tree: &Tree,
+    target: &str,
+    finished_unix_ms: i64,
+    keep: usize,
+) -> Result<(), String> {
     std::fs::create_dir_all(dir).map_err(|e| format!("cannot create {}: {e}", dir.display()))?;
-    let created = unix_ms_now();
-    let id = auto_snapshot_name(target, created);
-    write_snapshot_file(tree, target, created, &dir.join(&id))?;
+    let id = auto_snapshot_name(target, finished_unix_ms);
+    write_snapshot_file(tree, target, finished_unix_ms, &dir.join(&id))?;
     let record = ScanRecord {
         snapshot: id,
         target: target.to_owned(),
-        finished_unix_ms: created,
+        finished_unix_ms,
         total: tree.total(tree.root()),
     };
     log_scans(dir, vec![record]);
@@ -275,12 +280,19 @@ fn save_into(dir: &Path, tree: &Tree, target: &str, keep: usize) -> Result<(), S
 
 /// Saves `tree` in the background and tells the front end when done. Never blocks the caller
 /// and never reports a failure to the user; it is only logged.
-pub fn spawn_auto_save(app: AppHandle, tree: Arc<Tree>, target: String, keep: usize) {
+pub fn spawn_auto_save(
+    app: AppHandle,
+    tree: Arc<Tree>,
+    target: String,
+    finished_unix_ms: i64,
+    keep: usize,
+) {
     std::thread::spawn(move || {
         let _guard = AUTO_LOCK
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner);
-        let result = auto_dir(&app).and_then(|dir| save_into(&dir, &tree, &target, keep));
+        let result =
+            auto_dir(&app).and_then(|dir| save_into(&dir, &tree, &target, finished_unix_ms, keep));
         match result {
             Ok(()) => {
                 let _ = app.emit(SNAPSHOTS_CHANGED, ());
@@ -578,9 +590,10 @@ mod tests {
             auto.join("ancient-1.bfsnap")
         })
         .unwrap();
-        save_into(&auto, &tiny_tree(), "C:", 1).unwrap();
+        save_into(&auto, &tiny_tree(), "C:", 1_700_000_000_123, 1).unwrap();
         let listed = list_with_sizes(&auto);
         assert_eq!(listed.len(), 1);
+        assert_eq!(listed[0].created_unix_ms, 1_700_000_000_123);
         assert_eq!(listed[0].bytes, Some(10));
         assert_ne!(listed[0].id, "ancient-1.bfsnap");
         assert_eq!(listed[0].label, "C:");

@@ -154,6 +154,8 @@ export interface ExcludedInfo {
 
 export interface ScanDone {
   scan_id: number;
+  /** When the scan finished. Its automatic snapshot carries the same time. */
+  finished_unix_ms: number;
   stats: ScanStats;
   root: NodeView;
   /** Present only when the exclusions removed something. */
@@ -505,7 +507,9 @@ export interface AutoSnapshot {
 }
 
 /** Where the shown result came from; a snapshot result is read-only. */
-export type ResultSource = { kind: 'live' } | { kind: 'snapshot'; created_unix_ms: number };
+export type ResultSource =
+  | { kind: 'live'; finished_unix_ms?: number }
+  | { kind: 'snapshot'; created_unix_ms: number };
 
 /** What `openSnapshot` returns: the new current result, like `scan://done`. */
 export interface OpenedSnapshot {

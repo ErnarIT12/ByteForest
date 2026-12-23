@@ -121,15 +121,26 @@ export interface ResultContext {
 /** A snapshot can be opened while no scan is running. */
 export const canOpenSnapshot = (ctx: Pick<ResultContext, 'scanning'>): boolean => !ctx.scanning;
 
+type SavedScan = Pick<AutoSnapshot, 'label' | 'created_unix_ms'>;
+
+/** Whether the result on the screen is the very scan that was saved as `snapshot`. */
+export function isOnScreen(
+  { resultSource: source, resultTarget }: Pick<ResultContext, 'resultSource' | 'resultTarget'>,
+  snapshot: SavedScan,
+): boolean {
+  const time = source.kind === 'live' ? source.finished_unix_ms : source.created_unix_ms;
+  return resultTarget !== null && time === snapshot.created_unix_ms && sameScanTarget(resultTarget, snapshot.label);
+}
+
 /** Why "Compare with Current" is unavailable, or null when it is available. */
-export function compareDisabledReason(ctx: ResultContext, snapshotLabel: string): string | null {
+export function compareDisabledReason(ctx: ResultContext, snapshot: SavedScan): string | null {
   if (ctx.scanning) return 'A scan is running.';
   if (ctx.resultScanId === null || ctx.resultTarget === null) return 'Scan something first.';
   if (ctx.resultSource.kind !== 'live') return 'Rescan to compare.';
-  if (!sameScanTarget(ctx.resultTarget, snapshotLabel)) {
+  if (!sameScanTarget(ctx.resultTarget, snapshot.label)) {
     return 'The current result is a different location.';
   }
-  return null;
+  return isOnScreen(ctx, snapshot) ? strings.snapshotIsOnScreen : null;
 }
 
 /** Whether items of the shown result may be queued for the trash, and moved while no scan runs. */
