@@ -37,9 +37,9 @@ export function TopBar() {
           {scanning && <ScanProgressText />}
         </>
       ) : onOverview ? (
-        <span className="topbar-title" data-tauri-drag-region>{strings.overviewTitle}</span>
+        <h1 className="topbar-title" data-tauri-drag-region>{strings.overviewTitle}</h1>
       ) : !hasResults && !scanning ? (
-        <span className="topbar-title" data-tauri-drag-region>{strings.mapTitle}</span>
+        <h1 className="topbar-title" data-tauri-drag-region>{strings.mapTitle}</h1>
       ) : hasResults ? (
         <div className="topbar-controls">
           {shownTarget && (
