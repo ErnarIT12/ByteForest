@@ -56,6 +56,7 @@ const summaryOf = (...ids: number[]): DiscardSummary => ({
     incomplete: false, in_cloud: false,
   })),
   count: ids.length,
+  alloc: 0,
   bytes: ids.length * 100,
   refused: [],
   last_copies: [],

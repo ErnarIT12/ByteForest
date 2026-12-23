@@ -200,11 +200,34 @@ p.move-note.danger {
 .queue-more { align-self: start; }
 .queue > footer {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 8px;
   padding: 12px 16px;
   border-top: 1px solid var(--border);
 }
 .queue > footer > p { font-variant-numeric: tabular-nums; }
+
+/* How much is free now and will be; on the bar, what stays beside what goes */
+.forecast { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; margin-bottom: 4px; }
+.forecast dl { display: grid; grid-template-columns: minmax(0, 1fr); gap: 4px; margin: 0; }
+.forecast dl > div { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0 8px; }
+.forecast dt { color: var(--text-2); font-size: 0.75rem; }
+/* The name of a drive can be long; its figure stays on the same line. */
+.forecast dt[title] { flex: 1 1 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.forecast dd { margin: 0 0 0 auto; color: var(--text-2); font-size: 0.75rem; white-space: nowrap; }
+.forecast b { color: var(--text); font: 400 0.75rem var(--mono); font-variant-numeric: tabular-nums; }
+.forecast-bar {
+  display: flex;
+  gap: 2px;
+  height: 8px;
+  border-radius: var(--radius-sm);
+  background: var(--bar-track);
+  overflow: hidden;
+}
+.forecast-bar > .stays { flex: 0 1 auto; background: var(--bar-fill); }
+.forecast-bar[data-tight] > .stays { background: var(--warning); }
+/* However little of the drive that is, it can be seen. */
+.forecast-bar > .goes { flex: none; min-width: 3px; background: var(--accent); }
 .queue-result { overflow-wrap: anywhere; }
 .queue-outcome { color: var(--text-2); font-size: 0.8125rem; }
 .queue-outcome details { margin-bottom: 12px; }

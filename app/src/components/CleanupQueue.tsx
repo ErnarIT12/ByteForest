@@ -6,12 +6,14 @@ import { openMenuOn } from '../fileActions';
 import { formatBytes, formatInt } from '../format';
 import { useRowKeys } from '../hooks/useRowKeys';
 import { spellControls } from '../names';
+import { driveOf } from '../spaceForecast';
 import { useAppStore } from '../store';
 import { strings } from '../strings';
 import { PathText } from './FileName';
 import { Icon, X } from './Icon';
 import { LastCopiesNote } from './MoveNotes';
 import { ProgressBar } from './ProgressBar';
+import { SpaceForecast } from './SpaceForecast';
 
 /** Rows shown at first, and added by every "Show more". */
 const PAGE_SIZE = 100;
@@ -58,7 +60,12 @@ export function CleanupQueue({ readOnly }: { readOnly: boolean }) {
           </>
         ) : <p>{readOnly ? strings.snapshotReadOnly : strings.discardEmpty}</p>}
       </div>
-      {count > 0 && <footer>{busy ? <MoveProgress /> : <MoveAll />}</footer>}
+      {summary && count > 0 && (
+        <footer>
+          <Forecast alloc={summary.alloc} />
+          {busy ? <MoveProgress /> : <MoveAll />}
+        </footer>
+      )}
     </section>
   );
 }
@@ -151,6 +158,12 @@ function StopButton() {
       {stopping ? strings.discardStopping : strings.discardStop}
     </button>
   );
+}
+
+function Forecast({ alloc }: { alloc: number }) {
+  const drive = useAppStore((s) => driveOf(s.drives, s.resultTarget));
+  const isMac = useAppStore((s) => s.isMac);
+  return <SpaceForecast drive={drive} alloc={alloc} isMac={isMac} />;
 }
 
 function MoveAll() {

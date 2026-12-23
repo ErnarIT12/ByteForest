@@ -453,6 +453,12 @@ export const strings = {
   discardClear: 'Clear',
   discardMoveAll: (isMac: boolean) =>
     isMac ? 'Move all to Trash…' : 'Move all to Recycle Bin…',
+  /** How much of the drive is free, and how much will be. */
+  freeNow: (drive: string) => `Free on ${drive}`,
+  freeLater: (isMac: boolean) => (isMac ? 'Once the Trash is emptied' : 'Once the bin is emptied'),
+  freeAbout: 'about',
+  freeMore: 'more',
+  freeNothingMore: 'nothing more',
   discardConfirmTitle: (count: string, bin: string, one: boolean) =>
     `Move ${count} ${one ? 'item' : 'items'} to the ${bin}?`,
   discardConfirmBody: (bin: string) =>
