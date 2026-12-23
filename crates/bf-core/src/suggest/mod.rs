@@ -14,14 +14,27 @@ use rules::Signs;
 pub use rules::{CleanupLevel, CleanupRule};
 
 const TICKS_PER_DAY: i64 = 864_000_000_000;
+/// Ticks between the starts of the Windows and the Unix time, 1601 and 1970.
+const UNIX_EPOCH: i64 = 116_444_736_000_000_000;
 
 /// How to look for suggestions.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct SuggestOptions {
-    /// The current time as a Windows FILETIME.
-    pub now: i64,
+    /// The time that ages count up to, as a Windows FILETIME. It is when the tree was read:
+    /// nobody knows what has changed since.
+    pub as_of: i64,
     /// Items that take less space are left out.
     pub min_bytes: u64,
+}
+
+impl SuggestOptions {
+    /// Options for a tree that was read at `unix_ms`, in milliseconds since 1970.
+    pub fn at_unix_ms(unix_ms: i64, min_bytes: u64) -> Self {
+        Self {
+            as_of: unix_ms.saturating_mul(10_000).saturating_add(UNIX_EPOCH),
+            min_bytes,
+        }
+    }
 }
 
 /// One file or folder that could go.
@@ -165,7 +178,7 @@ impl Tree {
         }
         let (newest, all_known) = self.latest_change(id);
         if let Some(days) = rule.rest_days() {
-            let latest = options.now.saturating_sub(days * TICKS_PER_DAY);
+            let latest = options.as_of.saturating_sub(days * TICKS_PER_DAY);
             if !all_known || newest > latest {
                 return None;
             }

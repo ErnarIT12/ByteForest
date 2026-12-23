@@ -1,4 +1,4 @@
-//! The `drives`, `scan`, `dupes` and `bench` commands.
+//! The `drives`, `scan`, `dupes` and `bench` commands, and what `suggest` shares with them.
 
 use std::fs::{File, OpenOptions};
 use std::io::{BufReader, BufWriter, IsTerminal, Read, Write};
@@ -45,6 +45,7 @@ use crate::format::{
     signed_size, top_table, utc_minute,
 };
 use crate::mem::peak_working_set;
+use crate::suggest::{SuggestArgs, suggest};
 use crate::target::parse_target;
 
 /// Runs a command; the error string is printed as `error: <message>` by `main`.
@@ -87,11 +88,24 @@ pub fn run(command: Command) -> Result<(), String> {
             include_hidden,
             json,
         }),
+        Command::Suggest {
+            target,
+            min_size,
+            top,
+            exclude,
+            json,
+        } => suggest(&SuggestArgs {
+            target: &target,
+            min_size,
+            top: top.clamp(1, 1000),
+            exclude: &exclude,
+            json,
+        }),
         Command::Bench { target, runs, json } => bench(&target, runs, json),
     }
 }
 
-fn print_json(value: &serde_json::Value) -> Result<(), String> {
+pub(crate) fn print_json(value: &serde_json::Value) -> Result<(), String> {
     let text = serde_json::to_string(value).map_err(|e| e.to_string())?;
     println!("{text}");
     Ok(())
@@ -132,7 +146,7 @@ fn volume_target(volume: &VolumeSummary) -> String {
 }
 
 /// Scans once, drawing a one-line progress display on stderr when `show_progress` is set.
-fn scan_once(root: &ScanRoot, show_progress: bool) -> Result<(Tree, ScanStats), String> {
+pub(crate) fn scan_once(root: &ScanRoot, show_progress: bool) -> Result<(Tree, ScanStats), String> {
     let progress = move |p: ScanProgress| {
         if show_progress {
             let mut err = std::io::stderr();
@@ -198,7 +212,7 @@ fn root_path(root: &ScanRoot) -> String {
 }
 
 /// Cuts the excluded names and paths out of the tree and takes them out of the stats too.
-fn apply_exclusions(
+pub(crate) fn apply_exclusions(
     tree: &mut Tree,
     stats: &mut ScanStats,
     root: &ScanRoot,
@@ -426,7 +440,7 @@ fn scan(args: &ScanArgs) -> Result<(), String> {
     Ok(())
 }
 
-fn scan_header(stats: &ScanStats) -> String {
+pub(crate) fn scan_header(stats: &ScanStats) -> String {
     let mut out = format!(
         "method: {:?}  files: {}  dirs: {}  size: {}  elapsed: {:.2} s  skipped_records: {}  errors: {}\n",
         stats.method,
@@ -488,7 +502,7 @@ fn hash_candidates(
     result.map_err(|e| e.to_string())
 }
 
-fn display_path(tree: &Tree, id: NodeId) -> String {
+pub(crate) fn display_path(tree: &Tree, id: NodeId) -> String {
     native_path_of(tree, id)
         .map(|p| p.to_string_lossy().into_owned())
         .unwrap_or_else(|| tree.path_of(id, MAIN_SEPARATOR))
