@@ -122,6 +122,8 @@
   font-weight: 500;
   font-variant-numeric: tabular-nums;
 }
+/* It stays at the lower edge while there is no list above it. */
+.files-panel > .selection-bar { margin-top: auto; }
 
 /* Largest files */
 
