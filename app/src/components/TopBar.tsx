@@ -39,7 +39,7 @@ export function TopBar() {
       ) : onOverview ? (
         <span className="topbar-title" data-tauri-drag-region>{strings.overviewTitle}</span>
       ) : !hasResults && !scanning ? (
-        <span className="topbar-title" data-tauri-drag-region>Disk map</span>
+        <span className="topbar-title" data-tauri-drag-region>{strings.mapTitle}</span>
       ) : hasResults ? (
         <div className="topbar-controls">
           {shownTarget && (

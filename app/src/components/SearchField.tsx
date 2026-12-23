@@ -2,7 +2,8 @@ import { strings } from '../strings';
 import { Icon, Search, X } from './Icon';
 
 /** The field for a part of a name, with a button that empties it. */
-export function SearchField({ label, hint, value, onChange }: {
+export function SearchField({ id, label, hint, value, onChange }: {
+  id?: string;
   label: string;
   hint: string;
   value: string;
@@ -11,7 +12,7 @@ export function SearchField({ label, hint, value, onChange }: {
   return (
     <div className="swift-search">
       <Icon icon={Search} className="swift-search-icon" />
-      <input type="search" value={value} maxLength={255} aria-label={label} placeholder={hint}
+      <input id={id} type="search" value={value} maxLength={255} aria-label={label} placeholder={hint}
         onChange={(event) => onChange(event.target.value)} />
       {value.length > 0 && (
         <button type="button" className="swift-clear" aria-label={strings.searchClearName}

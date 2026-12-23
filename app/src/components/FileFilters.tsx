@@ -1,6 +1,6 @@
 import { useRef } from 'react';
 import type { SearchKind } from '../api';
-import { useFileSearch } from '../fileSearch';
+import { NAME_FIELD, useFileSearch } from '../fileSearch';
 import { AGES, FOLDER_KIND_IDS, MIN_SIZES, scopeIn } from '../searchModel';
 import { strings } from '../strings';
 import { FilterChips, TypeChips } from './FilterChips';
@@ -84,7 +84,7 @@ export function FileFilters({ scanId }: { scanId: number }) {
       )}
       <div className="file-toolbar">
         <KindSwitch />
-        <SearchField label={strings.searchName(folders)} hint={strings.searchNameHint(folders)} value={name}
+        <SearchField id={NAME_FIELD} label={strings.searchName(folders)} hint={strings.searchNameHint(folders)} value={name}
           onChange={(value) => change({ name: value })} />
         {!folders && <ExtensionField />}
         <NumberSelect label={strings.searchMinSize} options={MIN_SIZES} value={minSize}

@@ -1,9 +1,11 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const api = vi.hoisted(() => ({
-  startScan: vi.fn(), listDrives: vi.fn(), quitApp: vi.fn(),
+  startScan: vi.fn(), listDrives: vi.fn(), quitApp: vi.fn(), pickFolder: vi.fn(), locateNode: vi.fn(),
 }));
 vi.mock('./api', async (importOriginal) => ({ ...(await importOriginal<object>()), ...api }));
+const { findFiles } = vi.hoisted(() => ({ findFiles: vi.fn() }));
+vi.mock('./fileSearch', () => ({ findFiles }));
 
 import type { DiscardSummary, NodeView } from './api';
 import { useDiscardPile } from './discardPile';
@@ -40,6 +42,7 @@ beforeEach(() => {
   api.startScan.mockResolvedValue(2);
   api.listDrives.mockResolvedValue([]);
   api.quitApp.mockResolvedValue(undefined);
+  api.pickFolder.mockResolvedValue(null);
   app().reset();
   useAppStore.setState({
     root: { id: 0, name: 'Demo' } as NodeView, rootId: 0, resultScanId: 1, resultTarget: 'C:\\Demo',
@@ -65,6 +68,7 @@ describe('the table of shortcuts', () => {
     expect(hint('back')).toEqual(['Alt+←', '⌘[']);
     expect(hint('forward')).toEqual(['Alt+→', '⌘]']);
     expect(hint('refresh')).toEqual(['F5', '⌘R']);
+    expect(hint('map')).toEqual(['Ctrl+2', '⌘2']);
     expect(hint('quit')).toEqual(['Ctrl+Q', '⌘Q']);
   });
 });
@@ -83,34 +87,64 @@ describe('a shortcut', () => {
   it('is with Cmd on a Mac', () => {
     useAppStore.setState({ isMac: true });
     press({ key: 'ArrowLeft', altKey: true });
+    press({ key: '1', code: 'Digit1', ctrlKey: true });
     expect(step).not.toHaveBeenCalled();
+    expect(app().resultView).toBe('map');
     press({ key: '[', code: 'BracketLeft', metaKey: true });
     expect(step).toHaveBeenCalledExactlyOnceWith('back');
+    press({ key: '1', code: 'Digit1', metaKey: true });
+    expect(app().resultView).toBe('overview');
+  });
+
+  it('opens the views in the order of the sidebar, and Settings', () => {
+    const opened = ['1', '2', '3', '4', '5', '6', ','].map((key) => {
+      expect(press({ key, ctrlKey: true })).toBe(true);
+      return app().resultView;
+    });
+    expect(opened).toEqual(['overview', 'map', 'files', 'dupes', 'history', 'cleanup', 'settings']);
+  });
+
+  it('opens nothing that has nothing to show', () => {
+    useAppStore.setState({ root: null, resultView: 'overview' });
+    for (const key of ['3', '4', '5', '6', 'f']) expect(press({ key, ctrlKey: true })).toBe(false);
+    expect(app().resultView).toBe('overview');
+    expect(findFiles).not.toHaveBeenCalled();
+    press({ key: '2', ctrlKey: true });
+    expect(app().resultView).toBe('map');
+  });
+
+  it('finds files and chooses a folder', () => {
+    press({ key: 'f', ctrlKey: true });
+    expect(findFiles).toHaveBeenCalledOnce();
+    press({ key: 'o', ctrlKey: true });
+    expect(api.pickFolder).toHaveBeenCalledOnce();
   });
 
   it('works where nothing is typed, such as on a checkbox', () => {
-    press({ key: 'Backspace', ...onCheckbox });
-    expect(app().focusId).toBe(1);
+    press({ key: '1', ctrlKey: true, ...onCheckbox });
+    expect(app().resultView).toBe('overview');
   });
 
   it('is nothing in a text field, while a word is composed, or if a view has taken the key', () => {
     for (const more of [inField, { isComposing: true }, { defaultPrevented: true }]) {
+      press({ key: '1', ctrlKey: true, ...more });
       press({ key: 'Backspace', ...more });
       press({ key: 'q', ctrlKey: true, ...more });
     }
-    expect(app().focusId).toBe(2);
+    expect([app().resultView, app().focusId]).toEqual(['map', 2]);
     expect(api.quitApp).not.toHaveBeenCalled();
   });
 
   it('is nothing while a dialog or a menu is open', () => {
     const uncover = coverWindow();
+    press({ key: '1', ctrlKey: true });
     press({ key: 'Backspace' });
     press({ key: 'F5' });
-    expect(app().focusId).toBe(2);
+    expect([app().resultView, app().focusId]).toEqual(['map', 2]);
     expect(api.startScan).not.toHaveBeenCalled();
     uncover();
-    press({ key: 'Backspace' });
-    expect(app().focusId).toBe(1);
+    press({ key: '1', ctrlKey: true });
+    expect(app().resultView).toBe('overview');
   });
 
   it('happens once, however long the keys are held', () => {

@@ -1,5 +1,6 @@
 import { RefreshCw } from 'lucide-react';
 import { Icon } from './Icon';
+import { useShortcutHint } from '../hooks/useShortcutHint';
 import { runScan, stopScan } from '../scanController';
 import { scanTargetFor } from '../scanTargets';
 import { useAppStore } from '../store';
@@ -11,6 +12,7 @@ export function ScanButton({ compact = false, label }: { compact?: boolean; labe
   const target = useAppStore((s) => s.target);
   const shownTarget = useAppStore((s) => s.resultTarget);
   const scanTarget = target === null ? null : scanTargetFor(target);
+  const hint = useShortcutHint('refresh');
 
   if (scanning) {
     return (
@@ -25,8 +27,8 @@ export function ScanButton({ compact = false, label }: { compact?: boolean; labe
     <button
       type="button"
       className={iconOnly ? 'icon-btn refresh-scan' : 'btn primary'}
+      {...(refresh && hint)}
       aria-label={refresh ? strings.rescan : label ?? strings.scanAria}
-      title={iconOnly ? strings.rescan : undefined}
       disabled={!scanTarget}
       onClick={() => scanTarget && void runScan(scanTarget)}
     >
