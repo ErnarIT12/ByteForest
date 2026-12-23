@@ -23,7 +23,7 @@ import type {
 } from './api';
 import { locationScanned } from './locations';
 import { loadMapView, saveMapView, type MapView } from './mapView';
-import { messageOf, scanProblem, type Problem } from './problems';
+import { problemOf, scanProblem, type Problem } from './problems';
 import {
   addRecentScan, loadRecentScans, saveRecentScans, withoutRecentScan, type RecentScan,
 } from './recentScans';
@@ -555,7 +555,7 @@ export const useAppStore = create<AppStore>()((set, get) => ({
   setBaseline: (info) =>
     set((s) => ({ baseline: info, baselineSeq: s.baselineSeq + 1, generation: s.generation + 1 })),
 
-  reportProblem: (title, error) => set({ problem: { title, text: messageOf(error) } }),
+  reportProblem: (title, error) => set({ problem: problemOf(title, error) }),
   dismissProblem: () => set({ problem: null }),
   setElevating: (elevating) => set({ elevating }),
   dismissElevationBar: () => set({ elevationBarDismissed: true }),

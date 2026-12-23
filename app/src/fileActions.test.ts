@@ -50,7 +50,8 @@ describe('reveal', () => {
     useFileActions.getState().reveal(1, 7);
     await settle();
     expect(api.revealNodeInFileManager).toHaveBeenCalledWith(1, 7);
-    expect(useFileActions.getState().notice).toBe('scan results have changed');
+    expect(useAppStore.getState().problem)
+      .toEqual({ title: 'Could not show the item', text: 'Scan results have changed.' });
   });
 });
 
@@ -64,8 +65,9 @@ describe('exporting a report', () => {
 
   it('tells where it went, and why it did not work', async () => {
     api.exportReport.mockResolvedValueOnce('/files/report.csv').mockRejectedValueOnce('disk full');
-    expect(await report()).toBe('Report saved to /files/report.csv');
-    expect(await report()).toBe('Could not export the report: disk full');
+    expect(await report()).toBe('Report saved as report.csv');
+    expect(await report()).toBe('');
+    expect(useAppStore.getState().problem).toEqual({ title: 'Could not export the report', text: 'Disk full.' });
     expect(api.exportReport).toHaveBeenCalledWith(2, 7);
   });
 
@@ -85,6 +87,7 @@ describe('moving an item', () => {
     useFileActions.getState().act('trash', 2, details);
     await settle();
     expect(api.moveNodeToTrash).toHaveBeenCalledExactlyOnceWith(2, 7);
+    expect(useAppStore.getState().problem).toEqual({ title: 'Could not move "old.iso"', text: 'No.' });
   });
 
   it('can be made to ask in any case', async () => {
@@ -117,6 +120,7 @@ describe('showTrash', () => {
     api.openTrash.mockRejectedValue('no file manager');
     showTrash();
     await settle();
-    expect(useFileActions.getState().notice).toBe('no file manager');
+    expect(useAppStore.getState().problem)
+      .toEqual({ title: 'Could not open the Recycle Bin', text: 'No file manager.' });
   });
 });

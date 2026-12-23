@@ -172,7 +172,7 @@ describe('scan target', () => {
     const s = useAppStore.getState();
     s.setElevated(false);
     s.reportProblem('Could not close', new Error('spawn failed'));
-    expect(useAppStore.getState().problem).toEqual({ title: 'Could not close', text: 'spawn failed' });
+    expect(useAppStore.getState().problem).toEqual({ title: 'Could not close', text: 'Spawn failed.' });
     s.beginScan('C:\\Users\\me\\Private');
     expect(useAppStore.getState().problem).toBeNull();
     s.scanResolved(1);

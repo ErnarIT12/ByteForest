@@ -12,6 +12,15 @@ export function spellControls(name: string): string {
     `[U+${char.charCodeAt(0).toString(16).toUpperCase().padStart(4, '0')}]`);
 }
 
+/**
+ * `name` for the middle of a sentence. The beginning and the end, with the kind of the file, are
+ * enough to know a long one by.
+ */
+export function shortName(name: string): string {
+  const signs = [...spellControls(name)];
+  return signs.length <= 40 ? signs.join('') : `${signs.slice(0, 24).join('')}…${signs.slice(-15).join('')}`;
+}
+
 /** What parts the names in `path`. Below a root like "/" a backslash is an ordinary character. */
 export const separatorIn = (path: string): string => (path.startsWith('/') ? '/' : '\\');
 

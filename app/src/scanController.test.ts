@@ -73,7 +73,7 @@ describe('chooseFolderAndScan', () => {
     await chooseFolderAndScan();
     await chooseFolderAndScan();
     expect(api.pickFolder).toHaveBeenCalledTimes(2);
-    expect(useAppStore.getState().problem?.text).toBe('no dialog');
+    expect(useAppStore.getState().problem?.text).toBe('No dialog.');
   });
 
   it('scans a chosen drive as the drive it is', async () => {
@@ -147,7 +147,7 @@ describe('requestElevation', () => {
     await requestElevation('C');
     const s = useAppStore.getState();
     expect(s.elevating).toBe(false);
-    expect(s.problem).toEqual({ title: 'Could not restart as administrator', text: 'spawn failed' });
+    expect(s.problem).toEqual({ title: 'Could not restart as administrator', text: 'Spawn failed.' });
   });
 
   it('accepts a full drive root and passes it on unchanged', async () => {

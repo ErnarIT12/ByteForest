@@ -176,6 +176,6 @@ describe('the files that the palette finds', () => {
     run('node-2', foundGroups({ scanId: 1, name: 'repor', found }, 'repor'));
     await settle();
     expect(api.locateNode).toHaveBeenCalledExactlyOnceWith(1, 2);
-    expect(useFileActions.getState().notice).toBe('unknown node');
+    expect(useAppStore.getState().problem?.text).toBe('Unknown node.');
   });
 });

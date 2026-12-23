@@ -19,6 +19,7 @@ import { useDiscardPile } from './discardPile';
 import { drivesMayChange, refreshDrives } from './drives';
 import { openDupesIn } from './dupesSearch';
 import { useSettingsStore } from './hooks/useSettings';
+import { shortName, splitPath } from './names';
 import { canChangeDisk, moveBlockedReason } from './snapshotsModel';
 import { useAppStore } from './store';
 import { strings } from './strings';
@@ -43,7 +44,7 @@ interface FileActionsState {
   confirm: ConfirmState | null;
   /** A single move is being prepared or runs; further requests are ignored. */
   trashing: boolean;
-  /** Feedback line (success or failure) of the last action. */
+  /** What the last action did, or why it was refused. It goes by itself. */
   notice: string;
   /** Distinguishes overlapping `openMenu` lookups; only the latest one opens. */
   request: number;
@@ -68,23 +69,19 @@ interface FileActionsState {
   setNotice(message: string): void;
 }
 
-const message = (error: unknown) => (error instanceof Error ? error.message : String(error));
+const report = (title: string, error: unknown): void => useAppStore.getState().reportProblem(title, error);
 
 export const useFileActions = create<FileActionsState>()((set, get) => {
-  /** Runs a path based IPC action and reports the outcome in the notice line. */
-  const perform = async (
-    scanId: number,
-    id: number,
-    action: (scan: number, node: number) => Promise<void>,
-    success = '',
-  ) => {
+  /** Tells what came of `job`: `done` makes a text of its result, `title` says what did not work. */
+  const perform = async <T>(job: Promise<T>, title: string, done: (result: T) => string = () => '') => {
+    set({ notice: '' });
     try {
-      await action(scanId, id);
-      set({ notice: success });
+      set({ notice: done(await job) });
     } catch (error) {
-      set({ notice: message(error) });
+      report(title, error);
     }
   };
+  const show = (scanId: number, id: number) => perform(revealNodeInFileManager(scanId, id), strings.showItemFailed);
 
   const executeTrash = async (scanId: number, details: NodeDetails) => {
     const bin = strings.trashBinName(useAppStore.getState().isMac);
@@ -94,9 +91,9 @@ export const useFileActions = create<FileActionsState>()((set, get) => {
         useAppStore.getState().applyRemoval(details.node.id, result);
       }
       void refreshDrives();
-      set({ notice: strings.movedToTrash(details.node.name, bin) });
+      set({ notice: strings.movedToTrash(shortName(details.node.name), bin) });
     } catch (error) {
-      set({ notice: strings.trashFailed(message(error)) });
+      report(strings.moveFailed(shortName(details.node.name)), error);
     }
   };
 
@@ -139,7 +136,7 @@ export const useFileActions = create<FileActionsState>()((set, get) => {
         if (get().request !== request || useAppStore.getState().resultScanId !== scanId) return;
         set({ menu: { scanId, details, x, y, above } });
       } catch (error) {
-        if (get().request === request) set({ notice: message(error) });
+        if (get().request === request) report(strings.openMenuFailed, error);
       }
     },
 
@@ -163,7 +160,7 @@ export const useFileActions = create<FileActionsState>()((set, get) => {
                 .getState()
                 .setFocus(id, steps.map(({ id: stepId, name }) => ({ id: stepId, name })));
             },
-            (error: unknown) => set({ notice: message(error) }),
+            (error: unknown) => report(strings.openFolderFailed, error),
           );
           break;
         case 'findDupes':
@@ -176,16 +173,14 @@ export const useFileActions = create<FileActionsState>()((set, get) => {
           }
           break;
         case 'reveal':
-          void perform(scanId, id, revealNodeInFileManager);
+          void show(scanId, id);
           break;
         case 'copy':
-          void perform(scanId, id, copyNodePath, strings.pathCopied);
+          void perform(copyNodePath(scanId, id), strings.copyPathFailed, () => strings.pathCopied);
           break;
         case 'exportReport':
-          void exportReport(scanId, id).then(
-            (path) => { if (path) set({ notice: strings.reportExported(path) }); },
-            (error: unknown) => set({ notice: `${strings.reportExportFailed}: ${message(error)}` }),
-          );
+          void perform(exportReport(scanId, id), strings.reportExportFailed,
+            (path) => (path ? strings.reportExported(shortName(splitPath(path).name)) : ''));
           break;
         case 'discardAdd':
           if (useAppStore.getState().resultScanId === scanId) useDiscardPile.getState().add([id]);
@@ -199,7 +194,7 @@ export const useFileActions = create<FileActionsState>()((set, get) => {
       }
     },
 
-    reveal: (scanId, id) => void perform(scanId, id, revealNodeInFileManager),
+    reveal: (scanId, id) => void show(scanId, id),
 
     requestTrash: async (scanId, id) => {
       const blocked = moveBlockedReason(useAppStore.getState());
@@ -214,7 +209,7 @@ export const useFileActions = create<FileActionsState>()((set, get) => {
           set({ menu: null });
           await trashOrConfirm(scanId, details);
         } catch (error) {
-          set({ notice: message(error) });
+          report(strings.moveItemFailed, error);
         }
       });
     },
@@ -240,7 +235,8 @@ export const useFileActions = create<FileActionsState>()((set, get) => {
 /** Shows the bin in the file manager. Emptying it there changes how much is free. */
 export function showTrash(): void {
   drivesMayChange();
-  openTrash().catch((error: unknown) => useFileActions.getState().setNotice(message(error)));
+  const bin = strings.trashBinName(useAppStore.getState().isMac);
+  openTrash().catch((error: unknown) => report(strings.openTrashFailed(bin), error));
 }
 
 /** For the `onContextMenu` of a row: opens the menu for the node `id` of the result `scanId`. */

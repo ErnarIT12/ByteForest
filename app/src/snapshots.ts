@@ -9,6 +9,7 @@ import {
 } from './api';
 import type { MenuAction } from './contextMenu';
 import { useFileActions } from './fileActions';
+import { shortName, splitPath } from './names';
 import { usePastScans } from './pastScans';
 import { runScan } from './scanController';
 import { canOpenSnapshot } from './snapshotsModel';
@@ -23,7 +24,7 @@ export async function saveCurrentSnapshot(): Promise<void> {
   if (resultScanId === null || scanning) return;
   try {
     const path = await saveSnapshot(resultScanId);
-    if (path) useFileActions.getState().setNotice(strings.snapshotSaved(path));
+    if (path) useFileActions.getState().setNotice(strings.snapshotSaved(shortName(splitPath(path).name)));
   } catch (error) {
     fail(strings.snapshotSaveFailed, error);
   }

@@ -18,6 +18,7 @@ import { recallQueue, rememberQueue, type QueueLoss } from './discardMemory';
 import { addIds, affectsMore, leftOut, pruneIds, removeIds, type DiscardOutcome } from './discardModel';
 import { refreshDrives } from './drives';
 import { useSettingsStore } from './hooks/useSettings';
+import { messageOf } from './problems';
 import { folderAbove } from './selectionModel';
 import { showNode } from './showNode';
 import { canChangeDisk, moveBlockedReason } from './snapshotsModel';
@@ -97,8 +98,6 @@ const emptyQueue = {
   left: null,
 };
 const idle = { busy: false, stopping: false, progress: null };
-
-const message = (error: unknown) => (error instanceof Error ? error.message : String(error));
 
 /** The path root..selection, to tell whether the selection goes with something above it. */
 async function selectionChain(scanId: number): Promise<number[] | null> {
@@ -225,7 +224,7 @@ export const useDiscardPile = create<DiscardState>()((set, get) => {
         };
       }
     } catch (error) {
-      outcome = { ...outcome, stopped: false, error: message(error) };
+      outcome = { ...outcome, stopped: false, error: messageOf(error) };
     } finally {
       unlisten();
     }

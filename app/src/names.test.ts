@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { folderOf, joinPath, sharedFolders, spellControls, splitPath } from './names';
+import { folderOf, joinPath, sharedFolders, shortName, spellControls, splitPath } from './names';
 
 describe('spellControls', () => {
   it('leaves ordinary names of any script alone', () => {
@@ -14,6 +14,20 @@ describe('spellControls', () => {
     expect(spellControls('a\nb\tc\u0000')).toBe('a[U+000A]b[U+0009]c[U+0000]');
     expect(spellControls('set\u200Bup\u2060.exe\uFEFF')).toBe('set[U+200B]up[U+2060].exe[U+FEFF]');
     expect(spellControls('a\u2028b')).toBe('a[U+2028]b');
+  });
+});
+
+describe('shortName', () => {
+  it('leaves out the middle of a long name, so that a sentence with it keeps to a line', () => {
+    expect(shortName('holiday.mp4')).toBe('holiday.mp4');
+    const long = `Quarterly report ${'very '.repeat(20)}final (2).docx`;
+    expect(shortName(long)).toBe('Quarterly report very ve… final (2).docx');
+    expect(shortName(long)).toHaveLength(40);
+    expect([...shortName('🌲'.repeat(60))]).toEqual([...'🌲'.repeat(24), '…', ...'🌲'.repeat(15)]);
+  });
+
+  it('spells out what is invisible', () => {
+    expect(shortName('photo\u202Egnp.exe')).toBe('photo[U+202E]gnp.exe');
   });
 });
 
