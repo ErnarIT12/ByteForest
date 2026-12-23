@@ -39,6 +39,11 @@ describe('treemapShape', () => {
     expect(shape.next(1, 'ArrowRight')).toBe(2);
     expect(shape.next(2, 'ArrowRight')).toBe(NOTHING);
   });
+
+  it('goes on beside the folder where nothing is left in it', () => {
+    expect(shape.next(3, 'ArrowRight')).toBe(2);
+    expect(shape.next(3, 'ArrowLeft')).toBe(NOTHING);
+  });
 });
 
 describe('sunburstShape', () => {
