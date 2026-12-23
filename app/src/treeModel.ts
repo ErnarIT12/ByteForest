@@ -268,6 +268,22 @@ export class TreeModel {
     return true;
   }
 
+  /**
+   * Calls `loadPage(parent)` until the visible lines end with an item, or until a page fails,
+   * `maxPages` are loaded or `cancelled()` turns true.
+   */
+  async loadEnd(
+    loadPage: (parent: number) => Promise<void>,
+    cancelled: () => boolean = () => false,
+    maxPages = MAX_REVEAL_PAGES,
+  ): Promise<void> {
+    for (let pages = 0; pages < maxPages && !cancelled(); pages += 1) {
+      const last = this.rows().at(-1);
+      if (last?.kind !== 'more' || this.entries.get(last.parent)?.failed) return;
+      await loadPage(last.parent);
+    }
+  }
+
   /** The visible lines: expanded directories show their loaded children plus a "more" line. */
   rows(): Row[] {
     const out: Row[] = [];

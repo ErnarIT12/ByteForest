@@ -120,6 +120,7 @@
   flex: 1;
   min-height: 0;
   overflow: auto;
+  border-radius: 0 0 var(--radius-lg) var(--radius-lg);
   outline-offset: -2px;
 }
 .tree-canvas {
@@ -176,8 +177,9 @@
 .disclosure,
 .disclosure-spacer {
   flex: none;
-  width: 18px;
-  height: 18px;
+  width: 24px;
+  height: 24px;
+  margin-inline-end: -4px;
 }
 .disclosure {
   display: grid;
