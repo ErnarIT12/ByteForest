@@ -87,7 +87,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - Backspace goes up only while the map is open. In other views it moved the hidden map, and on the sunburst it went up two folders at once.
 - **Changes** lists what shrank and what is gone, not only what grew, the biggest change first. After freeing space it used to say that nothing had changed. A click on something that is gone opens the folder it was in. `byteforest scan --diff` prints the same list.
 - A comparison started in Scan history appears at the top of that screen. It used to be added below the list of scans, out of sight. On the map, **Changes** takes the whole column; in a small window not one row had room.
-- The window no longer stands still while details of an item are looked up on a slow drive or during the end of a scan.
+- The window no longer stands still while details of an item are looked up on a slow drive or during the end of a scan, nor while the sunburst of a folder with thousands of files of one type is drawn.
 - The legends of the map keep their colors under a contrast theme of Windows, where every entry used to look the same.
 - The free space of the drives is up to date after a move to the Recycle Bin or Trash and when you come back to the window, for example after emptying the bin.
 - Scan history marks the scan that is on the screen. It used to offer to compare it with itself, which found nothing.
