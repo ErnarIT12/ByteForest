@@ -176,8 +176,34 @@ impl Tree {
 }
 
 /// Compares two names character by character after lowercasing, without allocating.
-fn cmp_names_ignoring_case(a: &str, b: &str) -> Ordering {
+pub(crate) fn cmp_names_ignoring_case(a: &str, b: &str) -> Ordering {
+    // The same order several times faster, for most names there are.
+    if a.is_ascii() && b.is_ascii() {
+        let lower = |byte: u8| byte.to_ascii_lowercase();
+        return a.bytes().map(lower).cmp(b.bytes().map(lower));
+    }
     a.chars()
         .flat_map(char::to_lowercase)
         .cmp(b.chars().flat_map(char::to_lowercase))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn names_are_ordered_the_same_way_with_and_without_other_letters() {
+        let mut names = [
+            "b", "Ä", "a1", "_x", "B2", "z", "A", "a_1", "Z9", "aé", "ab",
+        ];
+        names.sort_by(|a, b| cmp_names_ignoring_case(a, b));
+        assert_eq!(
+            names,
+            [
+                "_x", "A", "a1", "a_1", "ab", "aé", "b", "B2", "z", "Z9", "Ä"
+            ]
+        );
+        assert_eq!(cmp_names_ignoring_case("README", "readme"), Ordering::Equal);
+        assert_eq!(cmp_names_ignoring_case("ÄB", "äb"), Ordering::Equal);
+    }
 }

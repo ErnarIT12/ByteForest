@@ -7,15 +7,12 @@
 mod places;
 mod rules;
 
+use crate::age::{days_before, filetime_of_unix_ms};
 use crate::flags::NodeFlags;
 use crate::tree::{NodeId, Tree};
 use places::{Position, Spot, Zone};
 use rules::Signs;
 pub use rules::{CleanupLevel, CleanupRule};
-
-const TICKS_PER_DAY: i64 = 864_000_000_000;
-/// Ticks between the starts of the Windows and the Unix time, 1601 and 1970.
-const UNIX_EPOCH: i64 = 116_444_736_000_000_000;
 
 /// How to look for suggestions.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -31,7 +28,7 @@ impl SuggestOptions {
     /// Options for a tree that was read at `unix_ms`, in milliseconds since 1970.
     pub fn at_unix_ms(unix_ms: i64, min_bytes: u64) -> Self {
         Self {
-            as_of: unix_ms.saturating_mul(10_000).saturating_add(UNIX_EPOCH),
+            as_of: filetime_of_unix_ms(unix_ms),
             min_bytes,
         }
     }
@@ -179,11 +176,10 @@ impl Tree {
             return None;
         }
         let (newest, all_known) = self.latest_change(id);
-        if let Some(days) = rule.rest_days() {
-            let latest = options.as_of.saturating_sub(days * TICKS_PER_DAY);
-            if !all_known || newest > latest {
-                return None;
-            }
+        if let Some(days) = rule.rest_days()
+            && (!all_known || newest > days_before(options.as_of, days))
+        {
+            return None;
         }
         Some(Suggestion { id, bytes, newest })
     }
@@ -202,22 +198,6 @@ impl Tree {
             // The name of the root is a whole path.
             self.name(id).split(['/', '\\']).any(rules::is_browser)
         })
-    }
-
-    /// The latest change in the subtree of `id`, 0 when no date is known, and whether every
-    /// date in it is known. Folders count too: they change when something is put into them,
-    /// even if that keeps an old date.
-    fn latest_change(&self, id: NodeId) -> (i64, bool) {
-        let mut newest = 0;
-        let mut all_known = true;
-        let mut stack = vec![id];
-        while let Some(id) = stack.pop() {
-            let changed = self.mtime(id);
-            newest = newest.max(changed);
-            all_known &= changed > 0;
-            stack.extend(self.children_ids(id));
-        }
-        (newest, all_known)
     }
 }
 

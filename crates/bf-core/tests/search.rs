@@ -1,4 +1,6 @@
-use bf_core::{EntryRecord, FileFilter, NodeFlags, NodeId, SearchKind, Tree, TreeBuilder};
+use bf_core::{
+    EntryRecord, FileFilter, NodeFlags, NodeId, SearchKind, SearchSort, Tree, TreeBuilder,
+};
 
 const D: NodeFlags = NodeFlags::DIR;
 const F: NodeFlags = NodeFlags::empty();
@@ -46,7 +48,7 @@ fn folders(names: &[&str]) -> FileFilter {
 #[test]
 fn folder_search_counts_only_outermost_matches_and_sums_subtree_totals() {
     let t = sample();
-    let found = t.largest_files(&folders(&["node_modules"]), 10);
+    let found = t.search(&folders(&["node_modules"]), 10);
     assert_eq!(found.total, 2);
     assert_eq!(found.total_bytes, 180);
     let sizes: Vec<u64> = found.ids.iter().map(|&i| t.total(i).size).collect();
@@ -56,7 +58,7 @@ fn folder_search_counts_only_outermost_matches_and_sums_subtree_totals() {
 #[test]
 fn folder_search_excludes_nested_match_inside_a_match() {
     let t = sample();
-    let found = t.largest_files(&folders(&["node_modules"]), 10);
+    let found = t.search(&folders(&["node_modules"]), 10);
     assert!(!found.ids.contains(&NodeId(4)));
     assert!(found.ids.contains(&NodeId(2)));
 }
@@ -64,15 +66,15 @@ fn folder_search_excludes_nested_match_inside_a_match() {
 #[test]
 fn folder_names_match_case_insensitively_and_exactly() {
     let t = sample();
-    assert_eq!(t.largest_files(&folders(&["NODE_MODULES"]), 10).total, 2);
-    assert_eq!(t.largest_files(&folders(&["node_module"]), 10).total, 0);
+    assert_eq!(t.search(&folders(&["NODE_MODULES"]), 10).total, 2);
+    assert_eq!(t.search(&folders(&["node_module"]), 10).total, 0);
 }
 
 #[test]
 fn folder_search_ignores_removed_folders() {
     let mut t = sample();
     t.remove_subtree(NodeId(2)).unwrap();
-    let found = t.largest_files(&folders(&["node_modules"]), 10);
+    let found = t.search(&folders(&["node_modules"]), 10);
     assert_eq!(found.total, 1);
     assert_eq!(found.total_bytes, 30);
 }
@@ -82,10 +84,10 @@ fn folder_search_respects_the_under_scope() {
     let t = sample();
     let mut f = folders(&["node_modules"]);
     f.under = Some(8);
-    let found = t.largest_files(&f, 10);
+    let found = t.search(&f, 10);
     assert_eq!((found.total, found.total_bytes), (1, 30));
     f.under = Some(1);
-    assert_eq!(t.largest_files(&f, 10).total_bytes, 150);
+    assert_eq!(t.search(&f, 10).total_bytes, 150);
 }
 
 #[test]
@@ -93,7 +95,7 @@ fn folder_search_min_size_uses_the_total_size() {
     let t = sample();
     let mut f = folders(&["node_modules"]);
     f.min_size = 100;
-    let found = t.largest_files(&f, 10);
+    let found = t.search(&f, 10);
     assert_eq!((found.total, found.total_bytes), (1, 150));
 }
 
@@ -103,7 +105,7 @@ fn folder_search_ignores_file_only_filters() {
     let mut f = folders(&["node_modules"]);
     f.extensions = vec!["iso".into()];
     f.extension = "zip".into();
-    assert_eq!(t.largest_files(&f, 10).total, 2);
+    assert_eq!(t.search(&f, 10).total, 2);
 }
 
 #[test]
@@ -113,10 +115,10 @@ fn extensions_list_matches_any_and_merges_the_legacy_field() {
         extensions: vec![".ISO".into(), "vhd".into()],
         ..Default::default()
     };
-    let found = t.largest_files(&f, 10);
+    let found = t.search(&f, 10);
     assert_eq!((found.total, found.total_bytes), (3, 1000));
     f.extension = "zip".into();
-    let found = t.largest_files(&f, 10);
+    let found = t.search(&f, 10);
     assert_eq!((found.total, found.total_bytes), (4, 1005));
 }
 
@@ -127,7 +129,7 @@ fn file_names_match_exactly_and_ignore_ascii_case() {
         names: vec!["A.JS".into()],
         ..Default::default()
     };
-    let found = t.largest_files(&f, 10);
+    let found = t.search(&f, 10);
     assert_eq!(found.total, 1);
     assert_eq!(t.name(found.ids[0]), "a.js");
 }
@@ -139,7 +141,7 @@ fn total_bytes_counts_every_match_beyond_the_limit() {
         extensions: vec!["iso".into(), "vhd".into()],
         ..Default::default()
     };
-    let found = t.largest_files(&f, 1);
+    let found = t.search(&f, 1);
     assert_eq!(found.ids.len(), 1);
     assert_eq!((found.total, found.total_bytes), (3, 1000));
 }
@@ -151,5 +153,160 @@ fn name_substring_search_is_case_insensitive() {
         name: "  DISK".into(),
         ..Default::default()
     };
-    assert_eq!(t.largest_files(&f, 10).total, 1);
+    assert_eq!(t.search(&f, 10).total, 1);
+}
+
+/// Files and folders with dates: `(key, parent, name, size, date, flags)`.
+fn dated(entries: &[(u64, u64, &str, u64, i64, NodeFlags)]) -> Tree {
+    let mut b = TreeBuilder::new(0, "root");
+    for &(key, parent_key, name, size, mtime, flags) in entries {
+        b.push(EntryRecord {
+            key,
+            parent_key,
+            name: name.to_owned(),
+            size,
+            alloc: size,
+            mtime,
+            flags,
+        });
+    }
+    b.finish()
+}
+
+fn some_files() -> Tree {
+    dated(&[
+        (1, 0, "b.txt", 10, 300, F),
+        (2, 0, "C.txt", 40, 100, F),
+        (3, 0, "a.txt", 20, 0, F),
+        (4, 0, "d.txt", 30, 100, F),
+        (5, 0, "B.TXT", 50, 200, F),
+        // Nothing keeps a disk from holding such a date.
+        (6, 0, "e.txt", 15, -5, F),
+    ])
+}
+
+fn names_in(t: &Tree, sort: SearchSort, limit: usize) -> Vec<&str> {
+    let filter = FileFilter {
+        sort,
+        ..Default::default()
+    };
+    let found = t.search(&filter, limit);
+    found.ids.iter().map(|&id| t.name(id)).collect()
+}
+
+#[test]
+fn matches_come_in_the_wanted_order_and_the_larger_of_two_equal_ones_first() {
+    let t = some_files();
+    let order = |sort| names_in(&t, sort, 10);
+    assert_eq!(
+        order(SearchSort::SizeDesc),
+        ["B.TXT", "C.txt", "d.txt", "a.txt", "e.txt", "b.txt"]
+    );
+    assert_eq!(
+        order(SearchSort::NameAsc),
+        ["a.txt", "B.TXT", "b.txt", "C.txt", "d.txt", "e.txt"]
+    );
+    assert_eq!(
+        order(SearchSort::ModifiedAsc),
+        ["C.txt", "d.txt", "B.TXT", "b.txt", "a.txt", "e.txt"]
+    );
+    assert_eq!(
+        order(SearchSort::ModifiedDesc),
+        ["b.txt", "B.TXT", "C.txt", "d.txt", "a.txt", "e.txt"]
+    );
+}
+
+#[test]
+fn the_order_decides_which_matches_fit_into_the_limit() {
+    let t = some_files();
+    assert_eq!(names_in(&t, SearchSort::ModifiedAsc, 1), ["C.txt"]);
+    assert_eq!(names_in(&t, SearchSort::ModifiedDesc, 1), ["b.txt"]);
+    assert_eq!(names_in(&t, SearchSort::NameAsc, 1), ["a.txt"]);
+    let found = t.search(
+        &FileFilter {
+            sort: SearchSort::NameAsc,
+            ..Default::default()
+        },
+        1,
+    );
+    assert_eq!((found.total, found.total_bytes), (6, 165));
+}
+
+#[test]
+fn an_age_filter_leaves_out_what_is_newer_or_has_no_date() {
+    let t = some_files();
+    let old = |before| {
+        t.search(
+            &FileFilter {
+                changed_before: Some(before),
+                sort: SearchSort::NameAsc,
+                ..Default::default()
+            },
+            10,
+        )
+        .ids
+        .iter()
+        .map(|&id| t.name(id))
+        .collect::<Vec<_>>()
+    };
+    assert_eq!(old(200), ["C.txt", "d.txt"]);
+    assert_eq!(old(i64::MAX), ["B.TXT", "b.txt", "C.txt", "d.txt"]);
+    assert_eq!(old(i64::MIN), [""; 0]);
+}
+
+#[test]
+fn a_folder_is_as_old_as_the_latest_change_inside() {
+    let t = dated(&[
+        (1, 0, "old", 0, 50, D),
+        (2, 1, "target", 0, 60, D),
+        (3, 2, "x", 10, 70, F),
+        (4, 0, "fresh", 0, 50, D),
+        (5, 4, "target", 0, 60, D),
+        (6, 5, "deep", 0, 60, D),
+        (7, 6, "x", 20, 500, F),
+        (8, 0, "unknown", 0, 50, D),
+        (9, 8, "target", 0, 60, D),
+        (10, 9, "x", 5, 0, F),
+    ]);
+    let mut filter = FileFilter {
+        sort: SearchSort::ModifiedDesc,
+        ..folders(&["target"])
+    };
+    let dates: Vec<i64> = t
+        .search(&filter, 10)
+        .ids
+        .iter()
+        .map(|&id| t.latest_change(id).0)
+        .collect();
+    assert_eq!(dates, [500, 70, 60]);
+    filter.changed_before = Some(100);
+    let found = t.search(&filter, 10);
+    // One has changed since, and in another one there is a file without a date.
+    assert_eq!(found.ids, [NodeId(2)]);
+}
+
+#[test]
+fn a_folder_that_is_too_new_is_not_searched_for_older_ones() {
+    // Every level would otherwise read all levels below it again.
+    let mut entries = vec![(1, 0, "target", 0, 50, D)];
+    entries.extend((2..=20_000).map(|key| (key, key - 1, "target", 0, 50, D)));
+    entries.push((20_001, 20_000, "x", 1, 500, F));
+    let t = dated(&entries);
+    let filter = FileFilter {
+        changed_before: Some(100),
+        ..folders(&["target"])
+    };
+    assert_eq!(t.search(&filter, 10).total, 0);
+}
+
+#[test]
+fn a_request_without_an_order_or_a_date_works() {
+    let filter: FileFilter =
+        serde_json::from_str(r#"{"name":"","extension":"","min_size":0}"#).unwrap();
+    assert_eq!(filter.sort, SearchSort::SizeDesc);
+    assert_eq!(filter.changed_before, None);
+    let sorted: FileFilter =
+        serde_json::from_str(r#"{"name":"","extension":"","min_size":0,"sort":"modified_asc"}"#)
+            .unwrap();
+    assert_eq!(sorted.sort, SearchSort::ModifiedAsc);
 }

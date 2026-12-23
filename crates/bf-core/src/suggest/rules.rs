@@ -88,7 +88,7 @@ impl CleanupRule {
     }
 
     /// Days without a change before the rule applies.
-    pub(super) fn rest_days(self) -> Option<i64> {
+    pub(super) fn rest_days(self) -> Option<u32> {
         match self {
             Self::TempFiles | Self::PartialDownloads => Some(7),
             Self::OldInstallers => Some(30),

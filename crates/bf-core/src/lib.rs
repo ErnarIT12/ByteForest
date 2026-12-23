@@ -4,6 +4,7 @@
 //! them and [`TreeBuilder::finish`] links them into an immutable [`Tree`].
 #![forbid(unsafe_code)]
 
+mod age;
 mod builder;
 mod category;
 mod diff;
@@ -23,6 +24,7 @@ mod tree;
 mod treemap;
 mod view;
 
+pub use age::{days_before, filetime_of_unix_ms};
 pub use builder::TreeBuilder;
 pub use category::{
     Breakdown, CategoryTotal, ExtTotal, FileCategory, MAX_EXT_LEN, OtherExtensions, category_of,
@@ -42,7 +44,7 @@ pub use protect::{PathStyle, ProtectedPlaces, Protection};
 pub use record::EntryRecord;
 pub use remove::{RemoveError, Removed};
 pub use report::{MAX_REPORT_DEPTH, MAX_REPORT_ROWS, Report, ReportOptions, ReportRow, write_csv};
-pub use search::{FileFilter, SearchKind, SearchOutcome};
+pub use search::{FileFilter, SearchKind, SearchOutcome, SearchSort};
 pub use snapshot::{
     MAX_COMPRESSION_RATIO, MAX_LABEL_LEN, MAX_NAME_LEN, MAX_NODE_COUNT, MAX_PAYLOAD_LEN,
     SNAPSHOT_VERSION, Snapshot, SnapshotError, SnapshotHeader, SnapshotLimits, read_snapshot,
