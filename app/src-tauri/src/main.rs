@@ -12,6 +12,7 @@ mod places;
 mod settings;
 mod state;
 mod system_overview;
+mod trash_target;
 mod trashing;
 mod window_setup;
 
