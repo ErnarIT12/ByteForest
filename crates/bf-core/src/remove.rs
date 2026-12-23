@@ -46,6 +46,14 @@ impl fmt::Display for RemoveError {
 
 impl std::error::Error for RemoveError {}
 
+/// A removal that was checked against the tree and can no longer fail.
+struct Checked {
+    /// From the parent up to the root.
+    ancestors: Vec<u32>,
+    /// The node and everything below it.
+    subtree: Vec<u32>,
+}
+
 impl Tree {
     /// Whether the node was removed with [`Tree::remove_subtree`]. `false` for unknown ids.
     pub fn is_removed(&self, id: NodeId) -> bool {
@@ -59,6 +67,80 @@ impl Tree {
     ///
     /// The tree is not modified when an error is returned.
     pub fn remove_subtree(&mut self, id: NodeId) -> Result<Removed, RemoveError> {
+        let checked = self.check_removal(id)?;
+        let parent = checked.ancestors[0];
+        let mut listed = false;
+        self.each_child(parent, |child| listed |= child == id.0)?;
+        if !listed {
+            return Err(RemoveError::BrokenParentChain);
+        }
+        let removed = self.retire(id, &checked);
+        self.unlink_removed(parent);
+        Ok(removed)
+    }
+
+    /// Removes several subtrees with the result of calling [`Tree::remove_subtree`] for each of
+    /// `ids` in turn, but walks the children of an affected folder once instead of once per
+    /// item. Nodes that cannot be removed are left out of the result.
+    pub fn remove_subtrees(&mut self, ids: &[NodeId]) -> Vec<(NodeId, Removed)> {
+        let wanted: HashSet<u32> = ids
+            .iter()
+            .filter(|id| id.idx() < self.len())
+            .map(|id| id.0)
+            .collect();
+        let parents: HashSet<u32> = wanted
+            .iter()
+            .map(|&id| self.parent[id as usize])
+            .filter(|&parent| (parent as usize) < self.len())
+            .collect();
+        // Only what a folder really lists can be taken out of its list.
+        let mut listed = HashSet::with_capacity(wanted.len());
+        let mut walked = Vec::with_capacity(parents.len());
+        for parent in parents {
+            let mut own = Vec::new();
+            let visit = |child| {
+                if wanted.contains(&child) {
+                    own.push(child);
+                }
+            };
+            if self.each_child(parent, visit).is_ok() {
+                listed.extend(own);
+                walked.push(parent);
+            }
+        }
+        let mut done = Vec::with_capacity(listed.len());
+        for &id in ids {
+            if !listed.contains(&id.0) {
+                continue;
+            }
+            if let Ok(checked) = self.check_removal(id) {
+                done.push((id, self.retire(id, &checked)));
+            }
+        }
+        for parent in walked {
+            self.unlink_removed(parent);
+        }
+        done
+    }
+
+    /// What [`Tree::remove_subtree`] would report for the node, without removing it.
+    pub fn removal_totals(&self, id: NodeId) -> Removed {
+        // As the ancestors counted them.
+        let total = self.total(id);
+        Removed {
+            bytes: total.size,
+            alloc: total.alloc,
+            files: total.files,
+            dirs: if self.dir_index[id.idx()] == NONE {
+                0
+            } else {
+                total.dirs.saturating_add(1)
+            },
+        }
+    }
+
+    /// Checks that the node can be removed and collects what the removal touches.
+    fn check_removal(&self, id: NodeId) -> Result<Checked, RemoveError> {
         let idx = id.idx();
         if idx >= self.len() {
             return Err(RemoveError::OutOfRange);
@@ -69,8 +151,6 @@ impl Tree {
         if self.is_removed(id) {
             return Err(RemoveError::AlreadyRemoved);
         }
-
-        // Validate the ancestor chain up to the root before changing anything.
         let mut ancestors = Vec::new();
         let mut cur = self.parent[idx];
         while cur != NONE {
@@ -83,56 +163,23 @@ impl Tree {
             ancestors.push(cur);
             cur = self.parent[cur as usize];
         }
-        let parent = match ancestors.first() {
-            Some(&p) if ancestors.last() == Some(&0) => p as usize,
-            _ => return Err(RemoveError::BrokenParentChain),
-        };
-
-        // Collect the subtree before anything changes. The walk is bounded by the node count
-        // so cyclic or out-of-range child links in a corrupt tree end in an error.
-        let subtree = self.collect_subtree(id.0)?;
-
-        // Unlink from the sibling list.
-        let next = self.next_sibling[idx];
-        if self.first_child[parent] == id.0 {
-            self.first_child[parent] = next;
-        } else {
-            let mut sib = self.first_child[parent];
-            let mut steps = 0usize;
-            while sib != NONE && self.next_sibling[sib as usize] != id.0 {
-                sib = self.next_sibling[sib as usize];
-                steps += 1;
-                if steps > self.len() {
-                    return Err(RemoveError::BrokenParentChain);
-                }
-            }
-            if sib == NONE {
-                return Err(RemoveError::BrokenParentChain);
-            }
-            self.next_sibling[sib as usize] = next;
+        if ancestors.last() != Some(&0) {
+            return Err(RemoveError::BrokenParentChain);
         }
-        self.next_sibling[idx] = NONE;
+        // The walk is bounded by the node count so cyclic or out-of-range child links in a
+        // corrupt tree end in an error.
+        let subtree = self.collect_subtree(id.0)?;
+        Ok(Checked { ancestors, subtree })
+    }
 
-        // Totals as the ancestors counted them.
-        let total = self.total(id);
-        let removed = Removed {
-            bytes: total.size,
-            alloc: total.alloc,
-            files: total.files,
-            dirs: if self.dir_index[idx] == NONE {
-                0
-            } else {
-                total.dirs.saturating_add(1)
-            },
-        };
-
-        // Flag the subtree.
-        for &n in &subtree {
+    /// Flags the subtree and subtracts it from the ancestors. The node is still in the child
+    /// list of its parent afterwards; see [`Tree::unlink_removed`].
+    fn retire(&mut self, id: NodeId, checked: &Checked) -> Removed {
+        let removed = self.removal_totals(id);
+        for &n in &checked.subtree {
             self.flags[n as usize].insert(NodeFlags::REMOVED);
         }
-
-        // Update ancestors and reset their sort caches.
-        for &a in &ancestors {
+        for &a in &checked.ancestors {
             let slot = self.dir_index[a as usize] as usize;
             let agg = &mut self.aggs[slot];
             agg.size = agg.size.saturating_sub(removed.bytes);
@@ -141,7 +188,43 @@ impl Tree {
             agg.dirs = agg.dirs.saturating_sub(removed.dirs);
             self.sorted[slot] = [OnceLock::new(), OnceLock::new(), OnceLock::new()];
         }
-        Ok(removed)
+        removed
+    }
+
+    /// Visits the children of `parent` as they are linked. Fails when the links do not end.
+    fn each_child(&self, parent: u32, mut visit: impl FnMut(u32)) -> Result<(), RemoveError> {
+        let mut child = self.first_child[parent as usize];
+        let mut steps = 0usize;
+        while child != NONE {
+            if child as usize >= self.len() || steps >= self.len() {
+                return Err(RemoveError::BrokenParentChain);
+            }
+            visit(child);
+            steps += 1;
+            child = self.next_sibling[child as usize];
+        }
+        Ok(())
+    }
+
+    /// Takes the children of `parent` that are flagged as removed out of its child list, which
+    /// [`Tree::each_child`] has walked to its end before.
+    fn unlink_removed(&mut self, parent: u32) {
+        let mut last_kept = NONE;
+        let mut child = self.first_child[parent as usize];
+        while child != NONE {
+            let next = self.next_sibling[child as usize];
+            if self.is_removed(NodeId(child)) {
+                if last_kept == NONE {
+                    self.first_child[parent as usize] = next;
+                } else {
+                    self.next_sibling[last_kept as usize] = next;
+                }
+                self.next_sibling[child as usize] = NONE;
+            } else {
+                last_kept = child;
+            }
+            child = next;
+        }
     }
 
     /// The outermost of `ids`: drops ids that are out of range, removed, the root or repeated,
@@ -183,16 +266,7 @@ impl Tree {
                 return Err(RemoveError::BrokenParentChain);
             }
             out.push(n);
-            let mut c = self.first_child[n as usize];
-            let mut siblings = 0usize;
-            while c != NONE {
-                if c as usize >= self.len() || siblings >= self.len() {
-                    return Err(RemoveError::BrokenParentChain);
-                }
-                stack.push(c);
-                siblings += 1;
-                c = self.next_sibling[c as usize];
-            }
+            self.each_child(n, |child| stack.push(child))?;
         }
         Ok(out)
     }

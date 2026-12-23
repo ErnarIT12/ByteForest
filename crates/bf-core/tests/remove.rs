@@ -144,6 +144,48 @@ fn clone_is_independent_of_the_original() {
     assert_eq!(t.child_count(t.root()), 3);
 }
 
+#[test]
+fn removing_many_gives_the_same_tree_as_removing_one_by_one() {
+    // Two files in one folder, a file of the root, then a repeated, the root, an unknown and a
+    // nested id, which are left out.
+    let request = ids(&[5, 6, 8, 5, 0, 99, 3, 5]);
+    let mut together = sample();
+    let done = together.remove_subtrees(&request);
+    let mut alone = sample();
+    let mut expected = Vec::new();
+    for &id in &request {
+        if let Ok(removed) = alone.remove_subtree(id) {
+            expected.push((id, removed));
+        }
+    }
+    assert_eq!(expected.len(), 4);
+    assert_eq!(done, expected);
+    for id in 0..together.len() as u32 {
+        assert_eq!(
+            together.is_removed(NodeId(id)),
+            alone.is_removed(NodeId(id))
+        );
+    }
+    for id in [0, 1, 2] {
+        assert_eq!(together.total(NodeId(id)), alone.total(NodeId(id)));
+        assert_eq!(
+            names(&together, id, SortKey::NameAsc),
+            names(&alone, id, SortKey::NameAsc)
+        );
+    }
+    assert!(together.remove_subtrees(&request).is_empty());
+}
+
+#[test]
+fn removing_a_folder_after_something_in_it_counts_each_byte_once() {
+    let mut t = sample();
+    let before = t.total(t.root()).size;
+    let done = t.remove_subtrees(&ids(&[5, 3]));
+    let bytes: u64 = done.iter().map(|(_, removed)| removed.bytes).sum();
+    assert_eq!(bytes, 3400);
+    assert_eq!(t.total(t.root()).size, before - 3400);
+}
+
 fn ids(raw: &[u32]) -> Vec<NodeId> {
     raw.iter().map(|&n| NodeId(n)).collect()
 }
