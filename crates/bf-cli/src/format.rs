@@ -1,5 +1,7 @@
 //! Human-readable sizes and the result table.
 
+use std::path::MAIN_SEPARATOR_STR;
+
 use bf_core::NodeView;
 
 /// Formats a byte count with base-1024 units and one decimal (`1.5 KB`); bytes have none.
@@ -178,7 +180,7 @@ pub fn top_table(rows: &[NodeView], root_size: u64) -> String {
         } else {
             100.0 * row.size as f64 / root_size as f64
         };
-        let suffix = if row.is_dir { "\\" } else { "" };
+        let suffix = if row.is_dir { MAIN_SEPARATOR_STR } else { "" };
         out.push_str(&format!(
             "{:>10}  {:>5.1}%  {:>10}  {}{}\n",
             human_size(row.size),

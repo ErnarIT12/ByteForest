@@ -2,7 +2,7 @@
 
 use std::fs::{File, OpenOptions};
 use std::io::{BufReader, BufWriter, IsTerminal, Read, Write};
-use std::path::{Path, PathBuf};
+use std::path::{MAIN_SEPARATOR, Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
@@ -313,7 +313,7 @@ fn diff_json(snap: &Snapshot, d: &SnapshotDiff, tree: &Tree, limit: usize) -> se
         .into_iter()
         .map(|(id, e)| {
             json!({
-                "path": tree.path_of(id),
+                "path": tree.path_of(id, MAIN_SEPARATOR),
                 "status": status_name(e.status),
                 "base": e.base,
                 "current": e.current,
@@ -360,7 +360,7 @@ fn diff_text(snap: &Snapshot, d: &SnapshotDiff, tree: &Tree, limit: usize) -> St
 ",
             change,
             human_size(e.current),
-            tree.path_of(id)
+            tree.path_of(id, MAIN_SEPARATOR)
         ));
     }
     out
@@ -410,7 +410,7 @@ fn scan(args: &ScanArgs) -> Result<(), String> {
         let opts = ReportOptions {
             max_depth: args.export_depth,
             max_rows: args.export_rows,
-            path_separator: std::path::MAIN_SEPARATOR,
+            path_separator: MAIN_SEPARATOR,
         };
         let report = export_report_file(&tree, path, export_format(path), opts)?;
         if !args.json {
@@ -494,7 +494,7 @@ fn hash_candidates(
 fn display_path(tree: &Tree, id: NodeId) -> String {
     native_path_of(tree, id)
         .map(|p| p.to_string_lossy().into_owned())
-        .unwrap_or_else(|| tree.path_of(id))
+        .unwrap_or_else(|| tree.path_of(id, MAIN_SEPARATOR))
 }
 
 fn dupes(args: &DupesArgs) -> Result<(), String> {
