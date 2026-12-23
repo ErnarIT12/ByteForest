@@ -214,7 +214,7 @@ describe('listenToScanEvents', () => {
     const ready = listenToScanEvents(signal);
     signal.cancelled = true;
     useAppStore.getState().beginScan('C:');
-    progressCb?.({ scan_id: 1, files: 10, dirs: 1, bytes: 100, phase: 'Walking' });
+    progressCb?.({ scan_id: 1, files: 10, dirs: 1, bytes: 100, phase: 'Walking', share: 0.1 });
     expect(useAppStore.getState().progress).toBeNull();
 
     release(unlisten[1]);

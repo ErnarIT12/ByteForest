@@ -2,6 +2,7 @@
 //! file of their own, because a snapshot says its size only to someone who reads all of it,
 //! and because they outlive the snapshots.
 
+use std::borrow::Cow;
 use std::collections::HashMap;
 use std::io::{self, Read, Write};
 use std::path::Path;
@@ -33,6 +34,36 @@ pub struct ScanRecord {
     pub finished_unix_ms: i64,
     #[serde(flatten)]
     pub total: DirAgg,
+    /// Files and folders that the scan came across, with those that the settings left out of
+    /// `total`. Records of snapshots that are older than the log have none.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub seen: Option<u64>,
+}
+
+impl ScanRecord {
+    /// How many files and folders another scan of the same place is likely to come across.
+    pub fn items(&self) -> u64 {
+        self.seen
+            .unwrap_or_else(|| self.total.files.saturating_add(self.total.dirs))
+    }
+}
+
+/// The newest of `records` that is about `target`.
+pub fn latest<'a>(records: &'a [ScanRecord], target: &str) -> Option<&'a ScanRecord> {
+    let place = place_of(target);
+    records
+        .iter()
+        .filter(|record| place_of(&record.target) == place)
+        .max_by_key(|record| record.finished_unix_ms)
+}
+
+/// `target` in the spelling that all names of the same place share.
+fn place_of(target: &str) -> Cow<'_, str> {
+    if case_insensitive_names() {
+        Cow::Owned(target.to_lowercase())
+    } else {
+        Cow::Borrowed(target)
+    }
 }
 
 /// The records in `path`, oldest first. None when there is no such file or it is damaged; an
@@ -88,12 +119,9 @@ fn newest(mut records: Vec<ScanRecord>, per_target: usize, max: usize) -> Vec<Sc
     records.sort_by_key(|record| std::cmp::Reverse(record.finished_unix_ms));
     let mut kept: HashMap<String, usize> = HashMap::new();
     records.retain(|record| {
-        let target = if case_insensitive_names() {
-            record.target.to_lowercase()
-        } else {
-            record.target.clone()
-        };
-        let count = kept.entry(target).or_default();
+        let count = kept
+            .entry(place_of(&record.target).into_owned())
+            .or_default();
         *count += 1;
         *count <= per_target
     });
@@ -131,6 +159,7 @@ mod tests {
                 files: 3,
                 dirs: 1,
             },
+            seen: Some(9),
         }
     }
 
@@ -152,6 +181,34 @@ mod tests {
         add(&path, vec![record("D:", 40)], |id| id != "D-40.bfsnap").unwrap();
         assert_eq!(load(&path).unwrap().len(), 3);
         assert_eq!(std::fs::read_dir(dir.path()).unwrap().count(), 1);
+    }
+
+    #[test]
+    fn the_newest_scan_of_a_place_tells_how_much_there_is() {
+        let mut before_the_log = record("D:", 5);
+        before_the_log.seen = None;
+        let records = [
+            record("C:", 30),
+            record("C:", 10),
+            before_the_log,
+            record("/data", 40),
+        ];
+        assert_eq!(latest(&records, "C:"), Some(&records[0]));
+        assert_eq!(latest(&records, "C:").map(ScanRecord::items), Some(9));
+        assert_eq!(latest(&records, "D:").map(ScanRecord::items), Some(4));
+        assert_eq!(latest(&records, "E:"), None);
+        assert_eq!(
+            latest(&records, "/DATA").is_some(),
+            case_insensitive_names()
+        );
+    }
+
+    #[test]
+    fn records_from_before_the_count_are_still_read() {
+        let old = r#"{"snapshot":"C-1.bfsnap","target":"C:","finished_unix_ms":1,"size":5,"alloc":8,"files":2,"dirs":1}"#;
+        let record: ScanRecord = serde_json::from_str(old).unwrap();
+        assert_eq!((record.seen, record.items()), (None, 3));
+        assert_eq!(serde_json::to_string(&record).unwrap(), old);
     }
 
     #[test]

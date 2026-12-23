@@ -224,6 +224,7 @@ fn add_missing_sizes(dir: &Path) -> bool {
                 target: header.label,
                 finished_unix_ms: header.created_unix_ms,
                 total,
+                seen: None,
             }),
             Err(e) => tracing::warn!("cannot add up snapshot {}: {e}", snapshot.id),
         }
@@ -236,6 +237,12 @@ fn log_scans(dir: &Path, records: Vec<ScanRecord>) -> bool {
     scan_log::add(&log_path(dir), records, |id| dir.join(id).is_file())
         .inspect_err(|e| tracing::warn!("cannot write the log of scans: {e}"))
         .is_ok()
+}
+
+/// How many files and folders the last scan of `target` came across, if the log knows.
+pub fn items_of_last_scan(app: &AppHandle, target: &str) -> Option<u64> {
+    let records = scan_log::load(&log_path(&auto_dir(app).ok()?)).ok()?;
+    scan_log::latest(&records, target).map(ScanRecord::items)
 }
 
 /// Deletes all but the newest `keep` snapshots of `dir` (across every target) and returns
@@ -255,44 +262,47 @@ pub fn apply_retention(dir: &Path, keep: usize) -> Vec<String> {
     removed
 }
 
-/// Writes the snapshot of a scan that finished at `finished_unix_ms` into `dir` and prunes
-/// `dir`.
-fn save_into(
-    dir: &Path,
-    tree: &Tree,
-    target: &str,
-    finished_unix_ms: i64,
-    keep: usize,
-) -> Result<(), String> {
+/// A finished scan that is to be saved.
+pub struct FinishedScan {
+    pub tree: Arc<Tree>,
+    /// What was scanned: `C:` or a folder path.
+    pub target: String,
+    pub finished_unix_ms: i64,
+    /// Files and folders that the scan came across, with those that the settings leave out.
+    pub seen: u64,
+}
+
+/// Writes the snapshot of `scan` into `dir` and prunes `dir`.
+fn save_into(dir: &Path, scan: FinishedScan, keep: usize) -> Result<(), String> {
+    let FinishedScan {
+        tree,
+        target,
+        finished_unix_ms,
+        seen,
+    } = scan;
     std::fs::create_dir_all(dir).map_err(|e| format!("cannot create {}: {e}", dir.display()))?;
-    let id = auto_snapshot_name(target, finished_unix_ms);
-    write_snapshot_file(tree, target, finished_unix_ms, &dir.join(&id))?;
+    let id = auto_snapshot_name(&target, finished_unix_ms);
+    write_snapshot_file(&tree, &target, finished_unix_ms, &dir.join(&id))?;
     let record = ScanRecord {
         snapshot: id,
-        target: target.to_owned(),
+        target,
         finished_unix_ms,
         total: tree.total(tree.root()),
+        seen: Some(seen),
     };
     log_scans(dir, vec![record]);
     apply_retention(dir, keep);
     Ok(())
 }
 
-/// Saves `tree` in the background and tells the front end when done. Never blocks the caller
+/// Saves `scan` in the background and tells the front end when done. Never blocks the caller
 /// and never reports a failure to the user; it is only logged.
-pub fn spawn_auto_save(
-    app: AppHandle,
-    tree: Arc<Tree>,
-    target: String,
-    finished_unix_ms: i64,
-    keep: usize,
-) {
+pub fn spawn_auto_save(app: AppHandle, scan: FinishedScan, keep: usize) {
     std::thread::spawn(move || {
         let _guard = AUTO_LOCK
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner);
-        let result =
-            auto_dir(&app).and_then(|dir| save_into(&dir, &tree, &target, finished_unix_ms, keep));
+        let result = auto_dir(&app).and_then(|dir| save_into(&dir, scan, keep));
         match result {
             Ok(()) => {
                 let _ = app.emit(SNAPSHOTS_CHANGED, ());
@@ -591,7 +601,18 @@ mod tests {
             auto.join("ancient-1.bfsnap")
         })
         .unwrap();
-        save_into(&auto, &tiny_tree(), "C:", 1_700_000_000_123, 1).unwrap();
+        let scan = FinishedScan {
+            tree: Arc::new(tiny_tree()),
+            target: "C:".into(),
+            finished_unix_ms: 1_700_000_000_123,
+            seen: 50,
+        };
+        save_into(&auto, scan, 1).unwrap();
+        let log = scan_log::load(&log_path(&auto)).unwrap();
+        assert_eq!(
+            scan_log::latest(&log, "C:").map(ScanRecord::items),
+            Some(50)
+        );
         let listed = list_with_sizes(&auto);
         assert_eq!(listed.len(), 1);
         assert_eq!(listed[0].created_unix_ms, 1_700_000_000_123);

@@ -94,7 +94,7 @@ describe('store navigation', () => {
     // Starting scan 2 cancels scan 1, which reports "cancelled" before startScan resolves.
     useAppStore.getState().handleError({ scan_id: 1, message: 'cancelled' });
     expect(useAppStore.getState().scanning).toBe(true);
-    useAppStore.getState().handleProgress({ scan_id: 2, files: 5, dirs: 1, bytes: 9, phase: 'Parsing' });
+    useAppStore.getState().handleProgress({ scan_id: 2, files: 5, dirs: 1, bytes: 9, phase: 'Parsing', share: null });
     expect(useAppStore.getState().progress?.files).toBe(5);
     useAppStore.getState().scanResolved(2);
     useAppStore.getState().handleDone(done(2));
