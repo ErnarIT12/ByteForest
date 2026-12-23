@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { Rect } from './api';
 import { contrastRatio } from './contrast';
 import { buildLayout, crumbsTo, headerFits, hatchLines, hitTest, paintTreemapDiff } from './treemapPaint';
+import { slotPicker } from './mapColors';
 import { CATEGORIES, categoryColor, labelColors, type Role, type Theme } from './metals';
 
 const rect = (
@@ -28,7 +29,11 @@ const rects = [
 describe('treemap layout helpers', () => {
   it('gives every rect the palette slot of its top-level ancestor', () => {
     const layout = buildLayout(rects, 1, 16, 100, 100);
-    expect(Array.from(layout.slot)).toEqual([-1, 0, 1, 0]);
+    const [root, folder, loose, inside] = layout.slot;
+    expect(root).toBe(-1);
+    expect(inside).toBe(folder);
+    expect(loose).toBe(slotPicker()({ name: 'n12', is_dir: false }));
+    expect(loose).not.toBe(folder);
     expect(layout.index.get(13)).toBe(3);
   });
 

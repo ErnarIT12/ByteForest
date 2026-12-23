@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { tileColors, type MapLook, type Tile } from './mapColors';
-import { ageColor, categoryColor, treemapColor } from './metals';
+import { slotPicker, tileColors, type MapLook, type Tile } from './mapColors';
+import { FOLDER_METALS, ageColor, categoryColor, treemapColor } from './metals';
 
 const DAY = 86_400_000;
 const TAKEN = Date.UTC(2026, 5, 1);
@@ -44,5 +44,44 @@ describe('tileColors', () => {
     expect(tileColors(look('age', { taken: null }))(file(), 0, 'file')).toBe(none);
     // A folder has a date as well, but that one tells when something was put into it.
     expect(color({ ...folder, modified: daysOld(1000) }, 0, 'dirFill')).toBe(ageColor('dark', null, 'dirFill'));
+  });
+});
+
+describe('slotPicker', () => {
+  const metals = (...names: string[]) => {
+    const pick = slotPicker();
+    return names.map((name) => FOLDER_METALS[pick({ name, is_dir: true })]);
+  };
+  const names = Array.from({ length: 60 }, (_, i) => `folder ${i}`);
+
+  it('gives the seven largest folders a metal each, and none of them that of loose files', () => {
+    const first = metals(...names.slice(0, 7));
+    expect(new Set(first).size).toBe(7);
+    expect(first).not.toContain('gunmetal');
+  });
+
+  it('never gives two folders in a row the same metal, however many there are', () => {
+    const all = metals(...names);
+    all.slice(1).forEach((metal, i) => expect(metal).not.toBe(all[i]));
+    // All metals are in use to the same extent.
+    const uses = FOLDER_METALS.map((metal) => all.filter((m) => m === metal).length);
+    expect(uses.filter(Boolean)).toHaveLength(7);
+    expect(Math.max(...uses) - Math.min(...uses.filter(Boolean))).toBeLessThanOrEqual(1);
+  });
+
+  it('goes by the name: a folder keeps its metal when a larger one is gone', () => {
+    const [first] = metals('Photos');
+    const [other] = names.filter((name) => metals(name)[0] !== first);
+    expect(metals(other, 'Photos')[1]).toBe(first);
+    // Only one that wanted the same metal had to take another.
+    const [same] = names.filter((name) => metals(name)[0] === first);
+    expect(metals(same, 'Photos')[1]).not.toBe(first);
+  });
+
+  it('gives files that lie in the open folder itself the neutral metal', () => {
+    const pick = slotPicker();
+    expect(FOLDER_METALS[pick({ name: 'Photos', is_dir: false })]).toBe('gunmetal');
+    // They take no metal away from a folder.
+    expect(FOLDER_METALS[pick({ name: 'Photos', is_dir: true })]).toBe(metals('Photos')[0]);
   });
 });
