@@ -63,7 +63,8 @@ impl Tree {
     }
 
     /// Unlinks the node from its parent, flags it and all descendants as removed and
-    /// subtracts its totals from every ancestor. Sort caches of the ancestors are reset.
+    /// subtracts its totals from every ancestor. Sort caches of the ancestors are reset, and
+    /// those that held no other file from the cloud are no longer marked for it.
     ///
     /// The tree is not modified when an error is returned.
     pub fn remove_subtree(&mut self, id: NodeId) -> Result<Removed, RemoveError> {
@@ -76,6 +77,7 @@ impl Tree {
         }
         let removed = self.retire(id, &checked);
         self.unlink_removed(parent);
+        self.review_cloud_mark(parent);
         Ok(removed)
     }
 
@@ -117,8 +119,11 @@ impl Tree {
                 done.push((id, self.retire(id, &checked)));
             }
         }
-        for parent in walked {
+        for &parent in &walked {
             self.unlink_removed(parent);
+        }
+        for parent in walked {
+            self.review_cloud_mark(parent);
         }
         done
     }
@@ -224,6 +229,28 @@ impl Tree {
                 last_kept = child;
             }
             child = next;
+        }
+    }
+
+    /// Takes [`NodeFlags::CLOUD`] from `folder` and the folders above it, as far up as nothing
+    /// that is left in them has it. An incomplete folder keeps it: that may be about something
+    /// the tree does not show, or about the folder itself.
+    fn review_cloud_mark(&mut self, folder: u32) {
+        let mut cur = folder;
+        while cur != NONE {
+            let flags = self.flags[cur as usize];
+            if !flags.contains(NodeFlags::CLOUD) || flags.contains(NodeFlags::INCOMPLETE) {
+                return;
+            }
+            let mut has_more = false;
+            let walked = self.each_child(cur, |child| {
+                has_more |= self.flags[child as usize].contains(NodeFlags::CLOUD);
+            });
+            if walked.is_err() || has_more {
+                return;
+            }
+            self.flags[cur as usize].remove(NodeFlags::CLOUD);
+            cur = self.parent[cur as usize];
         }
     }
 
