@@ -19,7 +19,7 @@ use crate::attributes::flags_of;
 use crate::attributes::is_elsewhere;
 use crate::progress::{Counts, Phase, ProgressReporter};
 #[cfg(windows)]
-use crate::volumes::cluster_size;
+use crate::volumes::{cluster_size, stored_size};
 use crate::{CancelToken, ProgressFn, ScanError, ScanMethod, ScanRoot, ScanStats, Scanner};
 
 /// Records collected per worker before they are moved to the shared list.
@@ -220,7 +220,8 @@ fn process_dir<'s>(
         let (flags, size, alloc, mtime) = {
             let attributes = meta.file_attributes();
             let flags = flags_of(attributes, attributes & FILE_ATTRIBUTE_DIRECTORY.0 != 0);
-            let (size, alloc) = entry_sizes(flags, meta.len(), shared.cluster);
+            let stored = || stored_size(&entry.path());
+            let (size, alloc) = entry_sizes(flags, meta.len(), shared.cluster, stored);
             (flags, size, alloc, meta.last_write_time() as i64)
         };
         #[cfg(unix)]
@@ -297,16 +298,25 @@ fn flush(shared: &Shared<'_>, batch: &mut Vec<EntryRecord>, counts: &mut Counts)
 ///
 /// Directories (junctions included) count 0. Files, including file reparse points such as
 /// WOF-compressed system files, keep their logical size; their alloc is `len` rounded up to
-/// clusters, except for cloud placeholders whose data is not on the disk (alloc 0).
+/// clusters. There are two exceptions: cloud placeholders, whose data is not on the disk (alloc
+/// 0), and compressed or sparse files. A listing does not tell what those take up, so only for
+/// them `stored` is asked. The compression of WOF does not show in the flags.
 #[cfg(windows)]
-fn entry_sizes(flags: NodeFlags, len: u64, cluster: u64) -> (u64, u64) {
+fn entry_sizes(
+    flags: NodeFlags,
+    len: u64,
+    cluster: u64,
+    stored: impl FnOnce() -> Option<u64>,
+) -> (u64, u64) {
     if flags.contains(NodeFlags::DIR) {
-        (0, 0)
-    } else if flags.contains(NodeFlags::CLOUD) {
-        (len, 0)
-    } else {
-        (len, round_up(len, cluster))
+        return (0, 0);
     }
+    if flags.contains(NodeFlags::CLOUD) {
+        return (len, 0);
+    }
+    let is_packed = flags.intersects(NodeFlags::COMPRESSED | NodeFlags::SPARSE);
+    let alloc = is_packed.then(stored).flatten();
+    (len, alloc.unwrap_or_else(|| round_up(len, cluster)))
 }
 
 /// Rounds `size` up to a multiple of `cluster` (saturating; `cluster` is never 0).
@@ -373,26 +383,43 @@ mod tests {
 mod tests {
     use super::*;
 
+    /// The sizes of an entry about which Windows needs no further question.
+    fn plain_sizes(flags: NodeFlags, len: u64) -> (u64, u64) {
+        entry_sizes(flags, len, 4096, || panic!("asked about {flags:?}"))
+    }
+
     #[test]
     fn directories_have_no_size() {
         let folder = NodeFlags::DIR;
-        for flags in [folder, folder | NodeFlags::REPARSE] {
-            assert_eq!(entry_sizes(flags, 4096, 4096), (0, 0));
+        for flags in [folder, folder | NodeFlags::REPARSE | NodeFlags::COMPRESSED] {
+            assert_eq!(plain_sizes(flags, 4096), (0, 0));
         }
     }
 
     #[test]
     fn files_take_whole_clusters() {
-        let file = NodeFlags::empty();
-        assert_eq!(entry_sizes(file, 10, 4096), (10, 4096));
-        assert_eq!(entry_sizes(file, 0, 4096), (0, 0));
+        assert_eq!(plain_sizes(NodeFlags::empty(), 10), (10, 4096));
+        assert_eq!(plain_sizes(NodeFlags::empty(), 0), (0, 0));
         // WOF-compressed system files and cloud files that are here.
-        assert_eq!(entry_sizes(NodeFlags::REPARSE, 5000, 4096), (5000, 8192));
+        assert_eq!(plain_sizes(NodeFlags::REPARSE, 5000), (5000, 8192));
     }
 
     #[test]
     fn cloud_placeholders_take_no_space() {
         let placeholder = NodeFlags::REPARSE | NodeFlags::CLOUD;
-        assert_eq!(entry_sizes(placeholder, 5000, 4096), (5000, 0));
+        for flags in [placeholder, placeholder | NodeFlags::SPARSE] {
+            assert_eq!(plain_sizes(flags, 5000), (5000, 0));
+        }
+    }
+
+    #[test]
+    fn compressed_and_sparse_files_take_what_is_stored_of_them() {
+        for flags in [NodeFlags::COMPRESSED, NodeFlags::SPARSE] {
+            let sizes = |stored| entry_sizes(flags, 500_000, 4096, || stored);
+            assert_eq!(sizes(Some(8192)), (500_000, 8192));
+            assert_eq!(sizes(Some(0)), (500_000, 0));
+            // As if it was a plain file when Windows does not tell.
+            assert_eq!(sizes(None), (500_000, 503_808));
+        }
     }
 }
