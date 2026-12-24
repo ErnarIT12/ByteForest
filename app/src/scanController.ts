@@ -51,7 +51,7 @@ export async function runScan(target: string): Promise<void> {
   try {
     const id = await startScan(target);
     if (request === requestSeq) useAppStore.getState().scanResolved(id);
-    else useAppStore.getState().noteScanId(id);
+    else useAppStore.getState().noteScanId(id, target);
   } catch (error) {
     if (request === requestSeq) useAppStore.getState().scanFailedToStart(error);
   }

@@ -188,6 +188,91 @@ describe('scan target', () => {
   });
 });
 
+describe('a scan that runs while another one is asked for', () => {
+  const store = () => useAppStore.getState();
+  const progress = (scan_id: number, files: number) =>
+    ({ scan_id, files, dirs: 1, bytes: 9, phase: 'Walking', share: null }) as const;
+  /** C: runs as scan 1 and has come across five files, when D: is asked for. */
+  beforeEach(() => {
+    store().reset();
+    store().setTarget('C');
+    store().beginScan('C:');
+    store().scanResolved(1);
+    store().handleProgress(progress(1, 5));
+    store().setTarget('D');
+    store().beginScan('D:');
+  });
+
+  it('goes on under its own name if that one cannot start', () => {
+    const { scanStartedAt } = store();
+    store().scanFailedToStart({ cause: 'missing', message: 'os error 3' });
+    expect(store()).toMatchObject({ scanning: true, scanTarget: 'C:', target: 'C', progress: { files: 5 } });
+    expect(store().scanStartedAt).toBeLessThanOrEqual(scanStartedAt!);
+    expect(store().problem?.title).toBe('Could not scan D:');
+    store().handleProgress(progress(1, 6));
+    expect(store().progress?.files).toBe(6);
+    store().handleDone(done(1));
+    expect(store()).toMatchObject({ scanning: false, resultTarget: 'C:', target: 'C' });
+    expect(store().recentScans.map(({ target }) => target)).toEqual(['C:']);
+  });
+
+  it('goes on as well when a third one was asked for in between', () => {
+    store().beginScan('E:');
+    store().scanFailedToStart('not ready');
+    expect(store()).toMatchObject({ scanning: true, scanTarget: 'C:' });
+  });
+
+  it('is over once that one has started', () => {
+    store().scanResolved(2);
+    store().handleError({ scan_id: 2, cause: 'cancelled', message: 'cancelled' });
+    expect(store()).toMatchObject({ scanning: false, lastOutcome: 'cancelled' });
+    store().beginScan('E:');
+    store().scanFailedToStart('not ready');
+    expect(store().scanning).toBe(false);
+  });
+
+  it('shows what it found if it ends before that one has started', () => {
+    store().handleDone(done(1));
+    expect(store()).toMatchObject({ resultTarget: 'C:', resultScanId: 1, scanning: true, scanTarget: 'D:', target: 'D' });
+    store().scanResolved(2);
+    expect(store()).toMatchObject({ scanning: true, scanTarget: 'D:' });
+    store().handleDone(done(2));
+    expect(store()).toMatchObject({ scanning: false, resultTarget: 'D:', resultScanId: 2 });
+    expect(store().recentScans.map(({ target }) => target)).toEqual(['D:', 'C:']);
+  });
+
+  it('is not waited for when it has ended and that one cannot start', () => {
+    store().handleError({ scan_id: 1, cause: 'cancelled', message: 'cancelled' });
+    expect(store().scanning).toBe(true);
+    store().scanFailedToStart('not ready');
+    expect(store().scanning).toBe(false);
+  });
+
+  it('does not come back either when that one has failed before its number is known', () => {
+    store().handleError({ scan_id: 2, cause: 'denied', message: 'access denied' });
+    store().beginScan('E:');
+    store().scanFailedToStart('not ready');
+    expect(store().scanning).toBe(false);
+  });
+
+  it('is the one that started last, although a newer one was asked for by then', () => {
+    store().beginScan('E:');
+    store().noteScanId(2, 'D:');
+    store().scanFailedToStart('not ready');
+    expect(store()).toMatchObject({ scanning: true, scanTarget: 'D:', target: 'D', progress: null });
+    store().handleDone(done(2));
+    expect(store()).toMatchObject({ scanning: false, resultTarget: 'D:' });
+  });
+
+  it('does not come back when its number becomes known late', () => {
+    store().beginScan('E:');
+    store().scanResolved(3);
+    store().noteScanId(2, 'D:');
+    store().handleDone(done(3));
+    expect(store()).toMatchObject({ scanning: false, resultTarget: 'E:' });
+  });
+});
+
 describe('the view after a scan', () => {
   beforeEach(() => useAppStore.getState().reset());
 
