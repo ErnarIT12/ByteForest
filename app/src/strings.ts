@@ -201,7 +201,7 @@ export const strings = {
     `Your settings cannot be read, so the defaults are shown and changes are not saved: ${reason}`,
   settingsDamagedTitle: 'Settings were reset',
   settingsDamaged: (kept: boolean) =>
-    'Your settings file is damaged, so ByteForest uses the defaults.' +
+    'Your settings file is damaged, so ByteForest uses the defaults. It keeps up to 50 snapshots for every location, so that none are lost.' +
     (kept ? ' The old file is kept next to the new one as settings.json.bad.' : ''),
   settingsSaveFailed: (reason: string) => `Could not save the setting: ${reason}`,
 

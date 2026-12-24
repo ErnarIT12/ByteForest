@@ -283,7 +283,8 @@ impl Settings {
 #[derive(Serialize, Clone, Debug, Default, PartialEq, Eq)]
 pub struct LoadedSettings {
     pub settings: Settings,
-    /// The file holds no settings any more, so `settings` are the defaults.
+    /// The file holds no settings any more, so `settings` are the defaults, except that they
+    /// keep as many snapshots as possible.
     pub damaged: bool,
 }
 
@@ -308,9 +309,15 @@ pub fn load(path: &Path) -> io::Result<LoadedSettings> {
         },
         Err(e) => {
             tracing::warn!("damaged settings {}, using defaults: {e}", path.display());
+            // How many snapshots to keep is lost as well. The default could be less than that,
+            // and the next scan would delete the others for good.
+            let settings = Settings {
+                auto_snapshot_keep: MAX_AUTO_SNAPSHOT_KEEP,
+                ..Settings::default()
+            };
             LoadedSettings {
+                settings,
                 damaged: true,
-                ..LoadedSettings::default()
             }
         }
     })
@@ -455,15 +462,19 @@ mod tests {
     }
 
     #[test]
-    fn damaged_file_gives_defaults_and_says_so() {
+    fn damaged_file_gives_defaults_that_cost_no_snapshots_and_says_so() {
         let dir = temp_dir();
         let path = dir.path().join("settings.json");
+        let safe = Settings {
+            auto_snapshot_keep: MAX_AUTO_SNAPSHOT_KEEP,
+            ..Settings::default()
+        };
         let broken: [&[u8]; 4] = [b"{garbage", b"", &[0; 40], b"\xff\xfe{\0}\0"];
         for bytes in broken {
             std::fs::write(&path, bytes).unwrap();
             let loaded = load(&path).unwrap();
             assert!(loaded.damaged, "{bytes:?}");
-            assert_eq!(loaded.settings, Settings::default());
+            assert_eq!(loaded.settings, safe);
             // Reading changes nothing.
             assert_eq!(std::fs::read(&path).unwrap(), bytes);
         }
