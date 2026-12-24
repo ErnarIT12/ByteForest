@@ -61,8 +61,8 @@ describe('filetimeToDate', () => {
 
 describe('formatFiletime', () => {
   it('uses a fixed English short date', () => {
-    // 2026-11-15T12:00:00Z as FILETIME; noon keeps the day stable across time zones.
-    const ft = Date.UTC(2026, 10, 15, 12) * 10_000 + 116_444_736_000_000_000;
+    // Noon of the time zone the test runs in, as FILETIME.
+    const ft = new Date(2026, 10, 15, 12).getTime() * 10_000 + 116_444_736_000_000_000;
     expect(formatFiletime(ft)).toBe('Nov 15, 2026');
     expect(formatFiletime(0)).toBe('');
   });
