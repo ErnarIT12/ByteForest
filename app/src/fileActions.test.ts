@@ -44,6 +44,27 @@ describe('openMenuOn', () => {
   });
 });
 
+describe('opening a folder', () => {
+  const details = { node: { id: 4, name: 'Downloads', is_dir: true } } as NodeDetails;
+
+  it('shows it on the map from the menu of a list', async () => {
+    vi.stubGlobal('requestAnimationFrame', vi.fn());
+    useAppStore.setState({ resultView: 'files' });
+    api.locateNode.mockResolvedValue([{ id: 0, name: 'C:', position: 0 }, { id: 4, name: 'Downloads', position: 2 }]);
+    useFileActions.getState().act('open', 2, details);
+    await settle();
+    expect(useAppStore.getState()).toMatchObject({ resultView: 'map', focusId: 4 });
+    vi.unstubAllGlobals();
+  });
+
+  it('tells why it did not work', async () => {
+    api.locateNode.mockRejectedValue('unknown node');
+    useFileActions.getState().act('open', 2, details);
+    await settle();
+    expect(useAppStore.getState().problem).toEqual({ title: 'Could not open the folder', text: 'Unknown node.' });
+  });
+});
+
 describe('reveal', () => {
   it('names the scan that the row belongs to and tells why it did not work', async () => {
     api.revealNodeInFileManager.mockRejectedValue('scan results have changed');

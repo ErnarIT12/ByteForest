@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 vi.mock('./api', async (importOriginal) => ({ ...(await importOriginal<object>()), locateNode: vi.fn() }));
 
 import { locateNode, type LocationStep, type NodeView } from './api';
-import { TREE_ID, showNode } from './showNode';
+import { TREE_ID, openFolder, showNode } from './showNode';
 import { useAppStore } from './store';
 
 const app = () => useAppStore.getState();
@@ -47,5 +47,36 @@ describe('showNode', () => {
     vi.mocked(locateNode).mockRejectedValue('unknown node');
     await expect(showNode(1, 9)).rejects.toBe('unknown node');
     expect(app().resultView).toBe('files');
+  });
+});
+
+describe('openFolder', () => {
+  beforeEach(() => vi.mocked(locateNode).mockResolvedValue(steps.slice(0, 2)));
+
+  it('opens the folder on the map, also from a list that has the place of the map', async () => {
+    await openFolder(1, 4);
+    expect(locateNode).toHaveBeenCalledExactlyOnceWith(1, 4);
+    expect([app().resultView, app().focusId, app().selectedId]).toEqual(['map', 4, null]);
+    expect(app().focusPath.map((crumb) => crumb.id)).toEqual([0, 4]);
+    expect(app().reveal).toMatchObject({ path: [0, 4], positions: [0, 2] });
+    // The row with the keyboard went away with the list.
+    expect(tree.focus).toHaveBeenCalledOnce();
+  });
+
+  it('leaves the keyboard where it is on the map', async () => {
+    useAppStore.setState({ resultView: 'map' });
+    await openFolder(1, 4);
+    expect(app().focusId).toBe(4);
+    expect(tree.focus).not.toHaveBeenCalled();
+  });
+
+  it('changes nothing when there is another result by the time of the answer', async () => {
+    vi.mocked(locateNode).mockImplementation(async () => {
+      useAppStore.setState({ resultScanId: 2 });
+      return steps.slice(0, 2);
+    });
+    await openFolder(1, 4);
+    expect([app().resultView, app().focusId]).toEqual(['files', null]);
+    expect(tree.focus).not.toHaveBeenCalled();
   });
 });

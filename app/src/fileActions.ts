@@ -6,7 +6,6 @@ import { create } from 'zustand';
 import {
   copyNodePath,
   exportReport,
-  locateNode,
   moveNodeToTrash,
   nodeDetails,
   openTrash,
@@ -21,6 +20,7 @@ import { openDupesIn } from './dupesSearch';
 import { useSettingsStore } from './hooks/useSettings';
 import { isSelectionGone } from './movedSelection';
 import { shortName, splitPath } from './names';
+import { openFolder } from './showNode';
 import { canChangeDisk, moveBlockedReason } from './snapshotsModel';
 import { useAppStore } from './store';
 import { strings } from './strings';
@@ -156,15 +156,7 @@ export const useFileActions = create<FileActionsState>()((set, get) => {
       const id = details.node.id;
       switch (action) {
         case 'open':
-          void locateNode(scanId, id).then(
-            (steps) => {
-              if (useAppStore.getState().resultScanId !== scanId) return;
-              useAppStore
-                .getState()
-                .setFocus(id, steps.map(({ id: stepId, name }) => ({ id: stepId, name })));
-            },
-            (error: unknown) => report(strings.openFolderFailed, error),
-          );
+          openFolder(scanId, id).catch((error: unknown) => report(strings.openFolderFailed, error));
           break;
         case 'findDupes':
           if (!canChangeDisk(useAppStore.getState().resultSource)) {
