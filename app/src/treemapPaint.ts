@@ -279,9 +279,14 @@ export function paintTreemapDiff(
   ctx: CanvasRenderingContext2D,
   layout: TreemapLayout,
   colors: DiffColors,
+  look?: MapLook,
 ): void {
   const { rects, index, dpr } = layout;
-  const tones: (DiffTone | null)[] = rects.map((r, i) => (i === 0 ? null : diffTone(r.diff)));
+  const tones: (DiffTone | null)[] = rects.map((r, i) => {
+    if (i === 0) return null;
+    if (look?.mode === 'diff' && isDimmed(look, r)) return null;
+    return diffTone(r.diff);
+  });
   if (!tones.some((t) => t !== null)) return;
   const parents = Int32Array.from(rects, (r) => (r.parent === null ? -1 : (index.get(r.parent) ?? -1)));
   const levels = computeMarkLevels(parents, tones);

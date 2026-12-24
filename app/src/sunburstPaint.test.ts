@@ -379,6 +379,42 @@ describe('paintSunburst', () => {
     }
   });
 
+  it('skips marks and labels for arcs dimmed by the Changes legend', () => {
+    vi.stubGlobal('Path2D', FakePath2D);
+    try {
+      const changed = arcs.map((a) => {
+        if (a.id === 20) return { ...a, diff: { status: 'added' as const, base: null, delta: 2048, removed: null } };
+        if (a.id === 21) return { ...a, diff: { status: 'shrunk' as const, base: 4096, delta: -1024, removed: null } };
+        return a;
+      });
+      const l = buildSunburstLayout(changed, root, 1, 400, 400);
+      const strokes: string[] = [];
+      const texts: string[] = [];
+      const ctx = new Proxy(
+        {},
+        {
+          get: (_t, prop: string) => {
+            if (prop === 'measureText') return (t: string) => ({ width: t.length * 6 });
+            return (...args: unknown[]) => {
+              if (prop === 'fillText') texts.push(String(args[0]));
+            };
+          },
+          set: (_t, prop: string, value: unknown) => {
+            if (prop === 'strokeStyle') strokes.push(String(value));
+            return true;
+          },
+        },
+      ) as unknown as CanvasRenderingContext2D;
+      paintSunburst(ctx, l, look('dark', 'diff', 'shrunk'), colors, { grow: '#9a3412', shrink: '#17663a', halo: '#ffffff' });
+      expect(strokes).toContain('#17663a');
+      expect(strokes).not.toContain('#9a3412');
+      expect(texts).toContain('n21  \u22121.0 KB');
+      expect(texts).not.toContain('n20');
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
   it('builds and hit-tests a 20 000 arc layout quickly', () => {
     const many: SunburstArc[] = [];
     for (let i = 0; i < 20_000; i += 1) {

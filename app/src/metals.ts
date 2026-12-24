@@ -1,5 +1,6 @@
 import type { FileCategory, MapPalette } from './api';
 import { contrastRatio, mixSrgb } from './contrast';
+import type { DiffTone } from './diffMarks';
 
 export type Theme = 'light' | 'dark';
 export type Role = 'file' | 'dirFill' | 'dirStroke' | 'header';
@@ -74,6 +75,25 @@ const AGE_COPPER: Record<MapPalette, Record<Theme, readonly string[]>> = {
 /** Folders and files without a date while colors tell the age: nearer to the background than any step. */
 const AGELESS: Record<Theme, string> = { dark: '#33363b', light: '#c3c6cb' };
 
+/** Snapshot-comparison fills: warm amber/copper for growth, green/sage for shrinkage. */
+const DIFF_COLORS: Record<MapPalette, Record<DiffTone, Record<Theme, string>>> = {
+  metals: {
+    added: { dark: '#806424', light: '#c2aa70' },
+    grown: { dark: '#995338', light: '#ca947f' },
+    shrunk: { dark: '#2f6e52', light: '#83b89c' },
+  },
+  monochrome: {
+    added: { dark: '#7c808a', light: '#999da7' },
+    grown: { dark: '#60646e', light: '#acafb8' },
+    shrunk: { dark: '#464a54', light: '#848892' },
+  },
+  high_contrast: {
+    added: { dark: '#8a6b14', light: '#c5ae59' },
+    grown: { dark: '#a84720', light: '#d68f72' },
+    shrunk: { dark: '#1e755c', light: '#73b39f' },
+  },
+};
+
 export const FOLDER_METALS: readonly Metal[] = [
   'steel', 'copper', 'brass', 'bronze', 'pewter', 'slate', 'gunmetal', 'titanium',
 ];
@@ -133,6 +153,16 @@ export function ageColor(
 ): string {
   if (role === 'file' && step !== null) return AGE_COPPER[palette][theme][step];
   return shade(theme, AGELESS[theme], 1, role);
+}
+
+/** The color of a tile by snapshot diff tone, or the neutral one when unchanged. */
+export function diffColor(
+  theme: Theme,
+  tone: DiffTone | null,
+  role: Role,
+  palette: MapPalette = 'metals',
+): string {
+  return shade(theme, tone === null ? AGELESS[theme] : DIFF_COLORS[palette][tone][theme], 1, role);
 }
 
 /** What of its color the rest of the map keeps while the legend singles something out, in percent. */

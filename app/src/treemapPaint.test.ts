@@ -237,4 +237,21 @@ describe('treemap change marks', () => {
     expect(calls).toContain('fillStyle=#9a3412');
     expect(calls.filter((c) => c.startsWith('strokeRect'))).toHaveLength(0);
   });
+
+  it('skips marks and delta pills on tiles dimmed by the Changes legend', () => {
+    const marked = rects.map((r) => {
+      if (r.id === 11) return { ...r, diff: changed('grown', 2048) };
+      if (r.id === 12) return { ...r, w: 80, diff: changed('grown', 2048) };
+      if (r.id === 13) return { ...r, diff: changed('shrunk', -1024) };
+      return r;
+    });
+    const look = { theme: 'dark', palette: 'metals', mode: 'diff', taken: 1, only: new Set(['shrunk']) } as const;
+    const { ctx, calls } = stub();
+    paintTreemapDiff(ctx, buildLayout(marked, 1, 16, 100, 100), colors, look);
+    // Only file 13 (shrunk) gets outlined and labelled; grown file 12 and folder 11 are skipped.
+    expect(calls).toContain('strokeStyle=#17663a');
+    expect(calls).not.toContain('strokeStyle=#9a3412');
+    expect(calls.some((c) => c.startsWith('fillText:+2.0 KB'))).toBe(false);
+    expect(calls.some((c) => c.startsWith('fillText:\u22121.0 KB'))).toBe(true);
+  });
 });

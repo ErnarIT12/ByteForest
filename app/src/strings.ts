@@ -375,6 +375,7 @@ export const strings = {
   colorModeFolders: 'Folders',
   colorModeTypes: 'File types',
   colorModeAge: 'Age',
+  colorModeChanges: 'Changes',
   legendLabel: 'File type colors',
   legendHighlight: (size: string | null) =>
     (size ? `Highlight on the map (${size} in this folder)` : 'Highlight on the map'),

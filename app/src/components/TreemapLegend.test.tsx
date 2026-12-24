@@ -2,7 +2,7 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
 import { AGE_LIMITS } from '../age';
 import type { MapLook } from '../mapColors';
-import { CATEGORIES, ageColor, categoryColor } from '../metals';
+import { CATEGORIES, ageColor, categoryColor, diffColor } from '../metals';
 import { strings } from '../strings';
 import { ColorLegend } from './TreemapLegend';
 
@@ -40,6 +40,17 @@ describe('ColorLegend', () => {
     expect(last(legend('age', [], { unknown: 1024 }))).toEqual([entry[0], `${entry[1]}1.0 KB`]);
     expect(last(legend('age', ['unknown']))).toEqual(entry);
     expect(entries(legend('age', [], { unknown: 0 }))).toHaveLength(strings.ageSteps.length);
+  });
+
+  it('names every diff tone in Changes mode and marks active switches', () => {
+    const html = legend('diff', ['added']);
+    expect(html).toContain(`aria-label="${strings.diffLegendLabel}"`);
+    expect(entries(html)).toEqual([
+      [diffColor('light', 'grown', 'file'), strings.diffLegendGrown],
+      [diffColor('light', 'added', 'file'), strings.diffLegendNew],
+      [diffColor('light', 'shrunk', 'file'), strings.diffLegendShrunk],
+    ]);
+    expect(pressed(html)).toEqual([strings.diffLegendNew]);
   });
 
   it('is left out when the colors only tell folders apart', () => {

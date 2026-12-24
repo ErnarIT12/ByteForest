@@ -23,6 +23,7 @@ describe('sizesIn', () => {
   it('asks for nothing when there is no legend', async () => {
     vi.clearAllMocks();
     expect(await sizesIn('depth', 3, 9)).toEqual({});
+    expect(await sizesIn('diff', 3, 9)).toEqual({});
     expect(api.folderAges).not.toHaveBeenCalled();
     expect(api.folderBreakdown).not.toHaveBeenCalled();
   });

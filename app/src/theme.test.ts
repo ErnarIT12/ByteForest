@@ -4,12 +4,14 @@ import { readFileSync } from 'node:fs';
 import { AGE_LIMITS } from './age';
 import type { AccentPreference, BackgroundPreference } from './api';
 import { contrastRatio, mixSrgb } from './contrast';
+import type { DiffTone } from './diffMarks';
 import {
   CATEGORIES,
   FOLDER_METALS,
   MAP_PALETTES,
   ageColor,
   categoryColor,
+  diffColor,
   fadedColor,
   labelColors,
   treemapColor,
@@ -272,6 +274,39 @@ describe('steps of age across all palettes and backgrounds', () => {
   }
 });
 
+const DIFF_TONES: readonly DiffTone[] = ['grown', 'added', 'shrunk'];
+
+describe('diff colors across all palettes and backgrounds', () => {
+  const roles: Role[] = ['file', 'header', 'dirFill'];
+  for (const palette of MAP_PALETTES) {
+    for (const theme of THEMES) {
+      it(`${palette} ${theme} labels meet AA for every diff tone and unchanged tiles`, () => {
+        for (const role of roles) {
+          for (const tone of [...DIFF_TONES, null] as const) {
+            const fill = diffColor(theme, tone, role, palette);
+            const label = labelColors(fill);
+            expect(contrastRatio(fill, label.main), `${palette} ${tone ?? 'unchanged'} ${role} ${fill} main`).toBeGreaterThanOrEqual(4.5);
+            expect(contrastRatio(fill, label.sub), `${palette} ${tone ?? 'unchanged'} ${role} ${fill} sub`).toBeGreaterThanOrEqual(4.5);
+          }
+        }
+      });
+
+      it(`${palette} ${theme} tones stand out from faded tiles and unchanged neutrals`, () => {
+        const neutral = diffColor(theme, null, 'file', palette);
+        for (const bg of BACKGROUNDS) {
+          const map = tok(theme, 'tm-bg', undefined, bg);
+          const faded = fadedColor(theme, 'file', palette, map);
+          for (const tone of DIFF_TONES) {
+            const fill = diffColor(theme, tone, 'file', palette);
+            expect(contrastRatio(fill, faded), `${bg} ${tone} vs faded`).toBeGreaterThanOrEqual(1.4);
+            expect(contrastRatio(fill, neutral), `${bg} ${tone} vs neutral`).toBeGreaterThan(1.15);
+          }
+        }
+      });
+    }
+  }
+});
+
 describe('what the legend singles out across all palettes and backgrounds', () => {
   for (const palette of MAP_PALETTES) {
     for (const theme of THEMES) {
@@ -395,6 +430,10 @@ describe('Discard Pile marker contrast across all palettes and backgrounds', () 
             for (const step of [0, 1, 2, 3, 4, null]) {
               const fill = ageColor(theme, step, role, palette);
               expect(contrastRatio(marker, fill), `${theme}/${bg}/${palette} ${role} age ${step} ${fill}`).toBeGreaterThanOrEqual(3);
+            }
+            for (const tone of [...DIFF_TONES, null] as const) {
+              const fill = diffColor(theme, tone, role, palette);
+              expect(contrastRatio(marker, fill), `${theme}/${bg}/${palette} ${role} diff ${tone} ${fill}`).toBeGreaterThanOrEqual(3);
             }
             for (const category of [...CATEGORIES, null]) {
               const fill = categoryColor(theme, category, role, palette);

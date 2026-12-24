@@ -32,7 +32,7 @@ import { formatInt } from './format';
 import type { PaletteFiles } from './hooks/usePaletteFiles';
 import { useSettingsStore } from './hooks/useSettings';
 import { NAV_ITEMS, openSettings } from './hooks/useSettingsNavigation';
-import { COLOR_MODES, setTreemapColorMode } from './hooks/useTreemapColorMode';
+import { COLOR_MODES, DIFF_COLOR_MODE, setTreemapColorMode } from './hooks/useTreemapColorMode';
 import { locationsOf } from './locations';
 import { folderOf, plain, spellControls } from './names';
 import type { PaletteEntry, PaletteGroup } from './paletteModel';
@@ -95,7 +95,7 @@ function scanActions({ root, resultTarget, resultSource, baseline, isMac }: Pale
 }
 
 /** What is chosen with a click elsewhere, and so is listed only when it is looked for. */
-function appearance({ root }: PaletteState): PaletteEntry[] {
+function appearance({ root, baseline }: PaletteState): PaletteEntry[] {
   const set = useSettingsStore.getState().update;
   const map = (id: string, label: string, choose: () => void): PaletteEntry => ({
     id, label, icon: LayoutGrid, quiet: true,
@@ -115,6 +115,9 @@ function appearance({ root }: PaletteState): PaletteEntry[] {
       map('map-sunburst', strings.paletteMap(strings.mapViewSunburst), () => setMapView('sunburst')),
       ...COLOR_MODES.map(({ mode, name }) =>
         map(`map-${mode}`, strings.paletteColors(name), () => setTreemapColorMode(mode))),
+      ...(baseline === null ? [] : [
+        map(`map-${DIFF_COLOR_MODE.mode}`, strings.paletteColors(DIFF_COLOR_MODE.name), () => setTreemapColorMode(DIFF_COLOR_MODE.mode)),
+      ]),
     ]),
     theme('dark', strings.settingsThemeDark),
     theme('light', strings.settingsThemeLight),
