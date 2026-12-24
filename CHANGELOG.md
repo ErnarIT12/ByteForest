@@ -80,6 +80,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - Figures are no longer cut or torn apart: sizes and shares in the folder tree, the totals above the map and the memory on the Overview, also with larger text.
 - Counts agree with what they count: "1 file", not "1 files". Duplicates speaks of groups of the same size instead of "candidate files", and the status bar no longer names the way a scan was read.
 - The selected item stays in sight in a folder with many entries. What was loaded above it used to push it away. A folder that could not be read can be tried again.
+- When two items are moved one right after the other, both leave the folder tree. The first one could stay there.
 - With the trash confirmation turned off, pressing or holding Shift+Delete again no longer moves the parent folder: a held key does nothing, a second request waits for the first move to finish, and a folder is never selected in place of its last item.
 - Cleanup moves exactly the items its confirmation lists. An item taken out of the list right before is no longer moved, and a change of the list closes an open confirmation.
 - When a new scan interrupts a cleanup, the result still says what was moved and what was not.
