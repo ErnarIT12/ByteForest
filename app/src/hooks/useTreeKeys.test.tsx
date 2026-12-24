@@ -128,7 +128,10 @@ describe('moving in the folder tree', () => {
     await vi.waitFor(() => expect(onMove).toHaveBeenCalledWith(4));
   });
 
-  it('gives up the way to the end for the next key', async () => {
+  it.each([
+    ['the next key', (press: (key: string) => boolean) => void press('Home'), [[0]]],
+    ['a click on another item', () => select(2), []],
+  ])('gives up the way to the end for %s', async (_, instead, moves) => {
     let ask = () => false;
     let arrive = () => {};
     const press = keysOf(tree(), (cancelled) => {
@@ -140,12 +143,12 @@ describe('moving in the folder tree', () => {
     select(1);
     press('End');
     expect(ask()).toBe(false);
-    press('Home');
+    instead(press);
     expect(ask()).toBe(true);
     arrive();
     await Promise.resolve();
     await Promise.resolve();
-    expect(onMove.mock.calls).toEqual([[0]]);
+    expect(onMove.mock.calls).toEqual(moves);
   });
 
   it('finds an item by its name', () => {

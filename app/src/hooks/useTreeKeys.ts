@@ -24,14 +24,16 @@ interface Tree {
 export function useTreeKeys({ tree, rows, scanId, rowOf, onMove, onActivate }: Tree) {
   const { model, setExpanded, loadEnd } = tree;
   const typed = useRef<Typed | null>(null);
-  /** Counts the keys. A way to the end that still loads gives way to the next one. */
+  /** Counts the keys. A way to the end that still loads gives way to the next one, or to a click. */
   const keys = useRef(0);
 
   const toEnd = async (key: number) => {
-    await loadEnd(() => keys.current !== key);
+    const { selectedId } = useAppStore.getState();
+    const isOver = () => keys.current !== key || useAppStore.getState().selectedId !== selectedId;
+    await loadEnd(isOver);
     const now = model.rows();
     const last = now[itemRow(now, now.length - 1, -1)];
-    if (keys.current === key && last?.kind === 'node') onMove(last.id);
+    if (!isOver() && last?.kind === 'node') onMove(last.id);
   };
 
   return (event: KeyboardEvent<HTMLDivElement>) => {
