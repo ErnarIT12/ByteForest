@@ -11,6 +11,7 @@ use serde::Deserialize;
 use crate::category::{FileCategory, category_of};
 use crate::flags::NodeFlags;
 use crate::tree::{NONE, NodeId, Tree};
+use crate::typed::Typed;
 
 /// Smallest file size checked by default (1 MiB).
 pub const DEFAULT_DUPLICATE_MIN_SIZE: u64 = 1 << 20;
@@ -104,8 +105,7 @@ fn looks_hidden(name: &str, flags: NodeFlags) -> bool {
 /// What a [`DuplicateFilter`] asks of a file whatever folder it is in.
 struct FileCheck {
     min_size: u64,
-    /// Lower case; empty lets any name through.
-    needle: String,
+    name: Typed,
     category: Option<FileCategory>,
 }
 
@@ -113,29 +113,17 @@ impl FileCheck {
     fn new(filter: &DuplicateFilter) -> Self {
         Self {
             min_size: filter.min_size.max(1),
-            needle: filter.name.trim().to_lowercase(),
+            name: Typed::new(&filter.name),
             category: filter.category,
         }
     }
 
     fn passes(&self, name: &str, size: u64, flags: NodeFlags) -> bool {
         size >= self.min_size
-            && self.passes_name(name)
+            && self.name.is_in(name)
             && self
                 .category
                 .is_none_or(|category| category_of(name, flags) == category)
-    }
-
-    fn passes_name(&self, name: &str) -> bool {
-        let needle = self.needle.as_str();
-        needle.is_empty()
-            || if needle.is_ascii() {
-                name.as_bytes()
-                    .windows(needle.len())
-                    .any(|w| w.eq_ignore_ascii_case(needle.as_bytes()))
-            } else {
-                name.to_lowercase().contains(needle)
-            }
     }
 }
 
@@ -212,7 +200,7 @@ impl Tree {
         let (outer, inner) = (FileCheck::new(wide), FileCheck::new(narrow));
         let start = |filter: &DuplicateFilter| filter.under.map_or(self.root(), NodeId);
         inner.min_size >= outer.min_size
-            && inner.needle.contains(&outer.needle)
+            && inner.name.implies(&outer.name)
             && (outer.category.is_none() || outer.category == inner.category)
             && (wide.include_hidden || !narrow.include_hidden)
             && self.search_enters(start(narrow), start(wide), wide.include_hidden)

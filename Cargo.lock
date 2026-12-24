@@ -339,6 +339,7 @@ dependencies = [
  "bitflags",
  "crc32fast",
  "flate2",
+ "icu_normalizer",
  "insta",
  "serde",
  "serde_json",

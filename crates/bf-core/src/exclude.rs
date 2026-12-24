@@ -7,6 +7,7 @@ use std::sync::OnceLock;
 
 use crate::flags::NodeFlags;
 use crate::tree::{NONE, NodeId, Tree};
+use crate::typed::composed;
 
 /// Most patterns a user may keep.
 pub const MAX_EXCLUSION_PATTERNS: usize = 200;
@@ -14,8 +15,8 @@ pub const MAX_EXCLUSION_PATTERNS: usize = 200;
 /// Longest pattern, in characters.
 pub const MAX_EXCLUSION_PATTERN_LEN: usize = 260;
 
-/// A name glob: `*` matches any run of characters (also none), `?` exactly one character.
-/// It is compared with a single node name, never with a path.
+/// A name glob: `*` matches any run of characters (also none), `?` exactly one character, with
+/// its marks. It is compared with a single node name, never with a path.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct NamePattern {
     chars: Vec<char>,
@@ -25,12 +26,14 @@ impl NamePattern {
     /// Parses a glob; `None` for an empty pattern.
     pub fn new(pattern: &str) -> Option<Self> {
         (!pattern.is_empty()).then(|| Self {
-            chars: pattern.chars().collect(),
+            chars: composed(pattern).chars().collect(),
         })
     }
 
-    /// Whether `name` matches the whole pattern. Does not allocate.
+    /// Whether `name` matches the whole pattern. Only allocates for a name that has marks apart
+    /// from their letters.
     pub fn matches(&self, name: &str, case_insensitive: bool) -> bool {
+        let name = composed(name);
         let pat = &self.chars;
         let (mut p, mut n) = (0usize, 0usize);
         // Pattern index after the last `*` and the name byte index it currently covers up to.
@@ -107,7 +110,8 @@ pub fn normalize_patterns<S: AsRef<str>>(patterns: &[S]) -> Vec<String> {
 pub struct ExclusionSet {
     /// Globs compared with every node name.
     pub names: Vec<NamePattern>,
-    /// Paths as component lists relative to the scan root (never empty lists).
+    /// Paths as component lists relative to the scan root (never empty lists), with every
+    /// letter and its marks as one character.
     pub paths: Vec<Vec<String>>,
 }
 
@@ -128,13 +132,15 @@ impl ExclusionSet {
         root_path: &str,
         case_insensitive: bool,
     ) -> Self {
-        let root = components(root_path);
+        let root_path = composed(root_path);
+        let root = components(&root_path);
         let mut set = Self::default();
         for pattern in normalize_patterns(patterns) {
             if !pattern.contains(['/', '\\']) {
                 set.names.extend(NamePattern::new(&pattern));
                 continue;
             }
+            let pattern = composed(&pattern);
             let parts = components(&pattern);
             if parts.iter().any(|c| *c == "." || *c == "..") || parts.len() <= root.len() {
                 continue;
@@ -204,7 +210,7 @@ impl Tree {
             while cur != NONE && (cur as usize) < len && steps < len {
                 steps += 1;
                 let next = self.next_sibling[cur as usize];
-                let name = self.name(NodeId(cur));
+                let name = &composed(self.name(NodeId(cur)));
                 let matched = set.names.iter().any(|p| p.matches(name, case_insensitive))
                     || alive.iter().any(|&r| {
                         let rule = &set.paths[r as usize];

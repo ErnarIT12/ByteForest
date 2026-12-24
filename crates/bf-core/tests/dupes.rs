@@ -262,6 +262,23 @@ fn candidates_respect_scope_name_and_category() {
 }
 
 #[test]
+fn typed_letters_match_names_that_have_their_marks_apart() {
+    let t = tree_of(&[
+        (1, 0, "Отче\u{308}т.pdf", 5 * MB, F),
+        (2, 0, "отчёт (1).pdf", 5 * MB, F),
+        (3, 0, "отчет.pdf", 5 * MB, F),
+    ]);
+    let named = |name: &str| DuplicateFilter {
+        name: name.to_owned(),
+        ..Default::default()
+    };
+    let found = t.duplicate_candidates(&named("Отчёт"));
+    assert_eq!(found.groups[0].ids, ids(&[1, 2]));
+    // The same letters, so the same question.
+    assert!(t.duplicate_search_covers(&named("отчё"), &named("отче\u{308}т")));
+}
+
+#[test]
 fn unknown_or_removed_scope_matches_nothing() {
     let mut t = sample();
     assert!(

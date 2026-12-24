@@ -118,6 +118,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - The menu of an item on the map no longer closes by itself when the folder tree scrolls to that item.
 - The tooltip of the map never shows behind an open menu.
 - On macOS a scan of the whole disk (`/`) lists the files of its users once. They showed up again below `/System/Volumes/Data` and counted twice.
+- Searches, name filters and excluded names find letters with marks, such as "й", "ё" or "é", also where a Mac stores the mark apart from the letter.
 - A folder that its program makes again right after it was moved, as many do with their cache, no longer counts as not moved.
 - Icons, the rings of the drives and the Load chart take the colors of a contrast theme. They kept those of the theme chosen in ByteForest and could hardly be seen when one of the two is light and the other dark.
 

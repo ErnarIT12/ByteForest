@@ -1,4 +1,5 @@
 /** Finding an item of a list by typing how its name begins. */
+import { plain } from './names';
 
 /** The pause after which a character begins another name. */
 const PAUSE_MS = 700;
@@ -16,9 +17,6 @@ export function typeKey(before: Typed | null, key: string, now: number): Typed |
   if ([...key].length !== 1 || (key === ' ' && !goesOn)) return null;
   return { text: goesOn ? before.text + key : key, at: now };
 }
-
-/** The same letter can be written in more than one way, above all on a Mac. */
-const plain = (text: string) => text.normalize('NFC').toLocaleLowerCase();
 
 /**
  * Index of the next of `count` names that begins with `typed`, or -1. One character, also

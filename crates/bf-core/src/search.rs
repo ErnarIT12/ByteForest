@@ -9,6 +9,7 @@ use serde::Deserialize;
 use crate::category::{FileCategory, category_of};
 use crate::flags::NodeFlags;
 use crate::tree::{NodeId, Tree};
+use crate::typed::{Typed, composed};
 use crate::view::cmp_names_ignoring_case;
 
 /// What a search looks for.
@@ -164,28 +165,12 @@ impl<'a> Collector<'a> {
     }
 }
 
-/// ASCII-case-insensitive substring test; `needle` must already be lowercase.
-fn contains_lowercase(haystack: &str, needle: &str) -> bool {
-    if needle.is_empty() {
-        return true;
-    }
-    if needle.is_ascii() {
-        // ASCII bytes never occur inside multi-byte UTF-8 sequences.
-        let n = needle.as_bytes();
-        return haystack
-            .as_bytes()
-            .windows(n.len())
-            .any(|w| w.eq_ignore_ascii_case(n));
-    }
-    haystack.to_lowercase().contains(needle)
-}
-
 /// `ext` equals one of the lowercase `wanted` extensions.
 fn extension_in(ext: &str, wanted: &[String]) -> bool {
     if ext.is_ascii() {
         wanted.iter().any(|w| ext.eq_ignore_ascii_case(w))
     } else {
-        let lower = ext.to_lowercase();
+        let lower = composed(ext).to_lowercase();
         wanted.contains(&lower)
     }
 }
@@ -194,12 +179,12 @@ impl Tree {
     /// Finds files (or outermost folders) matching `filter`: the exact count, the summed
     /// size of every match, and the first `limit` of them in the order `filter.sort`.
     pub fn search(&self, filter: &FileFilter, limit: usize) -> SearchOutcome {
-        let name = filter.name.trim().to_lowercase();
+        let typed = Typed::new(&filter.name);
         let mut extensions: Vec<String> = filter
             .extensions
             .iter()
             .chain(std::iter::once(&filter.extension))
-            .map(|e| e.trim().trim_start_matches('.').to_lowercase())
+            .map(|e| composed(e.trim().trim_start_matches('.')).to_lowercase())
             .filter(|e| !e.is_empty())
             .collect();
         extensions.sort();
@@ -212,7 +197,7 @@ impl Tree {
             .collect();
         let name_ok = |filename: &str| {
             (names.is_empty() || names.iter().any(|n| n.eq_ignore_ascii_case(filename)))
-                && contains_lowercase(filename, &name)
+                && typed.is_in(filename)
         };
         let rank = |id: NodeId, size: u64, changed: i64| match filter.sort {
             SearchSort::SizeDesc => Rank::Largest,
