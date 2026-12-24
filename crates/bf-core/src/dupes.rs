@@ -29,7 +29,7 @@ pub struct DuplicateFilter {
     /// Case-insensitive substring of the file name; empty means any.
     pub name: String,
     /// Also check hidden and system files, dot-files, and everything inside hidden or system
-    /// folders.
+    /// folders. A bin is left out all the same.
     pub include_hidden: bool,
 }
 
@@ -150,43 +150,35 @@ const NEVER: NodeFlags = NodeFlags::DIR
 impl Tree {
     /// Groups the files matching `filter` by exact size, without reading the disk.
     ///
-    /// Hard links, reparse points (symlinks, junctions), synthetic and removed nodes and empty
-    /// files are always left out. Unless `filter.include_hidden` is set, so are hidden and
-    /// system files, dot-files and the contents of hidden or system folders. Folder reparse
-    /// points are never entered.
+    /// Hard links, reparse points (symlinks, junctions), synthetic and removed nodes, empty
+    /// files and whatever is in a bin are always left out. Unless `filter.include_hidden` is
+    /// set, so are hidden and system files, dot-files and the contents of hidden or system
+    /// folders. Folder reparse points are never entered.
     pub fn duplicate_candidates(&self, filter: &DuplicateFilter) -> DuplicateCandidates {
-        let start = match filter.under {
-            None => self.root(),
-            Some(raw) if (raw as usize) < self.len() && !self.is_removed(NodeId(raw)) => {
-                NodeId(raw)
-            }
-            Some(_) => return DuplicateCandidates::default(),
-        };
+        let start = filter.under.map_or(self.root(), NodeId);
+        // A folder that was picked by hand may lie in a hidden one, but not in a bin.
+        if !self.search_enters(start, self.root(), true) {
+            return DuplicateCandidates::default();
+        }
         let check = FileCheck::new(filter);
 
         let mut found: Vec<(u64, NodeId)> = Vec::new();
         // Explicit stack: trees can be very deep.
         let mut stack = vec![start];
         while let Some(id) = stack.pop() {
+            if self.passes_over(id, filter.include_hidden) {
+                continue;
+            }
             let flags = self.flags(id);
-            if flags.contains(NodeFlags::REMOVED) {
-                continue;
-            }
-            let name = self.name(id);
-            // The scanned root is never skipped for its own name or attributes.
-            let skip_hidden =
-                !filter.include_hidden && id != self.root() && looks_hidden(name, flags);
             if flags.contains(NodeFlags::DIR) {
-                if !flags.contains(NodeFlags::REPARSE) && !skip_hidden {
-                    stack.extend(self.children_ids(id));
-                }
+                stack.extend(self.children_ids(id));
                 continue;
             }
-            if flags.intersects(NEVER) || skip_hidden {
+            if flags.intersects(NEVER) {
                 continue;
             }
             let size = self.total(id).size;
-            if check.passes(name, size, flags) {
+            if check.passes(self.name(id), size, flags) {
                 found.push((size, id));
             }
         }
@@ -261,20 +253,39 @@ impl Tree {
             .collect()
     }
 
+    /// Whether the folder `id` is where the system keeps what was deleted: the Recycle Bin of
+    /// Windows, the Trash of macOS or that of a Linux desktop.
+    fn is_bin(&self, id: NodeId) -> bool {
+        if !self.flags(id).contains(NodeFlags::DIR) {
+            return false;
+        }
+        let name = self.name(id);
+        ["$Recycle.Bin", ".Trash", ".Trashes"]
+            .iter()
+            .any(|bin| name.eq_ignore_ascii_case(bin))
+            || name.starts_with(".Trash-")
+            || (name == "Trash" && self.path_of(id, '/').ends_with("/.local/share/Trash"))
+    }
+
+    /// Whether a search takes no notice of `id` and of everything in it.
+    ///
+    /// That is always so for a bin. A copy in it may be gone at any time, so it is not one that
+    /// could stay while the others go. The scanned root is never passed over for its name or
+    /// attributes.
+    fn passes_over(&self, id: NodeId, include_hidden: bool) -> bool {
+        let flags = self.flags(id);
+        let hidden = || !include_hidden && looks_hidden(self.name(id), flags);
+        flags.intersects(NodeFlags::REMOVED | NodeFlags::REPARSE)
+            || (id != self.root() && (hidden() || self.is_bin(id)))
+    }
+
     /// Whether a search that begins at `start` comes to `id`: the node lies there, is still in
     /// the tree and nothing on the way is passed over.
     fn search_enters(&self, id: NodeId, start: NodeId, include_hidden: bool) -> bool {
         let mut cur = id;
         // No way is longer than there are nodes, whatever the links say.
         for _ in 0..=self.len() {
-            if cur.0 == NONE || cur.idx() >= self.len() {
-                return false;
-            }
-            let flags = self.flags(cur);
-            let hidden = cur != self.root() && looks_hidden(self.name(cur), flags);
-            if flags.intersects(NodeFlags::REMOVED | NodeFlags::REPARSE)
-                || (hidden && !include_hidden)
-            {
+            if cur.0 == NONE || cur.idx() >= self.len() || self.passes_over(cur, include_hidden) {
                 return false;
             }
             if cur == start {

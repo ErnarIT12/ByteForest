@@ -1,4 +1,4 @@
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 
 use bf_core::{
     DEFAULT_DUPLICATE_MIN_SIZE, DuplicateFilter, DuplicateGroup, EntryRecord, FileCategory,
@@ -35,6 +35,10 @@ fn sample() -> Tree {
         (20, 19, "inner.mp4", 40 * MB, F),
         (21, 0, "junction", 0, D.union(NodeFlags::REPARSE)),
         (22, 21, "through.mp4", 40 * MB, F),
+        (23, 0, "$RECYCLE.BIN", 0, D.union(NodeFlags::HIDDEN)),
+        (24, 23, "S-1-5-21", 0, D),
+        (25, 24, "$R1.mp4", 40 * MB, F),
+        (26, 24, "$R2.mp4", 40 * MB, F),
     ] {
         b.push(EntryRecord {
             key,
@@ -51,6 +55,43 @@ fn sample() -> Tree {
 
 fn ids(raw: &[u32]) -> Vec<NodeId> {
     raw.iter().map(|&r| NodeId(r)).collect()
+}
+
+/// Files of one size at `paths` below `root`, with the folders on the way to them. Gives the
+/// tree and the id of every path.
+fn alike(root: &str, paths: &[&str]) -> (Tree, HashMap<String, NodeId>) {
+    let mut found = HashMap::from([(String::new(), NodeId(0))]);
+    let mut b = TreeBuilder::new(0, root);
+    for path in paths {
+        let ends = path.match_indices('/').map(|(at, _)| at);
+        for end in ends.chain([path.len()]) {
+            let entry = &path[..end];
+            if found.contains_key(entry) {
+                continue;
+            }
+            let (folder, name) = entry.rsplit_once('/').unwrap_or(("", entry));
+            let key = found.len() as u32;
+            let size = if end == path.len() { 5 * MB } else { 0 };
+            b.push(EntryRecord {
+                key: key.into(),
+                parent_key: found[folder].0.into(),
+                name: name.to_owned(),
+                size,
+                alloc: size,
+                mtime: 0,
+                flags: if size == 0 { D } else { F },
+            });
+            found.insert(entry.to_owned(), NodeId(key));
+        }
+    }
+    (b.finish(), found)
+}
+
+fn with_hidden() -> DuplicateFilter {
+    DuplicateFilter {
+        include_hidden: true,
+        ..Default::default()
+    }
 }
 
 #[test]
@@ -101,6 +142,52 @@ fn hidden_system_and_dot_files_and_hidden_folders_count_only_on_request() {
     });
     assert_eq!(shown.groups[0].ids, ids(&[6, 7, 20]));
     assert_eq!(shown.groups[1].ids, ids(&[2, 3, 5, 16, 17, 18]));
+}
+
+#[test]
+fn what_is_in_a_bin_is_no_copy_even_when_hidden_files_count() {
+    for (root, bin) in [
+        ("C:", "$Recycle.Bin/S-1-5-21/$R1"),
+        ("D:", "$RECYCLE.BIN/S-1-5-21/$R1"),
+        ("/", "Users/me/.Trash"),
+        ("/System/Volumes/Data", ".Trashes/501"),
+        ("/run/media/me/USB", ".Trash-1000/files"),
+        ("/run/media/me/USB", ".Trash/1000/files"),
+        ("/home", "me/.local/share/Trash/files"),
+        ("/home/me/.local/share", "Trash/files"),
+    ] {
+        let deleted = format!("{bin}/movie.mp4");
+        let (tree, _) = alike(root, &["movie.mp4", &deleted]);
+        let found = tree.duplicate_candidates(&with_hidden());
+        assert_eq!(found.groups, [], "{deleted} in {root}");
+
+        let (tree, at) = alike(root, &["movie.mp4", &deleted, "backup/movie.mp4"]);
+        let found = tree.duplicate_candidates(&with_hidden());
+        let real = vec![at["movie.mp4"], at["backup/movie.mp4"]];
+        assert_eq!(found.groups[0].ids, real, "{deleted} in {root}");
+    }
+}
+
+#[test]
+fn a_name_like_that_of_a_bin_does_not_hide_a_copy() {
+    let paths = [
+        ".Trash",
+        "Trash/files/movie.mp4",
+        "Recycle.Bin/movie.mp4",
+        "share/Trash/movie.mp4",
+        "work/.Trashy/movie.mp4",
+    ];
+    let (tree, _) = alike("/home/me", &paths);
+    let found = tree.duplicate_candidates(&with_hidden());
+    assert_eq!(found.files, paths.len() as u64);
+}
+
+#[test]
+fn a_bin_that_was_scanned_on_purpose_is_searched() {
+    for root in ["/home/me/.Trash", "/home/me/.local/share/Trash"] {
+        let (tree, _) = alike(root, &["a.mp4", "files/b.mp4"]);
+        assert_eq!(tree.duplicate_candidates(&Default::default()).files, 2);
+    }
 }
 
 #[test]
@@ -243,6 +330,8 @@ fn a_finished_search_answers_every_narrower_question_as_a_new_search_would() {
             Some(4),
             Some(19),
             Some(21),
+            Some(23),
+            Some(24),
             Some(3),
             Some(99),
         ] {
@@ -314,6 +403,12 @@ fn a_finished_search_does_not_answer_a_wider_question() {
         ..all.clone()
     };
     assert!(!tree.duplicate_search_covers(&all, &inside));
+    // No search looks into a bin, so none can answer for one.
+    let deleted = DuplicateFilter {
+        under: Some(24),
+        ..hidden.clone()
+    };
+    assert!(!tree.duplicate_search_covers(&hidden, &deleted));
     // One name has to be a part of the other, whatever the case.
     let named = |name: &str| DuplicateFilter {
         name: name.into(),
