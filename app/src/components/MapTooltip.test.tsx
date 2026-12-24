@@ -4,7 +4,7 @@ import { OTHER_ARC_ID } from '../api';
 import { strings } from '../strings';
 import { MapTooltip, type TooltipSubject } from './MapTooltip';
 
-const noon = Date.UTC(2024, 11, 29, 12) * 10_000 + 116_444_736_000_000_000;
+const noon = new Date(2024, 11, 29, 12).getTime() * 10_000 + 116_444_736_000_000_000;
 const file: TooltipSubject = {
   id: 5, name: 'index.js', size: 250, is_dir: false, category: 'codebuild', modified: noon,
 };
