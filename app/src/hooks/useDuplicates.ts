@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
+import { useShallow } from 'zustand/react/shallow';
 import {
   duplicateCandidates,
   getCachedDuplicates,
@@ -33,8 +34,10 @@ export function useDuplicates(scanId: number) {
   const isLive = useAppStore((s) => s.resultSource.kind === 'live');
   const scanning = useAppStore((s) => s.scanning);
   const generation = useAppStore((s) => s.generation);
-  const search = useDupesSearch();
-  const { name, minSize, category, job, found, keep: chosen } = search;
+  // Without the progress of the running search, which changes all the time.
+  const { running, cancelling, ...search } = useDupesSearch(useShallow(({ job, ...rest }) =>
+    ({ ...rest, running: job !== null, cancelling: job?.cancelling === true })));
+  const { name, minSize, category, found, keep: chosen } = search;
   const includeHiddenDefault = useIncludeHiddenDefault();
   const includeHidden = search.includeHidden ?? includeHiddenDefault;
   const scope = search.scope?.scanId === scanId ? search.scope : null;
@@ -93,8 +96,9 @@ export function useDuplicates(scanId: number) {
     loading: !upToDate,
     estimate: shown?.info,
     result: shown?.result ?? null,
-    job,
-    canStart: !job && !scanning && !(upToDate && shown.info?.files === 0),
+    running,
+    cancelling,
+    canStart: !running && !scanning && !(upToDate && shown.info?.files === 0),
     error: search.error ?? shown?.error ?? null,
     start: () => {
       if (isLive && !scanning) void search.start(scanId, filter);
