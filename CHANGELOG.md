@@ -6,6 +6,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [0.7.0] - 2026-12-24
+
 ### Added
 
 - **Cleanup** suggests what could go: caches, build output, unfinished downloads, old installers, AI models and more, with sizes and paths, sorted by how much thought it needs. What is safe can be selected all at once, the rest one by one. For what only the system or its own program can remove, such as a hibernation file or a virtual disk, it says how. Nothing is selected in advance, and a selection with suggestions always asks before it moves.
@@ -283,7 +285,8 @@ This release also contains everything planned for 0.3.0, which was never release
 - Hard links are not de-duplicated by the directory walker.
 - Builds are not code-signed, so Windows SmartScreen shows a warning.
 
-[Unreleased]: https://github.com/ErnarIT12/ByteForest/compare/v0.6.0...HEAD
+[Unreleased]: https://github.com/ErnarIT12/ByteForest/compare/v0.7.0...HEAD
+[0.7.0]: https://github.com/ErnarIT12/ByteForest/compare/v0.6.0...v0.7.0
 [0.6.0]: https://github.com/ErnarIT12/ByteForest/compare/v0.5.0...v0.6.0
 [0.5.0]: https://github.com/ErnarIT12/ByteForest/compare/v0.4.0...v0.5.0
 [0.4.0]: https://github.com/ErnarIT12/ByteForest/compare/v0.2.0...v0.4.0
