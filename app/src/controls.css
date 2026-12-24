@@ -204,9 +204,18 @@ input[type="checkbox"]:disabled {
   color: var(--text-3);
 }
 
+.select-field { position: relative; display: inline-flex; }
+.select-field > svg {
+  position: absolute;
+  inset: 0 12px 0 auto;
+  margin: auto 0;
+  color: var(--text-3);
+  pointer-events: none;
+}
 .swift-select {
+  appearance: none;
   height: 32px;
-  padding: 0 12px;
+  padding: 0 36px 0 12px;
   border: 1px solid var(--border);
   border-radius: var(--radius);
   background: var(--surface-raised);
@@ -266,6 +275,7 @@ input[type="checkbox"]:disabled {
 }
 .chip[data-set]:hover,
 .swift-select[data-set]:hover { background: var(--accent-hover); }
+.swift-select[data-set] + svg { color: var(--on-accent); }
 .chip:focus-visible {
   outline: 2px solid var(--focus-ring);
   outline-offset: 2px;

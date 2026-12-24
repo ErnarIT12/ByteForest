@@ -14,6 +14,7 @@ import { ChevronDown, Icon } from './Icon';
 import { ProgressBar } from './ProgressBar';
 import { ScanTotals } from './ScanTotals';
 import { SearchField } from './SearchField';
+import { Select } from './Select';
 import { SelectionFooter } from './SelectionFooter';
 
 function SearchProgress({ progress }: { progress: HashProgress | null }) {
@@ -137,16 +138,8 @@ export function DuplicatesView({ scanId, root, onOpen, opening, navigationError 
           <div className="dupes-filters">
             <SearchField label={strings.dupesFileName} hint={strings.dupesFileNamePlaceholder} value={d.name}
               onChange={(name) => d.change({ name })} />
-            <select
-              className="swift-select"
-              aria-label={strings.dupesMinSize}
-              value={d.minSize}
-              onChange={(event) => d.change({ minSize: Number(event.target.value) })}
-            >
-              {MIN_SIZES.map(({ label, value }) => (
-                <option key={value} value={value}>{label}</option>
-              ))}
-            </select>
+            <Select label={strings.dupesMinSize} options={MIN_SIZES} value={d.minSize}
+              onChange={(minSize) => d.change({ minSize })} />
             <label className="dupes-checkbox">
               <input
                 type="checkbox"

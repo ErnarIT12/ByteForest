@@ -6,6 +6,7 @@ import { strings } from '../strings';
 import { FilterChips, TypeChips } from './FilterChips';
 import { Icon, X } from './Icon';
 import { SearchField } from './SearchField';
+import { Select } from './Select';
 
 const KINDS: readonly SearchKind[] = ['files', 'folders'];
 
@@ -42,20 +43,6 @@ function ExtensionField() {
   );
 }
 
-function NumberSelect({ label, options, value, onChange }: {
-  label: string;
-  options: readonly { value: number; label: string }[];
-  value: number;
-  onChange: (value: number) => void;
-}) {
-  return (
-    <select className="swift-select" aria-label={label} value={value} data-set={value > 0 || undefined}
-      onChange={(event) => onChange(Number(event.target.value))}>
-      {options.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}
-    </select>
-  );
-}
-
 /** What the Largest files screen is to list. */
 export function FileFilters({ scanId }: { scanId: number }) {
   const name = useFileSearch((s) => s.name);
@@ -87,9 +74,9 @@ export function FileFilters({ scanId }: { scanId: number }) {
         <SearchField id={NAME_FIELD} label={strings.searchName(folders)} hint={strings.searchNameHint(folders)} value={name}
           onChange={(value) => change({ name: value })} />
         {!folders && <ExtensionField />}
-        <NumberSelect label={strings.searchMinSize} options={MIN_SIZES} value={minSize}
+        <Select label={strings.searchMinSize} options={MIN_SIZES} value={minSize} set={minSize > 0}
           onChange={(value) => change({ minSize: value })} />
-        <NumberSelect label={strings.searchAge} options={AGES} value={unchangedDays}
+        <Select label={strings.searchAge} options={AGES} value={unchangedDays} set={unchangedDays > 0}
           onChange={(value) => change({ unchangedDays: value })} />
       </div>
       {folders ? (
