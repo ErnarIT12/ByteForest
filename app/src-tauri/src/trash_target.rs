@@ -389,7 +389,7 @@ pub(crate) fn plan_batch_live(
         let duplicates = cache
             .as_ref()
             .filter(|found| found.scan_id == scan_id)
-            .map(|found| found.outcome.as_ref());
+            .map(|found| found.confirmed.as_ref());
         Ok(plan_batch(
             Scanned {
                 duplicates,
