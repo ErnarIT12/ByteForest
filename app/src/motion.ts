@@ -24,7 +24,9 @@ const token = (name: string) => getComputedStyle(document.documentElement).getPr
 
 /** Milliseconds that a movement or a fade takes now; 0 when it is not to be seen. */
 export function motionMs(name: '--ease-ui' | '--ease-fade'): number {
-  return parseFloat(token(name)) || 0;
+  // "150ms" as it is written, ".15s" as the build makes it.
+  const [, time, unit] = /^\s*([\d.]+)(m?s)/.exec(token(name)) ?? [];
+  return time ? Math.round(Number(time) * (unit === 's' ? 1000 : 1)) : 0;
 }
 
 /** The one curve that everything moves along. */
