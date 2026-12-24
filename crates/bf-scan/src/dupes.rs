@@ -9,8 +9,8 @@
 //! The files are read on a small dedicated thread pool ([`default_hash_threads`]) instead of
 //! every core, so a spinning disk or an antivirus scanner is not flooded with parallel reads.
 //! Files that cannot be read, changed since the scan, turned out to be hard links or links,
-//! or are cloud placeholders whose contents are not on the disk are skipped and counted; they
-//! never fail the search.
+//! are cloud placeholders whose contents are not on the disk, or were already read at another
+//! path are skipped and counted; they never fail the search.
 
 use std::collections::{HashMap, HashSet};
 use std::fs::{File, Metadata};
@@ -26,6 +26,7 @@ use rayon::prelude::*;
 use serde::Serialize;
 
 use crate::attributes::is_elsewhere;
+use crate::file_id::{FileId, Identity};
 use crate::{CancelToken, ScanError};
 
 /// Bytes hashed from each end of a file in the partial step.
@@ -112,8 +113,8 @@ pub struct DuplicateOutcome {
     pub groups: Vec<DuplicateGroup>,
     /// What every file in `groups` looked like when its contents were compared.
     pub seen: HashMap<NodeId, FileStamp>,
-    /// Candidates that were skipped: unreadable, changed since the scan, links, or cloud files
-    /// whose contents are not on the disk.
+    /// Candidates that were skipped: unreadable, changed since the scan, links, cloud files
+    /// whose contents are not on the disk, or the same file at another path.
     pub skipped: u64,
     /// Bytes read from the disk.
     pub bytes_read: u64,
@@ -127,10 +128,17 @@ struct Item {
     path: PathBuf,
 }
 
+/// The file that was found at a path.
+#[derive(Clone, Copy)]
+struct Found {
+    stamp: FileStamp,
+    id: Option<FileId>,
+}
+
 /// What reading one file gave.
 enum Read1 {
     /// The hash, whether it covers the whole file, and the file it was read from.
-    Hashed([u8; 32], bool, FileStamp),
+    Hashed([u8; 32], bool, Found),
     Skipped,
     Cancelled,
 }
@@ -351,11 +359,14 @@ pub fn find_duplicates(
     let mut seen: HashMap<NodeId, FileStamp> = HashMap::new();
     let mut confirmed: HashMap<(u64, [u8; 32]), Vec<NodeId>> = HashMap::new();
     let mut by_partial: HashMap<(u64, [u8; 32]), Vec<Item>> = HashMap::new();
+    let mut files: HashSet<FileId> = HashSet::new();
     for (item, result) in partial {
         match result {
+            // Another path led to this file before, and a file is no copy of itself.
+            Read1::Hashed(_, _, Found { id: Some(id), .. }) if !files.insert(id) => skipped += 1,
             // Small files are hashed whole already; they skip step 3.
-            Read1::Hashed(hash, true, stamp) => {
-                seen.insert(item.id, stamp);
+            Read1::Hashed(hash, true, found) => {
+                seen.insert(item.id, found.stamp);
                 confirmed
                     .entry((item.size, hash))
                     .or_default()
@@ -398,8 +409,8 @@ pub fn find_duplicates(
         }
         for (item, result) in full {
             match result {
-                Read1::Hashed(hash, _, stamp) => {
-                    seen.insert(item.id, stamp);
+                Read1::Hashed(hash, _, found) => {
+                    seen.insert(item.id, found.stamp);
                     confirmed
                         .entry((item.size, hash))
                         .or_default()
@@ -443,42 +454,18 @@ fn keep_shared_sizes(items: Vec<Item>) -> Vec<Item> {
 }
 
 /// Opens a candidate for reading after checking it is still the plain file the scan saw.
-fn open_checked(item: &Item) -> Option<(File, FileStamp)> {
+fn open_checked(item: &Item) -> Option<(File, Found)> {
     let meta = std::fs::symlink_metadata(&item.path).ok()?;
     if !meta.file_type().is_file() || meta.len() != item.size || is_elsewhere(&meta) {
         return None;
     }
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::MetadataExt;
-        if meta.nlink() > 1 {
-            return None;
-        }
-    }
     let file = File::open(&item.path).ok()?;
-    #[cfg(windows)]
-    if windows_link_count(&file).is_none_or(|links| links > 1) {
-        return None;
-    }
+    let Identity { id, names } = Identity::of(&file).ok()?;
     // The file may have been swapped between the two calls.
     let opened = file.metadata().ok()?;
-    (opened.is_file() && opened.len() == item.size).then(|| (file, FileStamp::of(&opened)))
-}
-
-/// Number of hard links of an open file.
-#[cfg(windows)]
-#[allow(unsafe_code)]
-fn windows_link_count(file: &File) -> Option<u32> {
-    use std::os::windows::io::AsRawHandle;
-    use windows::Win32::Foundation::HANDLE;
-    use windows::Win32::Storage::FileSystem::{
-        BY_HANDLE_FILE_INFORMATION, GetFileInformationByHandle,
-    };
-    let mut info = BY_HANDLE_FILE_INFORMATION::default();
-    // SAFETY: the handle belongs to `file`, which outlives the call, and `info` is a valid,
-    // writable out-parameter.
-    unsafe { GetFileInformationByHandle(HANDLE(file.as_raw_handle()), &mut info) }.ok()?;
-    Some(info.nNumberOfLinks)
+    let stamp = FileStamp::of(&opened);
+    (names <= 1 && opened.is_file() && opened.len() == item.size)
+        .then_some((file, Found { stamp, id }))
 }
 
 /// Reads up to `buf.len()` bytes, stopping early only at the end of the file.
@@ -502,7 +489,7 @@ fn partial_hash(item: &Item, meter: &Meter<'_>, cancel: &CancelToken) -> Read1 {
     if cancel.is_cancelled() {
         return Read1::Cancelled;
     }
-    let Some((mut file, stamp)) = open_checked(item) else {
+    let Some((mut file, found)) = open_checked(item) else {
         meter.file_done(planned, 0);
         return Read1::Skipped;
     };
@@ -536,7 +523,7 @@ fn partial_hash(item: &Item, meter: &Meter<'_>, cancel: &CancelToken) -> Read1 {
         Ok(read) => {
             meter.add_bytes(read);
             meter.file_done(planned, read);
-            Read1::Hashed(*hasher.finalize().as_bytes(), whole, stamp)
+            Read1::Hashed(*hasher.finalize().as_bytes(), whole, found)
         }
         Err(_) => {
             meter.file_done(planned, 0);
@@ -550,7 +537,7 @@ fn full_hash(item: &Item, meter: &Meter<'_>, cancel: &CancelToken) -> Read1 {
     if cancel.is_cancelled() {
         return Read1::Cancelled;
     }
-    let Some((mut file, stamp)) = open_checked(item) else {
+    let Some((mut file, found)) = open_checked(item) else {
         meter.file_done(item.size, 0);
         return Read1::Skipped;
     };
@@ -583,7 +570,7 @@ fn full_hash(item: &Item, meter: &Meter<'_>, cancel: &CancelToken) -> Read1 {
     if read != item.size {
         return Read1::Skipped;
     }
-    Read1::Hashed(*hasher.finalize().as_bytes(), true, stamp)
+    Read1::Hashed(*hasher.finalize().as_bytes(), true, found)
 }
 
 #[cfg(test)]

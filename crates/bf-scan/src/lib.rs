@@ -13,6 +13,7 @@ mod cancel;
 mod dupes;
 #[cfg(windows)]
 mod elevation;
+mod file_id;
 #[cfg(windows)]
 mod mft;
 #[cfg(windows)]
@@ -70,6 +71,7 @@ pub use dupes::{
 };
 #[cfg(windows)]
 pub use elevation::is_elevated;
+pub use file_id::FileId;
 #[cfg(windows)]
 pub use mft::MftScanner;
 #[doc(hidden)]
