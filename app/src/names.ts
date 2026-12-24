@@ -5,9 +5,10 @@ const CONTROLS = /[\p{Cc}\p{Zl}\p{Zp}\u200b\u202a-\u202e\u2060\u2066-\u2069\ufef
 
 /**
  * `text` for comparing it with a name. The same letter can be written in more than one way, above
- * all on a Mac: "й" as one character or as "и" with a breve.
+ * all on a Mac: "й" as one character or as "и" with a breve. What is lower case does not depend on
+ * the language of the system: in Turkish, "Image" would not begin with an "i".
  */
-export const plain = (text: string) => text.normalize('NFC').toLocaleLowerCase();
+export const plain = (text: string) => text.normalize('NFC').toLowerCase();
 
 /**
  * `name` with its invisible controls spelled out, so that it cannot pass for another one:
