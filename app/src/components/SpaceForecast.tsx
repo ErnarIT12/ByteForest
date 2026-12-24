@@ -8,9 +8,9 @@ import { strings } from '../strings';
 function Later({ now, later, alloc }: { now: string | null; later: string | null; alloc: number }) {
   if (alloc === 0) return strings.freeNothingMore;
   if (later === null || later === now) {
-    return <>{strings.freeAbout} <b>{formatBytes(alloc)}</b> {strings.freeMore}</>;
+    return <>{strings.freeUpTo} <b>{formatBytes(alloc)}</b> {strings.freeMore}</>;
   }
-  return <>{strings.freeAbout} <b>{later}</b></>;
+  return <>{strings.freeUpTo} <b>{later}</b></>;
 }
 
 /**

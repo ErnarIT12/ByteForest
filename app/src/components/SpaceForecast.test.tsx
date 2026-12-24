@@ -14,15 +14,15 @@ const rows = (html: string) => [...html.matchAll(/<dt[^>]*>(.*?)<\/dt><dd>(.*?)<
 describe('SpaceForecast', () => {
   it('tells how much is free now and how much will be', () => {
     const html = render();
-    expect(rows(html)).toEqual(['Free on C: System: 8.0 GB', 'Once the bin is emptied: about 20.0 GB']);
+    expect(rows(html)).toEqual(['Free on C: System: 8.0 GB', 'Once the bin is emptied: up to 20.0 GB']);
     expect(html).toContain('width:80%');
     expect(html).toContain('width:12%');
     expect(html).not.toContain('data-tight');
-    expect(rows(render({ isMac: true }))[1]).toBe('Once the Trash is emptied: about 20.0 GB');
+    expect(rows(render({ isMac: true }))[1]).toBe('Once the Trash is emptied: up to 20.0 GB');
   });
 
   it('names the difference when it is too small to show in the total', () => {
-    expect(rows(render({ alloc: 10 * 1024 ** 2 }))[1]).toBe('Once the bin is emptied: about 10.0 MB more');
+    expect(rows(render({ alloc: 10 * 1024 ** 2 }))[1]).toBe('Once the bin is emptied: up to 10.0 MB more');
     expect(rows(render({ alloc: 0 }))[1]).toBe('Once the bin is emptied: nothing more');
   });
 
@@ -32,7 +32,7 @@ describe('SpaceForecast', () => {
 
   it('tells what goes when nothing is known about the drive', () => {
     const html = render({ drive: null });
-    expect(rows(html)).toEqual(['Once the bin is emptied: about 12.0 GB more']);
+    expect(rows(html)).toEqual(['Once the bin is emptied: up to 12.0 GB more']);
     expect(html).not.toContain('forecast-bar');
   });
 });

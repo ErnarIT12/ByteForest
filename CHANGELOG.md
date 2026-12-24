@@ -28,7 +28,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - `byteforest suggest` lists what could go in a folder or on a drive: caches, build output, crash dumps, old installers and more, with sizes and paths, also as JSON. It only reads.
 - `byteforest scan` and `byteforest suggest` say how far they are, in percent, while they read a whole drive.
 - Drop a folder anywhere on the window to scan it. While it hovers, ByteForest says what will happen; files, several items and network folders are refused with a reason. (Windows does not let anything be dropped while ByteForest runs as administrator.)
-- Cleanup shows how much of the drive is free now, and how much will be once the Recycle Bin / Trash is emptied. It counts the space on the disk: compressed files free less than their size, and files that are only in the cloud nothing.
+- Cleanup shows how much of the drive is free now, and up to how much will be once the Recycle Bin / Trash is emptied. It counts the space on the disk: compressed files free less than their size, and files that are only in the cloud nothing. What shares its data with files elsewhere, such as hard links, may free less.
 - After a move ByteForest says that the space is free once the Recycle Bin / Trash is emptied, and Cleanup has a button that opens it.
 - Moving many items to the Recycle Bin / Trash shows how far it is and can be stopped between two items. The rest stays selected.
 - Cleanup in the sidebar shows how many items are selected, and the bar below Largest files and Duplicates also says how large they are.
