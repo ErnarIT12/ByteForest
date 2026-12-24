@@ -1,8 +1,9 @@
 import { useCallback, useMemo, useState } from 'react';
-import type { DuplicateGroup, DuplicateResult, HashProgress, NodeView } from '../api';
+import type { DuplicateGroup, DuplicateResult, NodeView } from '../api';
 import type { MenuEntry } from '../contextMenu';
 import { goesWith, useDiscardPile } from '../discardPile';
 import { KEEP_RULES, MIN_SIZES, keepChoices, progressPercent, ruleInForce, type Keep, type KeepRule } from '../dupesModel';
+import { useDupesSearch } from '../dupesSearch';
 import { formatBytes, formatInt } from '../format';
 import { useDuplicates } from '../hooks/useDuplicates';
 import { menuBeside } from '../menuButton';
@@ -18,7 +19,8 @@ import { SearchField } from './SearchField';
 import { Select } from './Select';
 import { SelectionFooter } from './SelectionFooter';
 
-function SearchProgress({ progress }: { progress: HashProgress | null }) {
+function SearchProgress() {
+  const progress = useDupesSearch((s) => s.job?.progress ?? null);
   return (
     <div className="dupes-progress">
       <p>
@@ -154,18 +156,18 @@ export function DuplicatesView({ scanId, root, onOpen, opening, navigationError 
           <TypeChips chosen={d.category} onChoose={(category) => d.change({ category })} />
 
           <div className="dupes-action-bar">
-            {d.job && <SearchProgress progress={d.job.progress} />}
+            {d.running && <SearchProgress />}
             <div className="dupes-estimate" role="status">
-              {!d.job && (opening ? strings.searchLocating : result ? <Found result={result} /> : estimated())}
+              {!d.running && (opening ? strings.searchLocating : result ? <Found result={result} /> : estimated())}
             </div>
             <div className="dupes-action-buttons">
-              {groups.length > 0 && !d.job && (
+              {groups.length > 0 && !d.running && (
                 <KeepEverywhere groups={groups} chosen={d.chosen} open={menu?.key === EVERYWHERE}
                   onMenu={(button) => openMenu(button, EVERYWHERE, groups)} />
               )}
-              {d.job ? (
-                <OnceButton className="btn" disabled={d.job.cancelling} onPress={d.cancel}>
-                  {d.job.cancelling ? strings.dupesCancelling : strings.dupesCancel}
+              {d.running ? (
+                <OnceButton className="btn" disabled={d.cancelling} onPress={d.cancel}>
+                  {d.cancelling ? strings.dupesCancelling : strings.dupesCancel}
                 </OnceButton>
               ) : (
                 <OnceButton className={`btn${result ? '' : ' primary'}`} disabled={!d.canStart}
