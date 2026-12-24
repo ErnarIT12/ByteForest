@@ -1,14 +1,13 @@
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react';
 import { flushSync } from 'react-dom';
 import { useShallow } from 'zustand/react/shallow';
-import { useDiscardPile } from '../discardPile';
+import { useMenuOptions } from '../hooks/useMenuOptions';
 import { usePaletteFiles } from '../hooks/usePaletteFiles';
 import { useSelectedItem } from '../hooks/useSelectedItem';
 import { isPressed } from '../keys';
 import { commandGroups, foundGroups, itemGroup } from '../paletteCommands';
 import { entryForKey, findEntries, usePalette, type PaletteEntry } from '../paletteModel';
 import { shortcut } from '../shortcuts';
-import { canChangeDisk } from '../snapshotsModel';
 import { useAppStore } from '../store';
 import { strings } from '../strings';
 import { Icon, Search } from './Icon';
@@ -33,22 +32,15 @@ function useEntries(text: string) {
     ({ root, resultTarget, resultSource, scanning, baseline, drives, userFolders, target, isMac }) =>
       ({ root, resultTarget, resultSource, scanning, baseline, drives, userFolders, target, isMac }),
   ));
-  const rootId = useAppStore((s) => s.rootId);
   const item = useSelectedItem();
-  const queued = useDiscardPile((s) => !!item && s.idSet.has(item.details.node.id));
+  const options = useMenuOptions(item?.details.node.id);
   const { files, pending, error } = usePaletteFiles(text);
 
   const commands = useMemo(() => {
     if (item === undefined) return [];
-    const forItem = item && itemGroup(item.scanId, item.details, {
-      isMac: app.isMac,
-      isRoot: item.details.node.id === rootId,
-      queued,
-      readOnly: !canChangeDisk(app.resultSource),
-      scanning: app.scanning,
-    });
+    const forItem = item && itemGroup(item.scanId, item.details, options);
     return [...(forItem ? [forItem] : []), ...commandGroups(app)];
-  }, [app, item, queued, rootId]);
+  }, [app, item, options]);
 
   const groups = useMemo(
     () => [...findEntries(commands, text), ...(files ? foundGroups(files, text) : [])],

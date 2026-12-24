@@ -47,8 +47,11 @@ interface DiscardState {
   stopping: boolean;
   progress: TrashProgress | null;
   outcome: DiscardOutcome | null;
-  /** The last protected place someone tried to queue; a new object per attempt. */
-  refusal: { name: string; protection: Protection } | null;
+  /**
+   * Why the last change came to nothing: for a protected place, or because the queue is being
+   * moved. A new object per attempt.
+   */
+  refusal: { name: string; protection: Protection } | { moving: true } | null;
   /** How many items had no room when something was added last; a new object per attempt. */
   overflow: { left: number } | null;
   /** What the last new scan of this location cost the queue. */
@@ -141,7 +144,8 @@ export const useDiscardPile = create<DiscardState>()((set, get) => {
 
   /** The same on behalf of the user, who cannot change what is being moved. */
   const change: typeof replace = (...what) => {
-    if (get().scanId !== null && !get().busy) replace(...what);
+    if (get().busy) set({ refusal: { moving: true } });
+    else if (get().scanId !== null) replace(...what);
   };
 
   /** Asks the backend about the queue and drops what it does not list. */

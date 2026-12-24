@@ -1,10 +1,8 @@
 import type { NodeDetails } from '../api';
 import { buildMenuEntries, mainEntries } from '../contextMenu';
-import { useDiscardPile } from '../discardPile';
 import { useFileActions } from '../fileActions';
+import { useMenuOptions } from '../hooks/useMenuOptions';
 import { menuBeside } from '../menuButton';
-import { canChangeDisk } from '../snapshotsModel';
-import { useAppStore } from '../store';
 import { strings } from '../strings';
 import { Ellipsis, Icon } from './Icon';
 import { OnceButton } from './OnceButton';
@@ -15,12 +13,7 @@ import { OnceButton } from './OnceButton';
  */
 export function NodeActions({ scanId, details, stale }: { scanId: number; details: NodeDetails; stale: boolean }) {
   const { id } = details.node;
-  const isMac = useAppStore((s) => s.isMac);
-  const isRoot = useAppStore((s) => s.rootId === id);
-  const readOnly = useAppStore((s) => !canChangeDisk(s.resultSource));
-  const scanning = useAppStore((s) => s.scanning);
-  const queued = useDiscardPile((s) => s.idSet.has(id));
-  const entries = buildMenuEntries(details, { isMac, isRoot, queued, readOnly, scanning });
+  const entries = buildMenuEntries(details, useMenuOptions(id));
   const why = entries.find((entry) => entry.type === 'note')?.text;
 
   return (

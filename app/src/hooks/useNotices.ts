@@ -15,8 +15,10 @@ import { resultName } from './useResultName';
 const NOTICE_MS = 6000;
 
 const say = (text: string) => useFileActions.getState().setNotice(text);
-const tellRefusal = ({ name, protection }: { name: string; protection: Protection }) =>
-  say(strings.protectedNotice(shortName(name), strings.protectedReason[protection]));
+export function tellRefusal(refusal: { name: string; protection: Protection } | { moving: true }): void {
+  say('moving' in refusal ? strings.moveRunning
+    : strings.protectedNotice(shortName(refusal.name), strings.protectedReason[refusal.protection]));
+}
 const tellOverflow = ({ left }: { left: number }) => say(strings.discardFull(formatInt(MAX_DISCARD_IDS), left));
 const tellLoss = (loss: QueueLoss) => say(lossText(loss));
 const tellFound = (found: { groups: number; bytes: number }) => say(foundText(found));

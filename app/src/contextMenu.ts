@@ -81,23 +81,34 @@ export type MenuEntry<Action = MenuAction> =
   | { type: 'note'; text: string }
   | MenuItem<Action>;
 
+/** What the entries for a node depend on besides the node itself. */
+export interface MenuOptions {
+  isMac: boolean;
+  isRoot: boolean;
+  /** Turns "Add to Discard Pile" into "Remove from Discard Pile". */
+  queued?: boolean;
+  /** A snapshot is shown. */
+  readOnly?: boolean;
+  scanning?: boolean;
+  /** The Discard Pile is being moved. */
+  moving?: boolean;
+}
+
 /**
  * The entries for one node. The root cannot be trashed or queued, so it gets neither entry;
  * for a protected place, a snapshot or what has no path both are disabled and a note says why.
- * While a scan runs only the trash has to wait.
- * `queued` turns "Add to Discard Pile" into "Remove from Discard Pile".
+ * While a scan runs only the trash has to wait, and while the Discard Pile is moved both.
  */
-export function buildMenuEntries(
-  details: NodeDetails,
-  opts: { isMac: boolean; isRoot: boolean; queued?: boolean; readOnly?: boolean; scanning?: boolean },
-): MenuEntry[] {
+export function buildMenuEntries(details: NodeDetails, opts: MenuOptions): MenuEntry[] {
   const pathBased = !details.has_native_path;
   // A snapshot view never changes the disk.
   const readOnly = opts.readOnly === true;
   const blocked = readOnly
     ? strings.snapshotReadOnly
     : details.protected ? strings.protectedReason[details.protected] : pathBased ? strings.noNativePath : null;
-  const cannotMove = blocked || (opts.scanning ? strings.scanRunning : null);
+  const waits = opts.moving ? strings.moveRunning : null;
+  const cannotMove = blocked || waits || (opts.scanning ? strings.scanRunning : null);
+  const cannotQueue = (!opts.queued && blocked) || waits;
   const entries: MenuEntry[] = [];
   if (details.node.is_dir) {
     entries.push(
@@ -132,9 +143,9 @@ export function buildMenuEntries(
         type: 'item',
         action: opts.queued ? 'discardRemove' : 'discardAdd',
         label: opts.queued ? strings.removeFromDiscardPile : strings.addToDiscardPile,
-        disabled: !opts.queued && !!blocked,
+        disabled: !!cannotQueue,
         danger: false,
-        title: blocked && !opts.queued ? blocked : undefined,
+        title: cannotQueue || undefined,
       },
       {
         type: 'item',

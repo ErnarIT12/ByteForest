@@ -4,8 +4,8 @@ import { largest } from '../discardModel';
 import { useDiscardPile } from '../discardPile';
 import { useFileActions } from '../fileActions';
 import { formatBytes, formatInt } from '../format';
+import { useMenuOptions } from '../hooks/useMenuOptions';
 import { useNotices } from '../hooks/useNotices';
-import { canChangeDisk } from '../snapshotsModel';
 import { useAppStore } from '../store';
 import { strings } from '../strings';
 import { ConfirmDialog } from './ConfirmDialog';
@@ -22,11 +22,7 @@ export function FileActionsHost() {
   const menu = useFileActions((s) => s.menu);
   const confirm = useFileActions((s) => s.confirm);
   const notice = useFileActions((s) => s.notice);
-  const isMac = useAppStore((s) => s.isMac);
-  const rootId = useAppStore((s) => s.rootId);
-  const readOnly = useAppStore((s) => !canChangeDisk(s.resultSource));
-  const scanning = useAppStore((s) => s.scanning);
-  const menuQueued = useDiscardPile((s) => (menu ? s.idSet.has(menu.details.node.id) : false));
+  const options = useMenuOptions(menu?.details.node.id);
   const confirmingBatch = useDiscardPile((s) => s.confirming !== null);
   useNotices();
 
@@ -38,13 +34,7 @@ export function FileActionsHost() {
           y={menu.y}
           above={menu.above}
           label={strings.fileActionsLabel}
-          entries={buildMenuEntries(menu.details, {
-            isMac,
-            isRoot: menu.details.node.id === rootId,
-            queued: menuQueued,
-            readOnly,
-            scanning,
-          })}
+          entries={buildMenuEntries(menu.details, options)}
           onSelect={(action) => useFileActions.getState().runMenuAction(action)}
           onClose={() => useFileActions.getState().closeMenu()}
         />
