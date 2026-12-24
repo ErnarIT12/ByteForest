@@ -5,6 +5,7 @@ import { openFilesIn } from '../fileSearch';
 import { useEffectiveTheme, useMapPalette } from '../hooks/useSettings';
 import { strings } from '../strings';
 import { categoryColor } from '../metals';
+import { useAppStore } from '../store';
 
 const TOP_EXTENSIONS = 8;
 
@@ -18,7 +19,9 @@ interface Loaded {
 export function FileTypeBreakdown({ scanId, id, name }: { scanId: number; id: number; name: string }) {
   const theme = useEffectiveTheme();
   const palette = useMapPalette();
-  const key = `${scanId}:${id}`;
+  // A move to the bin changes what is in the folder.
+  const generation = useAppStore((s) => s.generation);
+  const key = `${scanId}:${id}:${generation}`;
   const [loaded, setLoaded] = useState<Loaded | null>(null);
 
   useEffect(() => {
