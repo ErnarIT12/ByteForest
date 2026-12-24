@@ -253,7 +253,6 @@ fn known_places_on_mac_and_linux() {
                     "~/Library/Caches/com.example.app>/x",
                     "~/Library/Caches/JetBrains/GoLand2026.1/index>/stubs/x",
                     "~/Library/Caches/Google/AndroidStudio2026.1/index>/stubs/x",
-                    "~/Library/Developer/Xcode/iOS DeviceSupport/26.1>/Symbols/x",
                 ],
             ),
             (
@@ -277,7 +276,10 @@ fn known_places_on_mac_and_linux() {
             (CrashDumps, &["~/Library/Logs/DiagnosticReports>/a.ips"]),
             (
                 Dependencies,
-                &["~/Library/Caches/ms-playwright>/chromium/a"],
+                &[
+                    "~/Library/Caches/ms-playwright>/chromium/a",
+                    "~/Library/Developer/Xcode/iOS DeviceSupport/26.1>/Symbols/x",
+                ],
             ),
             (RecycleBin, &["~/.Trash>/old.iso"]),
             (

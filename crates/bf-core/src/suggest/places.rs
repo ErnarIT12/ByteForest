@@ -135,8 +135,6 @@ const HOME: &[(&str, CleanupRule)] = &[
         AppCache,
     ),
     ("Library/Developer/CoreSimulator/Caches", AppCache),
-    // Copied again from the device when it is connected.
-    ("Library/Developer/Xcode/iOS DeviceSupport/*", AppCache),
     // Only the index: the local history of files needs what lies beside it.
     ("AppData/Local/JetBrains/*/index", AppCache),
     ("AppData/Local/Google/AndroidStudio*/index", AppCache),
@@ -183,6 +181,8 @@ const HOME: &[(&str, CleanupRule)] = &[
     ("AppData/Local/ms-playwright", Dependencies),
     ("AppData/Local/Cypress/Cache", Dependencies),
     ("AppData/Local/pypoetry/Cache/virtualenvs/*", Dependencies),
+    // Xcode copies it from a connected device again, but only for the version that runs there.
+    ("Library/Developer/Xcode/iOS DeviceSupport/*", Dependencies),
     ("AppData/Local/pypoetry/Cache/artifacts", PackageCache),
     ("AppData/Local/pypoetry/Cache/cache", PackageCache),
     ("AppData/Local/Unity/cache", GameEngineCache),
