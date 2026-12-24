@@ -1,4 +1,5 @@
 import type { ReactNode, RefObject } from 'react';
+import { useFileActions } from '../fileActions';
 import { formatBytes } from '../format';
 import type { useMapInput } from '../hooks/useMapInput';
 import { useAppStore } from '../store';
@@ -63,6 +64,8 @@ export function MapFrame({
   /** What a list opened here. It lies in the open folder, so if it is not drawn, it is too small. */
   const sought = useAppStore(({ reveal, selectedId, focusId }) =>
     (focusId === folderId && reveal?.path.at(-1) === selectedId ? reveal?.filename : undefined));
+  /** The tooltip would show behind it. */
+  const menuOpen = useFileActions((s) => s.menu !== null);
   const tryAgain = () => {
     onRetry();
     // The button goes, the map stays.
@@ -91,7 +94,7 @@ export function MapFrame({
       </div>
       <MapNote failed={failed} onRetry={tryAgain} empty={empty} bytes={viewSize}
         sought={selected ? undefined : sought} />
-      {hover && hovered && (
+      {hover && hovered && !menuOpen && (
         <MapTooltip subject={hovered} hover={hover} viewSize={viewSize} keepMiddle={keepMiddle} />
       )}
     </div>
