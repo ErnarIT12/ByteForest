@@ -31,9 +31,15 @@ describe('StorageTrend', () => {
   });
 
   it('marks every scan as long as there is room for it', () => {
-    const dots = (count: number) => chart(growing(count)).match(/class="trend-dot"/g)?.length ?? 0;
+    const dots = (count: number) => chart(growing(count)).match(/class="chart-point"/g)?.length ?? 0;
     expect(dots(20)).toBe(20);
     expect(dots(200)).toBe(0);
+  });
+
+  it('keeps its points round: outside of the drawing, which is stretched to the width', () => {
+    const [drawing, beside] = chart([scan(21, 12), scan(11, 10), scan(1, 11)]).split('</svg>');
+    expect(drawing).not.toContain('chart-point');
+    expect([...beside.matchAll(/class="chart-point" style="left:([^%]+)%/g)].map(([, left]) => left)).toEqual(['0', '50', '100']);
   });
 
   it('leaves out what the numbers beside the location already say', () => {
