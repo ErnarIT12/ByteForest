@@ -260,7 +260,7 @@ pub async fn discard_summary(
         .unwrap_or_else(PoisonError::into_inner)
         .as_ref()
         .filter(|found| found.scan_id == scan_id)
-        .map(|found| Arc::clone(&found.outcome));
+        .map(|found| Arc::clone(&found.confirmed));
     tauri::async_runtime::spawn_blocking(move || {
         discard_summary_of(&tree, &nodes, duplicates.as_deref())
     })

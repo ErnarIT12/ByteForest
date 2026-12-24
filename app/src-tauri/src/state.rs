@@ -43,12 +43,17 @@ pub struct DupesSlot {
     pub token: Option<CancelToken>,
 }
 
-/// Cached duplicate-hashing result for a specific `(scan_id, filter)` pair.
+/// What is known about the duplicates of the scan `scan_id`. The results are shared, so that
+/// readers can leave the lock at once.
 pub struct DupesCache {
     pub scan_id: u64,
+    /// What the last search asked for.
     pub filter: DuplicateFilter,
-    /// Shared, so that readers can leave the lock at once.
+    /// What it found.
     pub outcome: Arc<DuplicateOutcome>,
+    /// What all searches of the scan found. A copy that was selected after an earlier one must
+    /// not lose its protection because the next one looked at something else.
+    pub confirmed: Arc<DuplicateOutcome>,
 }
 
 /// Where the tree of a [`CompletedScan`] came from.

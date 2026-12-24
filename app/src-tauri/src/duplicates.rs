@@ -102,13 +102,22 @@ fn settle(
         Err(CANCELLED.to_owned())
     } else {
         found.map(|(result, outcome)| {
-            *state
+            let mut cache = state
                 .dupes_cache
                 .write()
-                .unwrap_or_else(PoisonError::into_inner) = Some(DupesCache {
+                .unwrap_or_else(PoisonError::into_inner);
+            let outcome = Arc::new(outcome);
+            let confirmed = match cache.take() {
+                Some(earlier) if earlier.scan_id == job.scan_id => {
+                    Arc::new(outcome.with_earlier(&earlier.confirmed))
+                }
+                _ => Arc::clone(&outcome),
+            };
+            *cache = Some(DupesCache {
                 scan_id: job.scan_id,
                 filter: job.filter.clone(),
-                outcome: Arc::new(outcome),
+                outcome,
+                confirmed,
             });
             result
         })
@@ -451,6 +460,35 @@ mod tests {
         assert!(matches!(ends[..], [Ok(_)]));
         assert!(state.dupes_cache.read().unwrap().is_some());
         assert!(state.dupes_job.lock().unwrap().token.is_none());
+    }
+
+    #[test]
+    fn copies_found_by_an_earlier_search_of_the_scan_are_still_known() {
+        let found = |byte: u8, ids: [u32; 2]| DuplicateOutcome {
+            groups: vec![bf_core::DuplicateGroup {
+                size: 1000,
+                hash: [byte; 32],
+                ids: ids.map(bf_core::NodeId).to_vec(),
+            }],
+            ..DuplicateOutcome::default()
+        };
+        let known = |state: &AppState| -> Option<(usize, usize)> {
+            let cache = state.dupes_cache.read().unwrap();
+            let cache = cache.as_ref()?;
+            Some((cache.outcome.groups.len(), cache.confirmed.groups.len()))
+        };
+        let (state, job) = searching();
+        end_of(&state, &job, Ok(found(1, [1, 2])));
+        assert_eq!(known(&state), Some((1, 1)));
+        let next = begin_search(&state, 1, 8, DuplicateFilter::default()).unwrap();
+        end_of(&state, &next, Ok(found(2, [3, 4])));
+        assert_eq!(known(&state), Some((1, 2)));
+
+        // They say nothing about another scan.
+        state.tree.write().unwrap().as_mut().unwrap().id = 2;
+        let other = begin_search(&state, 2, 9, DuplicateFilter::default()).unwrap();
+        end_of(&state, &other, Ok(found(3, [5, 6])));
+        assert_eq!(known(&state), Some((1, 1)));
     }
 
     #[test]

@@ -120,6 +120,41 @@ pub struct DuplicateOutcome {
     pub bytes_read: u64,
 }
 
+impl DuplicateOutcome {
+    /// What is known about copies after this search and `earlier`, one of the same tree. Where
+    /// both know a file, this one is right: the file may have changed in between. That can leave
+    /// a group with a single copy, the last one of its contents.
+    #[must_use]
+    pub fn with_earlier(&self, earlier: &Self) -> Self {
+        let mut all = self.clone();
+        let key = |group: &DuplicateGroup| (group.size, group.hash);
+        let known: HashSet<NodeId> = self
+            .groups
+            .iter()
+            .flat_map(|g| g.ids.iter().copied())
+            .collect();
+        let places: HashMap<_, usize> = self.groups.iter().map(key).zip(0..).collect();
+        for group in &earlier.groups {
+            let mut rest = group.clone();
+            rest.ids.retain(|id| !known.contains(id));
+            for id in &rest.ids {
+                if let Some(&stamp) = earlier.seen.get(id) {
+                    all.seen.insert(*id, stamp);
+                }
+            }
+            match places.get(&key(group)) {
+                Some(&at) => {
+                    all.groups[at].ids.append(&mut rest.ids);
+                    all.groups[at].ids.sort_unstable_by_key(|id| id.0);
+                }
+                None if !rest.ids.is_empty() => all.groups.push(rest),
+                None => {}
+            }
+        }
+        all
+    }
+}
+
 /// One file that is still in the running.
 #[derive(Clone)]
 struct Item {

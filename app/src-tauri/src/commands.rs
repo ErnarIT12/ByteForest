@@ -1793,6 +1793,7 @@ mod tests {
             scan_id: id,
             filter: DuplicateFilter::default(),
             outcome: Arc::default(),
+            confirmed: Arc::default(),
         });
         *state.tree.write().unwrap() = Some(CompletedScan {
             id,
