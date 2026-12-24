@@ -379,6 +379,20 @@ describe('Discard Pile batch move', () => {
     expect(unlisten).toHaveBeenCalledTimes(1);
   });
 
+  it('says so when it cannot change because it is being moved', () => {
+    useDiscardPile.getState().add([4, 5]);
+    useDiscardPile.setState({ busy: true, refusal: null });
+    const refused = [() => useDiscardPile.getState().add([6]), () => useDiscardPile.getState().remove(4)].map((change) => {
+      change();
+      return useDiscardPile.getState().refusal;
+    });
+    useDiscardPile.setState({ busy: false });
+    expect(refused).toEqual([{ moving: true }, { moving: true }]);
+    // Each attempt counts, also when the word about the one before is still to be read.
+    expect(refused[0]).not.toBe(refused[1]);
+    expect(useDiscardPile.getState().ids).toEqual([4, 5]);
+  });
+
   it('leaves the selection as it is at the end, unless that went along', async () => {
     let finish: (value: BatchTrashResult) => void = () => {};
     api.moveNodesToTrash.mockImplementation(() => new Promise((resolve) => { finish = resolve; }));

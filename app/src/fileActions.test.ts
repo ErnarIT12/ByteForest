@@ -7,18 +7,21 @@ const api = vi.hoisted(() => ({
 vi.mock('./api', async (importOriginal) => ({ ...(await importOriginal<object>()), ...api }));
 
 import type { NodeDetails, NodeView } from './api';
+import { useDiscardPile } from './discardPile';
 import { refreshDrives, refreshDrivesOnReturn } from './drives';
 import { openMenuOn, showTrash, useFileActions } from './fileActions';
 import { useSettingsStore } from './hooks/useSettings';
 import { DEFAULT_SETTINGS } from './settingsModel';
 import { useAppStore } from './store';
+import { strings } from './strings';
 
 const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
 const click = () => ({ preventDefault: vi.fn(), clientX: 5, clientY: 6 });
 
 beforeEach(() => {
   vi.resetAllMocks();
-  useFileActions.setState({ menu: null, confirm: null, notice: '' });
+  useFileActions.setState({ menu: null, confirm: null, trashing: false, notice: '' });
+  useDiscardPile.setState({ busy: false });
   useAppStore.getState().reset();
   useAppStore.setState({ resultScanId: 2 });
 });
@@ -122,6 +125,26 @@ describe('moving an item', () => {
     useFileActions.getState().act('trash', 1, details);
     await settle();
     expect(api.moveNodeToTrash).not.toHaveBeenCalled();
+  });
+});
+
+describe('a second request', () => {
+  const details = { node: { id: 7, name: 'old.zip' }, protected: null } as unknown as NodeDetails;
+  const ask = async () => {
+    useFileActions.setState({ notice: '' });
+    api.nodeDetails.mockResolvedValue(details);
+    await useFileActions.getState().requestTrash(2, 7);
+    return useFileActions.getState();
+  };
+
+  it('is refused with a reason while something is being moved', async () => {
+    useFileActions.setState({ trashing: true });
+    expect(await ask()).toMatchObject({ confirm: null, notice: strings.moveRunning });
+    useFileActions.setState({ trashing: false });
+    useDiscardPile.setState({ busy: true });
+    expect(await ask()).toMatchObject({ confirm: null, notice: strings.moveRunning });
+    useDiscardPile.setState({ busy: false });
+    expect(await ask()).toMatchObject({ confirm: { details }, notice: '' });
   });
 });
 

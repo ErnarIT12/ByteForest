@@ -353,6 +353,8 @@ export const strings = {
   },
   /** Why nothing can be moved for the moment; the back end words its refusal the same way. */
   scanRunning: 'A scan is running. Stop it or wait for it to finish first.',
+  /** Why neither the list for cleanup can change nor a scan start for the moment. */
+  moveRunning: 'Items are being moved. Wait for that to finish first.',
   protectedNotice: (name: string, reason: string) => `"${name}" was not added. ${reason}`,
   movedToTrash: (name: string, bin: string) =>
     `Moved "${name}" to the ${bin}. The space is free once it is emptied.`,

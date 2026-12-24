@@ -151,6 +151,17 @@ describe('while a scan runs', () => {
   });
 });
 
+describe('while the items of the list are being moved', () => {
+  it('neither changes the list nor moves anything else, and says why', () => {
+    for (const queued of [false, true]) {
+      const entries = buildMenuEntries(details(true), { isMac: false, isRoot: false, moving: true, queued });
+      const disabled = entries.flatMap((e) => (e.type === 'item' && e.disabled ? [e.action] : []));
+      expect(disabled).toEqual([queued ? 'discardRemove' : 'discardAdd', 'trash']);
+      expect(entries.at(-1)).toEqual({ type: 'note', text: 'Items are being moved. Wait for that to finish first.' });
+    }
+  });
+});
+
 describe('deleteKeyIntent', () => {
   it('queues on Delete and asks to trash on Shift+Delete', () => {
     expect(deleteKeyIntent({ key: 'Delete', shiftKey: false })).toBe('queue');

@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import { useFileActions } from '../fileActions';
 import { useAppStore } from '../store';
 import { strings } from '../strings';
-import { tellMoved, tellSearchEnded } from './useNotices';
+import { tellMoved, tellRefusal, tellSearchEnded } from './useNotices';
 
 const told = () => ({ notice: useFileActions.getState().notice, problem: useAppStore.getState().problem });
 
@@ -19,6 +19,13 @@ describe('what comes of work in another view', () => {
     useFileActions.setState({ notice: '' });
     tellMoved({ ...outcome, moved: 0, bytes: 0, error: 'access denied' });
     expect(told()).toEqual({ notice: '', problem: { title: 'Could not move the items', text: 'Access denied.' } });
+  });
+
+  it('is a word about why something did not get into the list for cleanup', () => {
+    tellRefusal({ name: 'Windows', protection: 'system' });
+    expect(told().notice).toMatch(/^"Windows" was not added\. Part of the operating system/);
+    tellRefusal({ moving: true });
+    expect(told().notice).toBe(strings.moveRunning);
   });
 
   it('is no problem when another scan ended the search for duplicates', () => {

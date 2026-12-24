@@ -25,7 +25,7 @@ import {
   Trash2,
   type LucideIcon,
 } from './components/Icon';
-import { buildMenuEntries, type MenuAction } from './contextMenu';
+import { buildMenuEntries, type MenuAction, type MenuOptions } from './contextMenu';
 import { showTrash, useFileActions } from './fileActions';
 import { openFilesNamed } from './fileSearch';
 import { formatInt } from './format';
@@ -169,7 +169,7 @@ const ITEM_ICONS: Partial<Record<MenuAction, LucideIcon>> = {
 export function itemGroup(
   scanId: number,
   details: NodeDetails,
-  options: Parameters<typeof buildMenuEntries>[1],
+  options: MenuOptions,
 ): PaletteGroup {
   return {
     id: 'item',

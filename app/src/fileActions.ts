@@ -43,7 +43,7 @@ interface ConfirmState {
 interface FileActionsState {
   menu: MenuState | null;
   confirm: ConfirmState | null;
-  /** A single move is being prepared or runs; further requests are ignored. */
+  /** A single move is being prepared or runs; further requests have to wait. */
   trashing: boolean;
   /** What the last action did, or why it was refused. It goes by itself. */
   notice: string;
@@ -102,7 +102,11 @@ export const useFileActions = create<FileActionsState>()((set, get) => {
 
   /** Runs `job` unless a move is already being prepared, confirmed or carried out. */
   const exclusive = async (job: () => Promise<void>) => {
-    if (get().trashing || get().confirm || useDiscardPile.getState().busy) return;
+    if (get().confirm) return;
+    if (get().trashing || useDiscardPile.getState().busy) {
+      set({ notice: strings.moveRunning });
+      return;
+    }
     set({ trashing: true });
     try {
       await job();
