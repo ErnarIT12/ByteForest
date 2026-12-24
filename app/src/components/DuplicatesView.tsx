@@ -11,6 +11,7 @@ import { ContextMenu } from './ContextMenu';
 import { DuplicateList } from './DuplicateList';
 import { TypeChips } from './FilterChips';
 import { ChevronDown, Icon } from './Icon';
+import { OnceButton } from './OnceButton';
 import { ProgressBar } from './ProgressBar';
 import { ScanTotals } from './ScanTotals';
 import { SearchField } from './SearchField';
@@ -163,14 +164,14 @@ export function DuplicatesView({ scanId, root, onOpen, opening, navigationError 
                   onMenu={(button) => openMenu(button, EVERYWHERE, groups)} />
               )}
               {d.job ? (
-                <button type="button" className="btn" disabled={d.job.cancelling} onClick={d.cancel}>
+                <OnceButton className="btn" disabled={d.job.cancelling} onPress={d.cancel}>
                   {d.job.cancelling ? strings.dupesCancelling : strings.dupesCancel}
-                </button>
+                </OnceButton>
               ) : (
-                <button type="button" className={`btn${result ? '' : ' primary'}`} disabled={!d.canStart}
-                  title={d.scanning ? strings.scanRunning : undefined} onClick={d.start}>
+                <OnceButton className={`btn${result ? '' : ' primary'}`} disabled={!d.canStart}
+                  title={d.scanning ? strings.scanRunning : undefined} onPress={d.start}>
                   {result ? strings.dupesRecheck : strings.dupesFind}
-                </button>
+                </OnceButton>
               )}
             </div>
           </div>
