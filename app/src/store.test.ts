@@ -266,8 +266,9 @@ describe('store applyRemoval', () => {
 
   it('subtracts the totals, selects the neighbour and asks views to refresh', () => {
     scanned();
+    useAppStore.getState().select(5);
     const before = useAppStore.getState();
-    before.applyRemoval(5, { bytes: 40, files: 1, dirs: 0, parent: 3, next: 8 });
+    before.applyRemoval(5, { bytes: 40, files: 1, dirs: 0, parent: 3, next: 8 }, true);
     const s = useAppStore.getState();
     expect(s.root).toMatchObject({ size: 60, files: 0, dirs: 0 });
     expect(s.stats).toMatchObject({ bytes: 60, files: 0 });
@@ -279,13 +280,25 @@ describe('store applyRemoval', () => {
   it('selects nothing after the last item of a folder, never the folder itself', () => {
     scanned();
     useAppStore.getState().select(5);
-    useAppStore.getState().applyRemoval(5, { bytes: 1, files: 1, dirs: 0, parent: 3, next: null });
+    useAppStore.getState().applyRemoval(5, { bytes: 1, files: 1, dirs: 0, parent: 3, next: null }, true);
+    expect(useAppStore.getState().selectedId).toBeNull();
+  });
+
+  it('leaves another selection alone, unless that went along', () => {
+    for (const [selected, gone] of [[6, 6], [null, null]] as const) {
+      scanned();
+      useAppStore.getState().select(selected);
+      useAppStore.getState().applyRemoval(5, { bytes: 1, files: 1, dirs: 0, parent: 3, next: 8 }, false);
+      expect(useAppStore.getState().selectedId).toBe(gone);
+    }
+    useAppStore.getState().select(6);
+    useAppStore.getState().applyRemoval(3, { bytes: 1, files: 1, dirs: 0, parent: 0, next: 8 }, true);
     expect(useAppStore.getState().selectedId).toBeNull();
   });
 
   it('never lets a total go below zero', () => {
     scanned();
-    useAppStore.getState().applyRemoval(5, { bytes: 1e9, files: 9, dirs: 9, parent: 0, next: null });
+    useAppStore.getState().applyRemoval(5, { bytes: 1e9, files: 9, dirs: 9, parent: 0, next: null }, false);
     expect(useAppStore.getState().root).toMatchObject({ size: 0, files: 0, dirs: 0 });
   });
 
@@ -295,7 +308,7 @@ describe('store applyRemoval', () => {
       { id: 0, name: 'C:' },
       { id: 3, name: 'Users' },
     ]);
-    useAppStore.getState().applyRemoval(3, { bytes: 10, files: 1, dirs: 1, parent: 0, next: null });
+    useAppStore.getState().applyRemoval(3, { bytes: 10, files: 1, dirs: 1, parent: 0, next: null }, false);
     const s = useAppStore.getState();
     expect(s.focusId).toBe(0);
     expect(s.focusPath.map((c) => c.id)).toEqual([0]);
@@ -304,7 +317,7 @@ describe('store applyRemoval', () => {
 
   it('keeps the focus when something inside it is removed', () => {
     scanned();
-    useAppStore.getState().applyRemoval(5, { bytes: 1, files: 1, dirs: 0, parent: 0, next: null });
+    useAppStore.getState().applyRemoval(5, { bytes: 1, files: 1, dirs: 0, parent: 0, next: null }, false);
     expect(useAppStore.getState().focusId).toBe(0);
   });
 });
@@ -325,7 +338,7 @@ describe('store applyBatchRemoval', () => {
     before.applyBatchRemoval(batch([
       { id: 5, parent: 0, bytes: 30 },
       { id: 6, parent: 3, bytes: 20 },
-    ]), null);
+    ]), false);
     const s = useAppStore.getState();
     expect(s.root).toMatchObject({ size: 50, files: 0 });
     expect(s.stats).toMatchObject({ bytes: 50 });
@@ -333,19 +346,10 @@ describe('store applyBatchRemoval', () => {
     expect(s.invalidation).toMatchObject({ seq: 1, all: true });
   });
 
-  it('drops a selection that was removed, alone or with its folder', () => {
-    for (const [selected, chain] of [[6, [0, 3, 6]], [9, [0, 3, 6, 9]]] as const) {
-      scanned();
-      useAppStore.getState().select(selected);
-      useAppStore.getState().applyBatchRemoval(batch([{ id: 6, parent: 3, bytes: 1 }]), chain);
-      expect(useAppStore.getState().selectedId).toBeNull();
-    }
-  });
-
-  it('drops a selection whose place is unknown', () => {
+  it('drops a selection that went along', () => {
     scanned();
     useAppStore.getState().select(9);
-    useAppStore.getState().applyBatchRemoval(batch([{ id: 6, parent: 3, bytes: 1 }]), null);
+    useAppStore.getState().applyBatchRemoval(batch([{ id: 6, parent: 3, bytes: 1 }]), true);
     expect(useAppStore.getState().selectedId).toBeNull();
   });
 
@@ -356,7 +360,7 @@ describe('store applyBatchRemoval', () => {
       { id: 3, name: 'Users' },
     ]);
     useAppStore.getState().select(7);
-    useAppStore.getState().applyBatchRemoval(batch([{ id: 3, parent: 0, bytes: 1 }]), [0, 7]);
+    useAppStore.getState().applyBatchRemoval(batch([{ id: 3, parent: 0, bytes: 1 }]), false);
     const s = useAppStore.getState();
     expect(s.selectedId).toBe(7);
     expect(s.focusId).toBe(0);
@@ -365,7 +369,7 @@ describe('store applyBatchRemoval', () => {
   it('ignores an empty batch', () => {
     scanned();
     const before = useAppStore.getState().generation;
-    useAppStore.getState().applyBatchRemoval(batch([]), null);
+    useAppStore.getState().applyBatchRemoval(batch([]), false);
     expect(useAppStore.getState().generation).toBe(before);
   });
 });
@@ -442,7 +446,7 @@ describe('snapshot comparison', () => {
   it('a removal lowers the net change by the removed bytes', () => {
     scanned();
     useAppStore.getState().setBaseline(info);
-    useAppStore.getState().applyRemoval(5, { bytes: 40, files: 1, dirs: 0, parent: 0, next: null });
+    useAppStore.getState().applyRemoval(5, { bytes: 40, files: 1, dirs: 0, parent: 0, next: null }, false);
     expect(useAppStore.getState().baseline?.total_delta).toBe(460);
   });
 

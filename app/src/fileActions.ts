@@ -19,6 +19,7 @@ import { useDiscardPile } from './discardPile';
 import { drivesMayChange, refreshDrives } from './drives';
 import { openDupesIn } from './dupesSearch';
 import { useSettingsStore } from './hooks/useSettings';
+import { isSelectionGone } from './movedSelection';
 import { shortName, splitPath } from './names';
 import { canChangeDisk, moveBlockedReason } from './snapshotsModel';
 import { useAppStore } from './store';
@@ -86,9 +87,11 @@ export const useFileActions = create<FileActionsState>()((set, get) => {
   const executeTrash = async (scanId: number, details: NodeDetails) => {
     const bin = strings.trashBinName(useAppStore.getState().isMac);
     try {
-      const result = await moveNodeToTrash(scanId, details.node.id);
+      const { id } = details.node;
+      const result = await moveNodeToTrash(scanId, id);
+      const selectionGone = await isSelectionGone(scanId, new Set([id]));
       if (useAppStore.getState().resultScanId === scanId) {
-        useAppStore.getState().applyRemoval(details.node.id, result);
+        useAppStore.getState().applyRemoval(id, result, selectionGone);
       }
       void refreshDrives();
       set({ notice: strings.movedToTrash(shortName(details.node.name), bin) });
