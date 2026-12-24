@@ -1,25 +1,45 @@
 /** English UI strings (v0.1 ships English only). */
+import { formatCount, formatInt } from './format';
+
+/** A number with what it counts: `counted(1, 'file') → "1 file"`. */
+const counted = (count: number, noun: string, figure = formatInt(count)): string =>
+  `${figure} ${noun}${count === 1 ? '' : 's'}`;
+
+/** What is in a folder. What there is none of is left out. */
+const contents = (files: number, folders: number, and: string): string =>
+  [(files > 0 || folders === 0) && counted(files, 'file'), folders > 0 && counted(folders, 'folder')]
+    .filter(Boolean)
+    .join(and);
+
+/** Keeps a figure with its unit, and with the word it belongs to, on one line. */
+const unbroken = (text: string): string => text.replaceAll(' ', '\u00a0');
+
 export const strings = {
   appName: 'ByteForest',
 
   // Top bar
   loadingDrives: 'Loading drives…',
   noDrives: 'No drives found',
+  drivesFailed: 'Could not read the drives',
+  drivesFailedBecause: (reason: string) => `Could not read the drives: ${reason}`,
   scan: 'Scan',
   rescan: 'Refresh scan',
   cancel: 'Cancel',
+  close: 'Close',
   scanAria: 'Scan the selected drive',
+  cancelScan: 'Cancel scan',
   cancelAria: 'Cancel the running scan',
   phase: {
-    Reading: 'Reading MFT',
-    Parsing: 'Parsing',
-    Walking: 'Walking folders',
-    Building: 'Building tree',
+    Reading: 'Reading the file table',
+    Parsing: 'Sorting the files',
+    Walking: 'Reading folders',
+    Building: 'Adding up sizes',
   },
   starting: 'Starting',
-  files: 'files',
+  filesSoFar: (count: number) => counted(count, 'file', formatCount(count)),
 
   fastScan: 'Fast scan (admin)',
+  fastScanLong: 'Fast scan as administrator',
   fastScanAria: 'Fast scan (admin): restart as administrator and scan the selected drive quickly',
   waitingForPermission: 'Waiting for permission…',
   settings: 'Settings',
@@ -48,7 +68,7 @@ export const strings = {
   settingsThemeLight: 'Silver',
   settingsThemeSystem: 'System',
   settingsAccentLabel: 'Accent',
-  settingsAccentDesc: 'Used for primary actions, selection outlines, and the CPU load line',
+  settingsAccentDesc: 'Used for primary actions, set filters, selection outlines, and the CPU load line',
   settingsAccentSilver: 'Silver',
   settingsAccentCopper: 'Copper',
   settingsAccentBrass: 'Brass',
@@ -78,7 +98,7 @@ export const strings = {
   settingsUiScaleChoice: (scale: number) => `${scale}%`,
   settingsUiScaleDesc: 'Scale text and spacing across the workspace',
   settingsReduceMotionLabel: 'Reduce motion',
-  settingsReduceMotionDesc: 'Turn off transitions and entrance animations',
+  settingsReduceMotionDesc: 'Nothing moves; what comes up only fades in',
   settingsMotionSystem: 'System',
   settingsMotionOn: 'On',
   settingsMotionOff: 'Off',
@@ -89,9 +109,10 @@ export const strings = {
   settingsShowMoreExclusions: 'Show more exclusions',
   settingsExclusionsEmpty: 'No exclusion patterns',
   settingsAutoSnapshotsLabel: 'Automatic snapshots',
-  settingsAutoSnapshotsDesc: 'Save a local snapshot after every scan for instant reopen and comparison',
+  settingsAutoSnapshotsDesc:
+    'Save a local snapshot after every scan for instant reopen and comparison, and keep the newest of every location',
   settingsAutoSnapshotsKeep: 'Keep',
-  settingsAutoSnapshotsCountLabel: 'Automatic snapshots to keep',
+  settingsAutoSnapshotsCountLabel: 'Automatic snapshots to keep for every location',
   settingsSnapshotsFolderLabel: 'Snapshots folder',
   settingsSnapshotsFolderDesc: 'Open the local folder where automatic snapshots are stored',
   settingsOpenFolder: 'Open folder',
@@ -116,10 +137,72 @@ export const strings = {
   settingsQuitDesc: 'Close ByteForest immediately',
   quitApp: 'Quit ByteForest',
   quitFailed: 'Could not quit ByteForest',
-  quitKeys: { windows: 'Ctrl+Q', mac: '⌘Q' },
+  quitWhileMoving: 'Items are still being moved. Quit or close once more to stop the move.',
+  shortcutsTitle: 'Keyboard shortcuts',
+  shortcutsDesc: 'Every key that works in ByteForest',
+  shortcutsShow: 'Show shortcuts',
+  shortcutsEverywhere: 'Everywhere',
+  shortcutsInFolders: 'Disk map and folder tree',
+  shortcutsInLists: 'Largest files and Cleanup',
+  shortcutMove: 'Move through the folders',
+  shortcutOpenFolder: 'Open the selected folder',
+  shortcutTenItems: 'Ten items up or down',
+  shortcutEndItems: 'First or last item',
+  shortcutTyped: 'Find an item by its name',
+  shortcutRow: 'Previous or next row',
+  shortcutTenRows: 'Jump ten rows',
+  shortcutEnds: 'First or last row',
+  shortcutSelect: 'Select a row',
+  shortcutSelectRange: 'Select all rows up to this one',
+  paletteTitle: 'Command palette',
+  paletteOpen: 'Search',
+  paletteHint: 'Search views, actions, locations and files',
+  paletteViews: 'Go to',
+  paletteActions: 'Actions',
+  paletteSelected: (name: string) => `Selected: ${name}`,
+  paletteSettings: (section: string) => `Settings: ${section}`,
+  paletteTheme: (name: string) => `Theme: ${name}`,
+  paletteMap: (view: string) => `Disk map: ${view}`,
+  paletteColors: (mode: string) => `Map colors: ${mode}`,
+  paletteAll: (count: string, folders: boolean) =>
+    ['Show all', count, folders ? 'folders' : 'files'].filter(Boolean).join(' '),
+  paletteNone: (text: string) => `Nothing found for “${text}”`,
+  paletteCount: (count: number) => counted(count, 'result'),
+  /** Other words that find a section of the Settings, or a theme. */
+  settingsWords: {
+    appearance: 'theme accent background palette density scale size motion',
+    scanning: 'administrator exclude folders names',
+    snapshots: 'automatic history keep',
+    overview: 'interval pause processes',
+    cleanup: 'confirm delete trash recycle bin',
+    about: 'version license logs data shortcuts quit',
+  },
+  themeWords: { dark: 'dark night', light: 'light bright', system: 'automatic default' },
+  /** How the keys are written that have no sign of their own. */
+  keyNames: {
+    ' ': 'Space',
+    ArrowDown: '↓',
+    ArrowLeft: '←',
+    ArrowRight: '→',
+    ArrowUp: '↑',
+    Backspace: 'Backspace',
+    Delete: 'Delete',
+    End: 'End',
+    Enter: 'Enter',
+    Escape: 'Esc',
+    Home: 'Home',
+    PageDown: 'Page Down',
+    PageUp: 'Page Up',
+  },
+  macKeyNames: { Backspace: '⌫', Delete: '⌦', Enter: '↩' },
   alwaysElevated: 'Always run as administrator',
   autoSnapshotsOff: 'Off',
-  settingsLoadFailed: 'Could not load settings',
+  settingsLoadFailed: (reason: string) =>
+    `Your settings cannot be read, so the defaults are shown and changes are not saved: ${reason}`,
+  settingsDamagedTitle: 'Settings were reset',
+  settingsDamaged: (kept: boolean) =>
+    'Your settings file is damaged, so ByteForest uses the defaults. It keeps up to 50 snapshots for every location, so that none are lost.' +
+    (kept ? ' The old file is kept next to the new one as settings.json.bad.' : ''),
   settingsSaveFailed: (reason: string) => `Could not save the setting: ${reason}`,
 
   // Scan exclusions
@@ -130,13 +213,12 @@ export const strings = {
   exclusionRemove: (pattern: string) => `Remove ${pattern}`,
   exclusionTooLong: 'That pattern is too long (260 characters at most).',
   exclusionTooMany: 'Too many patterns (200 at most).',
-  excludedSummary: (count: number, items: string, size: string) =>
-    count === 1 ? `Excluded 1 item · ${size}` : `Excluded ${items} items · ${size}`,
+  excludedSummary: (count: number, size: string) => `Excluded ${counted(count, 'item')} · ${size}`,
   excludedHint: 'Left out of this scan by your exclusion settings.',
 
   // Report export
   exportReport: 'Export report…',
-  reportExported: (path: string) => `Report saved to ${path}`,
+  reportExported: (name: string) => `Report saved as ${name}`,
   reportExportFailed: 'Could not export the report',
 
   // Elevation hint bar
@@ -150,7 +232,12 @@ export const strings = {
   emptyBody: 'Scan the selected location or choose a folder to explore.',
   emptyChooseLocation: 'Choose a folder below or select a drive in the sidebar.',
   volumeAvailable: 'Available',
-  scanningTitle: (drive: string) => `Scanning ${drive}`,
+  driveNamed: (letter: string) => `Drive ${letter}`,
+  scanDrive: 'Scan drive',
+  scanFolder: 'Scan folder',
+  scanningTitle: (location: string) => `Scanning ${location}`,
+  scanReady: (location: string, size: string) => `Scan of ${location} finished: ${size}`,
+  scanProgressLabel: 'Scan progress',
 
   // Tree
   treeLabel: 'Folders and files',
@@ -159,8 +246,9 @@ export const strings = {
   colPercent: '% of parent',
   colFiles: 'Files',
   colModified: 'Modified',
+  loadMore: 'Load more entries',
   loadingMore: 'Loading…',
-  loadFailed: 'Could not load this folder',
+  loadFailed: 'Could not load this folder. Try again',
   expand: 'Expand',
   collapse: 'Collapse',
 
@@ -169,17 +257,23 @@ export const strings = {
   treemapRoleDescription: 'treemap',
   treemapSelected: (name: string, kind: string, size: string) => `${name}, ${kind}, ${size}`,
   breadcrumbsLabel: 'Path of the focused folder',
+  breadcrumbsMore: 'Folders in between',
+  back: 'Back',
+  forward: 'Forward',
   up: 'Up one level',
   ofView: 'of view',
   folder: 'Folder',
   file: 'File',
-  treemapEmpty: 'This folder is empty',
+  mapFailed: 'Could not draw the map',
+  mapNothing: 'Nothing here takes up space',
+  mapAllSmall: 'Everything here is too small to show',
+  /** After the name of an item. */
+  mapTooSmall: 'is too small to show here',
 
   // Sunburst
   sunburstLabel: 'Sunburst chart of the focused folder',
   sunburstRoleDescription: 'sunburst chart',
-  sunburstOther: 'Other small items',
-  sunburstUp: 'Go up one folder',
+  smallerItems: 'Smaller items',
   tooltipNew: (delta: string) => `New since the snapshot (${delta})`,
   tooltipChanged: (delta: string) => `${delta} since the snapshot`,
   diffLegendLabel: 'Changes since the snapshot',
@@ -189,12 +283,24 @@ export const strings = {
 
   // Splitter
   splitterLabel: 'Resize the disk map',
+  splitterRowsLabel: 'Resize the folder tree and the details',
+
+  // Disk map: the panes beside the map
+  mapExpand: 'Expand map',
+  mapShrink: 'Show file list',
+  resultLabel: 'Scan results',
+  resultModes: 'Result view',
+  treeMode: 'Tree',
+  detailsLabel: 'Details',
+  detailsShare: (share: string) => `${share} of scan`,
+  detailsContents: 'Contents',
+  contents: (files: number, folders: number) => contents(files, folders, ' · '),
+  detailsOnDisk: 'On disk (estimate)',
 
   // Status bar
   ready: 'Ready',
-  statusSummary: (files: string, dirs: string, secs: string, method: string) =>
-    `${files} files · ${dirs} folders in ${secs} · ${method}`,
-  methodName: { Mft: 'MFT', Walk: 'Walk' },
+  statusSummary: (files: number, dirs: number, secs: string, fast: boolean) =>
+    `${counted(files, 'file')} · ${counted(dirs, 'folder')} in ${secs}${fast ? ' · fast scan' : ''}`,
   used: (used: string, total: string) => `${used} used of ${total}`,
   admin: 'Admin',
   adminHint: 'Running as administrator: the MFT is read directly for the fastest scan.',
@@ -208,9 +314,8 @@ export const strings = {
 
   // Screen reader announcements
   announceStart: (drive: string) => `Scanning ${drive}`,
-  announceDone: (files: string, secs: string) => `Scan finished: ${files} files in ${secs}`,
+  announceDone: (files: number, secs: string) => `Scan finished: ${counted(files, 'file')} in ${secs}`,
   announceCancelled: 'Scan cancelled',
-  announceFailed: 'Scan failed',
 
   // Context menu and file actions
   fileActionsLabel: 'Actions for the selected item',
@@ -223,13 +328,45 @@ export const strings = {
   moveToTrash: 'Move to Trash',
   trashBinName: (isMac: boolean) => (isMac ? 'Trash' : 'Recycle Bin'),
   confirmTrashTitle: (bin: string) => `Move to ${bin}?`,
-  confirmTrashFolderContents: (files: string, dirs: string) =>
-    `Contains ${files} files and ${dirs} folders.`,
+  confirmTrashFolderContents: (files: number, folders: number) => `Contains ${contents(files, folders, ' and ')}.`,
   confirmTrashBody: (bin: string) =>
     `It will be moved to the ${bin}. You can restore it from there. Disk space is freed once the ${bin} is emptied.`,
   confirmTrashSize: (size: string) => `Size: ${size}`,
-  movedToTrash: (name: string, bin: string) => `Moved "${name}" to the ${bin}`,
-  trashFailed: (reason: string) => `Could not move the item: ${reason}`,
+  /** Why the figures of an item do not tell everything, in its details. */
+  detailsIncomplete: 'Holds more than this scan shows: something in it was excluded or could not be read.',
+  detailsInCloud: 'Only in the cloud: it takes no space on this disk.',
+  detailsPartlyInCloud: 'Some of its files are only in the cloud and take no space on this disk.',
+  /** What moving an item affects although its size does not tell. */
+  holdsMore: 'It holds more than this scan shows: something was excluded or could not be read. All of it is moved.',
+  onlyInCloud: 'It is only in the cloud. Moving it frees no space here and removes it there too.',
+  partlyInCloud: 'Some of its files are only in the cloud. Moving them frees no space here and removes them there too.',
+  manyHoldMore: (count: number) =>
+    `${counted(count, 'item')} ${count === 1 ? 'holds' : 'hold'} more than this scan shows, because something was excluded or could not be read. ${count === 1 ? 'It is' : 'They are'} moved whole:`,
+  manyInCloud: (count: number) =>
+    `${counted(count, 'item')} ${count === 1 ? 'is, or holds files that are,' : 'are, or hold files that are,'} only in the cloud. Moving those frees no space here and removes them there too:`,
+  /** Why a protected place cannot be moved, by `Protection`. */
+  protectedReason: {
+    system: 'Part of the operating system, so it stays in place.',
+    programs: 'Installed programs live here, so it stays in place.',
+    profile: 'A user profile folder, so it stays in place.',
+    app_data: 'Programs keep their data here, so it stays in place.',
+  },
+  /** Why nothing can be moved for the moment; the back end words its refusal the same way. */
+  scanRunning: 'A scan is running. Stop it or wait for it to finish first.',
+  /** Why neither the list for cleanup can change nor a scan start for the moment. */
+  moveRunning: 'Items are being moved. Wait for that to finish first.',
+  protectedNotice: (name: string, reason: string) => `"${name}" was not added. ${reason}`,
+  movedToTrash: (name: string, bin: string) =>
+    `Moved "${name}" to the ${bin}. The space is free once it is emptied.`,
+  openTrash: (isMac: boolean) => (isMac ? 'Open Trash' : 'Open Recycle Bin'),
+  openTrashFailed: (bin: string) => `Could not open the ${bin}`,
+  openMenuFailed: 'Could not open the menu',
+  openFolderFailed: 'Could not open the folder',
+  showItemFailed: 'Could not show the item',
+  copyPathFailed: 'Could not copy the path',
+  moveFailed: (name: string) => `Could not move "${name}"`,
+  moveItemFailed: 'Could not move the item',
+  moveItemsFailed: 'Could not move the items',
   noNativePath: 'This entry has no usable filesystem path.',
   working: 'Working…',
 
@@ -237,7 +374,15 @@ export const strings = {
   colorModeLabel: 'Map colors',
   colorModeFolders: 'Folders',
   colorModeTypes: 'File types',
+  colorModeAge: 'Age',
   legendLabel: 'File type colors',
+  legendHighlight: (size: string | null) =>
+    (size ? `Highlight on the map (${size} in this folder)` : 'Highlight on the map'),
+  legendAge: 'Unchanged for',
+  /** Between the limits of `AGE_LIMITS`. */
+  ageSteps: ['under 6 months', '6–12 months', '1–2 years', '2–5 years', 'over 5 years'],
+  ageUnknown: 'unknown',
+  ageLimits: ['6 months', '1 year', '2 years', '5 years'],
   categoryNames: {
     video: 'Video',
     archive: 'Archives',
@@ -252,57 +397,99 @@ export const strings = {
   fileTypesFailed: 'Could not load file types',
   topExtensions: 'Top extensions',
   noExtension: 'No extension',
-  otherExtensions: 'Other extensions',
+  filesTitle: 'Largest files',
+  findFiles: 'Find files',
+  searchKind: 'What to list',
+  searchKinds: { files: 'Files', folders: 'Folders' },
+  searchName: (folders: boolean) => (folders ? 'Folder name' : 'File name'),
+  searchNameHint: (folders: boolean) => (folders ? 'Filter folders' : 'Filter files'),
+  searchClearName: 'Clear search',
+  searchExtension: 'Extension',
+  searchExtensionHint: 'ext',
+  searchClearExtension: 'Clear extension',
+  searchMinSize: 'Minimum size',
+  searchAnySize: 'Any size',
+  searchAge: 'Last change',
+  searchAnyAge: 'Any age',
+  searchUnchanged: (time: string) => `Unchanged for ${time}`,
   searchCategory: 'File type',
   searchAnyType: 'All types',
-  searchInFolder: (name: string) => `in ${name}`,
-  searchClearScope: 'Search everywhere',
-  searchScopeLabel: 'Search scope',
-  searchPresetsLabel: 'Quick searches',
-  searchPresetNames: {
+  searchFolderKind: 'Kind of folder',
+  searchAnyFolder: 'All folders',
+  searchFolderKinds: {
     caches: 'Cache folders',
     node_modules: 'node_modules',
     target: 'target',
     venv: '.venv',
-    git: '.git',
-    diskImages: 'Disk images',
-    huge: 'Over 1 GB',
   },
-  searchFoldersHint: 'Searching folders by name. File type filters do not apply.',
-  searchFilesInstead: 'Search files',
-  searchFolderMarker: 'Folder',
+  searchReset: 'Reset filters',
+  searchLoading: 'Searching…',
+  searchCount: (count: number, folders: boolean) => counted(count, folders ? 'folder' : 'file'),
+  searchOrder: {
+    size_desc: 'largest first',
+    size_asc: 'smallest first',
+    modified_asc: 'oldest first',
+    modified_desc: 'newest first',
+    name_asc: 'A to Z',
+    name_desc: 'Z to A',
+  },
+  searchCut: (shown: string, folders: boolean) =>
+    `Only the first ${shown} ${folders ? 'folders' : 'files'} are listed. Filters or another order bring up the rest.`,
+  searchOutermost: 'What lies in a listed folder is not listed again.',
+  searchFolderDate: 'The latest change of anything in the folder',
+  searchShowInMap: (path: string) => `Show in disk map: ${path}`,
+  searchSelectShown: (count: string) => `Select the ${count} shown`,
+  searchLocating: 'Locating it in the tree…',
+  totalScanned: 'Scanned',
+  totalFiles: 'Files',
+  totalFolders: 'Folders',
+  colLocation: 'Location',
+  colActions: 'Actions',
+  colSortable: 'Sortable',
+  searchInFolder: (name: string) => `In ${name}`,
+  searchClearScope: 'Search everywhere',
+  searchScopeLabel: 'Search scope',
   searchNone: (folders: boolean) => (folders ? 'No matching folders' : 'No matching files'),
-  searchSummary: (shown: string, total: string, noun: string, size: string) =>
-    shown === total ? `${total} ${noun} · ${size}` : `Showing ${shown} of ${total} ${noun} · ${size}`,
-  searchNouns: { files: 'files', folders: 'folders' },
   folderMetadata: 'Folder metadata',
   breakdownRow: (name: string, size: string, share: string) => `${name}, ${size}, ${share}`,
   tooltipCategory: (name: string) => `Type: ${name}`,
+  tooltipLastChange: (date: string) => `Last change: ${date}`,
 
   // Snapshots and comparison
+  historyTitle: 'Scan history',
   snapshots: 'Save or compare…',
   snapshotsMenuLabel: 'Snapshot actions',
   snapshotSave: 'Save snapshot…',
   snapshotCompare: 'Compare with snapshot…',
   snapshotStop: 'Stop comparing',
-  snapshotSaved: (path: string) => `Snapshot saved to ${path}`,
+  snapshotSaved: (name: string) => `Snapshot saved as ${name}`,
   snapshotSaveFailed: 'Could not save the snapshot',
   snapshotCompareFailed: 'Could not compare with the snapshot',
-  comparingWith: (label: string, date: string, net: string) =>
-    `Comparing with ${label} · ${date} · net ${net}`,
-  comparingSummary: (added: string, removed: string) => `${added} new · ${removed} gone`,
-  stopComparing: 'Stop',
+  changedSince: (net: string, when: string) => `${net} since ${when}`,
+  sameSizeSince: (when: string) => `Same total size since ${when}`,
   compareBannerLabel: 'Snapshot comparison',
   colChange: 'Change',
   diffNew: 'New',
+  diffGone: 'Gone',
   changesMode: 'Changes',
   changesLoading: 'Loading changes…',
-  changesNone: 'Nothing grew or is new since the snapshot',
-  changesSummary: (n: string) => `${n} biggest increases since the snapshot`,
+  changesNone: 'No file or folder changed in size since then.',
+  snapshotOnScreen: 'On screen',
+  snapshotIsOnScreen: 'This is the scan on screen.',
+  /** The scan that the one on the screen is compared with. */
+  snapshotCompared: 'Compared',
+  changesNew: (size: string, count: number) => `${size} new in ${counted(count, 'item')}`,
+  changesGone: (size: string, count: number) => `${size} gone in ${counted(count, 'item')}`,
+  changesOrder: 'biggest changes first',
+  changeOpensFolder: 'Opens the folder it was in',
+  changesShowAll: (n: string) => `Show all ${n} changes`,
+  changesShowFewer: 'Show fewer changes',
+  changesBefore: 'Before',
+  changesNow: 'Now',
   changesFailed: 'Could not load the changes',
   sinceSnapshot: 'Since snapshot',
   goneSinceSnapshot: 'Gone since snapshot',
-  goneSummary: (count: string, size: string) => `${count} items · ${size}`,
+  goneSummary: (count: number, size: string) => `${counted(count, 'item')} · ${size}`,
 
   // Sidebar
   sidebarLabel: 'Locations and recent scans',
@@ -310,69 +497,248 @@ export const strings = {
   sidebarExpand: 'Expand sidebar',
   locationsTitle: 'Locations',
   chooseFolder: 'Choose folder…',
-  chooseFolderFailed: 'Unable to choose a folder',
+  crashTitle: 'ByteForest could not show this view',
+  crashBody: 'Reload the window to go on. The last scan has to be run again.',
+  crashReload: 'Reload window',
+  chooseFolderFailed: 'Could not choose a folder',
+  dropHint: 'Or drop a folder anywhere in this window.',
+  dropToScan: (name: string) => `Drop to scan “${name}”`,
+  dropOnlyOne: 'Drop one folder at a time.',
+  dropNoFolder: 'Only a folder on this computer can be dropped here.',
+  dropWhileMoving: 'Wait until the items are moved, then drop the folder.',
+  dropWhileAsking: 'Answer the open question first, then drop the folder.',
   driveFree: (free: string) => `${free} free`,
   driveUsageLabel: (percent: string) => `${percent} used`,
+  driveUsed: 'used',
   userFolderNames: { desktop: 'Desktop', downloads: 'Downloads', documents: 'Documents' },
-  recentTitle: 'Scan history',
-  recentEmpty: 'Scans you run will show up here.',
-  recentRescan: (label: string) => `Scan ${label} again`,
-  snapshotRowsLabel: 'Saved snapshots',
+  viewsLabel: 'Views',
+  viewNeedsScan: (view: string) => `${view}: scan a location first`,
+  historyEmpty: 'Scans you run will show up here.',
+  scanAgain: 'Scan again',
+  scanAgainAria: (location: string) => `Scan ${location} again`,
+  pastScansLabel: (location: string) => `Scans of ${location}`,
+  colScanned: 'Scanned',
+  changeNone: 'No change',
+  sinceWhen: (when: string) => `since ${when}`,
+  sinceScanBefore: 'since the scan before',
+  trendTitle: 'Size over time',
+  trendPick: 'Size over time, scan by scan',
+  scansMixed: 'Scans as administrator count files in another way, so a scan is only compared with others of its kind.',
+  asAdministrator: 'as administrator',
+  /** A scan whose snapshot had to go. */
+  sizeOnly: 'Size only',
+  sizeOnlyWhy: 'There is no snapshot of this scan any more. How many are kept is set in Settings.',
   snapshotOpen: 'Open',
   snapshotOpenAria: (label: string, when: string) => `Open the snapshot of ${label} from ${when}`,
-  snapshotCompareCurrent: 'Compare with Current',
+  compare: 'Compare',
+  compareHint: 'Compare with the current scan',
+  compareNeedsScan: 'Scan something first.',
+  compareNeedsLive: 'Rescan to compare.',
+  compareOtherPlace: 'The current result is a different location.',
   snapshotCompareAria: (label: string, when: string) =>
     `Compare the current result with the snapshot of ${label} from ${when}`,
-  snapshotMoreActions: 'More snapshot actions',
-  snapshotDelete: 'Delete…',
-  snapshotShowAll: (count: string) => `Show all (${count})`,
-  snapshotShowFewer: 'Show fewer',
+  moreActions: 'More actions',
+  moreActionsFor: (name: string) => `More actions for ${name}`,
+  snapshotMoreActions: (label: string, when: string) => `More actions for the scan of ${label} from ${when}`,
+  scanDelete: 'Delete…',
   snapshotOpenFailed: 'Could not open the snapshot',
-  snapshotDeleteFailed: 'Could not delete the snapshot',
-  snapshotDeleteTitle: 'Delete this snapshot?',
-  snapshotDeleteBody: (label: string, when: string) =>
-    `The saved snapshot of ${label} from ${when} will be deleted from this computer. Your files are not touched.`,
-  snapshotDeleteConfirm: 'Delete',
+  scanDeleteFailed: 'Could not delete it from the history',
+  scanDeleteTitle: 'Delete this scan from the history?',
+  scanDeleteBody: (label: string, when: string) =>
+    `The size and the snapshot of the scan of ${label} from ${when} are deleted. Your files are not touched.`,
+  historyDelete: 'Delete history…',
+  historyDeleteAria: (label: string) => `Delete the history of ${label}…`,
+  historyDeleteTitle: (label: string) => `Delete the history of ${label}?`,
+  historyDeleteBody: (count: number) =>
+    `The ${count === 1 ? 'size and the snapshot of its only scan' : `sizes and snapshots of all ${counted(count, 'scan')}`} are deleted. Your files are not touched.`,
+  deleteConfirm: 'Delete',
   snapshotBannerLabel: 'Snapshot view',
-  snapshotBanner: (target: string, date: string) =>
-    `Viewing snapshot of ${target} from ${date} — read-only`,
+  snapshotBanner: (when: string) => `Read-only snapshot from ${when}`,
   snapshotBadge: 'Snapshot',
   snapshotRescan: 'Rescan',
   snapshotReadOnly: 'This view is a snapshot; rescan to make changes.',
   announceSnapshotOpened: (target: string) => `Opened the snapshot of ${target}. Read-only.`,
-  statusSnapshot: (files: string, dirs: string) =>
-    `Snapshot · ${files} files, ${dirs} folders`,
+  statusSnapshot: (files: number, dirs: number) => `Snapshot · ${counted(files, 'file')}, ${counted(dirs, 'folder')}`,
   discardTitle: 'Selected for cleanup',
-  discardEmpty: 'Queue files here to clean up in one go',
-  discardEmptyHint: 'Add files or folders from the tree or the map, then move them all at once.',
+  /** What a new scan of the same location cost the queue. */
+  discardMissing: (count: number) =>
+    `${counted(count, 'item')} ${count === 1 ? 'is' : 'are'} not in the new scan and left the cleanup list.`,
+  discardCopiesLeft: (count: number) =>
+    `${counted(count, 'duplicate')} left the cleanup list because ${count === 1 ? 'it has' : 'they have'} to be compared again.`,
+  discardFull: (max: string, left: number) =>
+    `The cleanup list is full at ${max} items. ${counted(left, 'item')} ${left === 1 ? 'was' : 'were'} not added.`,
+  discardEmpty: 'Select suggestions, or add files and folders from the tree or the map. Nothing moves until you press Move all.',
   addToDiscardPile: 'Add to cleanup',
   removeFromDiscardPile: 'Remove from cleanup',
   inDiscardPile: 'Selected for cleanup',
-  discardSummary: (count: string, size: string, one: boolean) =>
-    `${count} ${one ? 'item' : 'items'} · ${size}`,
+  /** How many items wait on the Cleanup screen, for assistive technology. */
+  queuedCount: (count: string) => `${count} selected`,
+  discardSummary: (count: number, size: string) => `${counted(count, 'item')} · ${size}`,
+  selectionCount: (count: string, size: string | null) =>
+    `${count} selected for cleanup${size === null ? '' : ` · ${size}`}`,
+  reviewSelection: 'Review selection',
+  /** Name of a checkbox beside a file or folder. */
+  selectForCleanup: (path: string) => `Select ${path} for cleanup`,
+  /** An item inside a selected folder. */
+  goesWith: (folder: string) => `Goes with ${folder}`,
+  goesWithFolders: 'Goes with selected folders',
   discardListLabel: 'Items selected for cleanup',
   discardRemoveItem: (name: string) => `Remove ${name} from cleanup`,
   discardShowItem: (name: string, path: string) => `Show ${name} in the folder tree. ${path}`,
   discardClear: 'Clear',
   discardMoveAll: (isMac: boolean) =>
     isMac ? 'Move all to Trash…' : 'Move all to Recycle Bin…',
-  discardBadge: (count: string) => `${count} selected for cleanup`,
-  discardConfirmTitle: (count: string, bin: string, one: boolean) =>
-    `Move ${count} ${one ? 'item' : 'items'} to the ${bin}?`,
+  /** How much of the drive is free, and how much will be. */
+  freeNow: (drive: string) => `Free on ${drive}`,
+  freeLater: (isMac: boolean) => (isMac ? 'Once the Trash is emptied' : 'Once the bin is emptied'),
+  /** Not all of it may come back: a file with a second name elsewhere, a clone or a snapshot of
+      the system keeps its share of the disk. */
+  freeUpTo: 'up to',
+  freeMore: 'more',
+  freeNothingMore: 'nothing more',
+  discardConfirmTitle: (count: number, bin: string) => `Move ${counted(count, 'item')} to the ${bin}?`,
   discardConfirmBody: (bin: string) =>
     `They will be moved to the ${bin}. You can restore them from there. Disk space is freed once the ${bin} is emptied.`,
-  discardMoving: 'Moving…',
-  discardMovingStatus: (count: string) => `Moving ${count} items…`,
-  discardResult: (moved: string, size: string, failed: string, movedOne: boolean) => {
-    const head = moved === '0'
-      ? 'Nothing was moved.'
-      : `Moved ${moved} ${movedOne ? 'item' : 'items'} (${size}).`;
-    return failed === '0' ? head : `${head} ${failed} couldn't be moved.`;
-  },
+  discardMovingProgress: (current: string, total: string) => `Moving ${current} of ${total}…`,
+  discardProgressLabel: 'Items moved',
+  noCopyLeft: (count: number) =>
+    `No copy would be left of ${count === 1 ? 'this file' : `these ${counted(count, 'file')}`}:`,
+  discardStop: 'Stop',
+  discardStopping: 'Stopping…',
+  discardStopped: 'Stopped.',
+  discardNothingMoved: 'Nothing was moved.',
+  discardMoved: (count: number, size: string, bin: string) =>
+    `Moved ${counted(count, 'item')} (${size}) to the ${bin}. The space is free once it is emptied.`,
+  discardNotMoved: (count: string) => `${count} couldn't be moved.`,
+  discardRestQueued: 'The rest is still selected.',
   discardFailedList: (failed: string) => `Show the ${failed} that couldn't be moved`,
   discardFailedLabel: 'Items that could not be moved',
   discardFailedItem: (name: string, reason: string) => `${name}: ${reason}`,
   discardBatchFailed: (reason: string) => `Could not move the items: ${reason}`,
+
+  // Suggestions for cleanup
+  cleanupTitle: 'Cleanup',
+  suggestionsLabel: 'Suggestions',
+  suggestionsLoading: 'Looking for what could go…',
+  suggestionsFailed: (reason: string) => `Could not look for suggestions: ${reason}`,
+  tryAgain: 'Try again',
+  suggestionsNone: 'No caches, leftovers or old downloads stand out here.',
+  suggestionsNoneHint: 'Largest files shows what takes the most space.',
+  suggestionsOpenFiles: 'Open Largest files',
+  suggestionCount: (count: number) => counted(count, 'item'),
+  suggestionsPicked: (selected: string, count: string) => `${selected} of ${count} selected`,
+  suggestionsSmaller: (count: string) => `and ${count} smaller ones`,
+  suggestionsSelectAll: (title: string) => `Select all: ${title}`,
+  suggestionChanged: (date: string) => `Changed ${date}`,
+  cleanupLevels: {
+    safe: {
+      title: 'Safe to remove',
+      text: 'Caches and leftovers. What programs still need, they create again.',
+    },
+    review: {
+      title: 'Review first',
+      text: 'Getting these back takes a download, an installation or time. Choose them one by one.',
+    },
+    manual: {
+      title: 'Free up elsewhere',
+      text: 'Only the system, or the program they belong to, can remove these properly.',
+    },
+  },
+  /** What each cleanup rule finds. Commands stand between backticks. */
+  cleanupRules: {
+    temp_files: {
+      title: 'Temporary files',
+      text: 'Left behind by programs and unchanged for a week.',
+    },
+    browser_cache: {
+      title: 'Browser caches',
+      text: 'Copies of pages and images. Close the browser first; it loads them again.',
+    },
+    app_cache: {
+      title: 'App caches',
+      text: 'Help apps to start and run faster. Close the apps first; they build them again.',
+    },
+    package_cache: {
+      title: 'Package caches',
+      text: 'Downloads that package managers keep. The next installation fetches them again.',
+    },
+    build_output: {
+      title: 'Build output',
+      text: 'Made from the source code beside it. The next build makes it again and takes longer.',
+    },
+    crash_dumps: {
+      title: 'Crash dumps',
+      text: 'Records of crashes. They only help to find out why a program failed.',
+    },
+    partial_downloads: {
+      title: 'Unfinished downloads',
+      text: 'Broke off a week ago or earlier. They cannot be continued afterwards.',
+    },
+    dependencies: {
+      title: 'Installed dependencies',
+      text: 'Packages that projects and tools use. They have to be installed again before the next use.',
+    },
+    game_engine_cache: {
+      title: 'Game engine caches',
+      text: 'Imported assets and compiled shaders. The engine makes them again, which can take hours.',
+    },
+    ai_models: {
+      title: 'AI models',
+      text: 'Large downloads. Models that you trained or imported yourself can be among them.',
+    },
+    old_installers: {
+      title: 'Old installers',
+      text: 'Installers and disk images in the downloads, unchanged for a month. Make sure that you can get them again.',
+    },
+    previous_windows: {
+      title: 'Previous Windows',
+      text: 'Lets you go back to the version before the last upgrade.',
+      how: 'Remove it in Settings > System > Storage > Temporary files.',
+    },
+    hibernation: {
+      title: 'Hibernation file',
+      text: 'Windows keeps the memory here to hibernate and to start faster.',
+      how: 'If you need neither, run `powercfg /hibernate off` as administrator.',
+    },
+    recycle_bin: {
+      title: 'Recycle Bin',
+      text: 'What was deleted takes up space until the bin is emptied.',
+      how: 'Empty the Recycle Bin once you are sure.',
+    },
+    update_downloads: {
+      title: 'Windows update files',
+      text: 'Downloaded to install updates and to pass them on to other computers.',
+      how: 'Remove them in Settings > System > Storage > Temporary files.',
+    },
+    virtual_disks: {
+      title: 'Virtual disks',
+      text: 'Disks of Docker, WSL and virtual machines. They grow with use but do not shrink by themselves.',
+      how: 'Clean up inside, for example with `docker system prune`, then compact the disk.',
+    },
+    device_backups: {
+      title: 'Device backups',
+      text: 'Backups of phones and tablets, possibly the only ones.',
+      how: 'Delete old ones in Apple Devices or iTunes.',
+    },
+  },
+  /** The same where a Mac differs. */
+  cleanupRulesMac: {
+    hibernation: {
+      title: 'Sleep image',
+      text: 'The Mac keeps its memory here while it sleeps.',
+      how: 'The system looks after this file itself.',
+    },
+    recycle_bin: {
+      title: 'Trash',
+      text: 'What was deleted takes up space until the Trash is emptied.',
+      how: 'Empty the Trash once you are sure.',
+    },
+    device_backups: {
+      title: 'Device backups',
+      text: 'Backups of iPhones and iPads, possibly the only ones.',
+      how: 'Delete old ones in Finder: connect a device, then choose Manage Backups.',
+    },
+  },
 
   // Duplicates
   dupesTitle: 'Duplicates',
@@ -386,19 +752,29 @@ export const strings = {
   dupesFileName: 'File name',
   dupesFileNamePlaceholder: 'Filter files',
   dupesMinSize: 'Minimum size',
+  dupesAnySize: 'Any (> 0 B)',
   dupesIncludeHidden: 'Include hidden and system files',
   dupesFind: 'Find duplicates',
   dupesRecheck: 'Re-check',
   dupesCancel: 'Cancel',
   dupesCancelling: 'Cancelling…',
   dupesEstimating: 'Checking candidates…',
-  dupesCandidatesEstimate: (files: string, groups: string, bytes: string) =>
-    `${files} candidate files in ${groups} size groups (${bytes} to check)`,
+  dupesCandidatesEstimate: (files: number, groups: number, bytes: string) =>
+    `${counted(files, 'file')} in ${counted(groups, 'group')} of the same size, ${bytes} to compare`,
   dupesCandidatesNone: 'No files share an exact size with these filters.',
   dupesPhase: {
-    Partial: 'Checking file headers',
-    Full: 'Hashing duplicates',
+    Partial: 'Comparing beginnings and ends',
+    Full: 'Comparing whole files',
   },
+  dupesProgressLabel: 'Files compared',
+  /** The running search, shown in the status bar while another view is open. */
+  dupesStatus: (step: number, percent: number) => `Duplicates: step ${step} of 2, ${percent}%`,
+  dupesStatusHint: 'Open Duplicates',
+  dupesFailed: 'Could not finish the duplicate search',
+  dupesInterrupted: 'The duplicate search stopped because another scan was started or opened.',
+  dupesFinished: (groups: number, reclaimable: string) =>
+    `Duplicate search finished: ${counted(groups, 'group')}, ${reclaimable} reclaimable.`,
+  dupesFinishedNone: 'Duplicate search finished: no duplicates found.',
   dupesProgressDetail: (
     phase: string,
     done: string,
@@ -406,42 +782,61 @@ export const strings = {
     bytesDone: string,
     bytesTotal: string,
   ) => `${phase}: ${done} of ${total} files (${bytesDone} / ${bytesTotal})`,
-  dupesResultSummary: (groups: string, oneGroup: boolean, files: string, reclaimable: string) =>
-    `${groups} ${oneGroup ? 'group' : 'groups'} · ${files} files · ${reclaimable} reclaimable`,
-  dupesResultCapped: (shown: string, total: string) =>
-    `Showing top ${shown} of ${total} groups by reclaimable space.`,
-  dupesSkippedNotice: (skipped: string, one: boolean) =>
-    `${skipped} ${one ? 'file was' : 'files were'} skipped (unreadable, changed, linked, or cloud-only).`,
+  dupesResultSummary: (groups: number, files: number, reclaimable: string) =>
+    `${counted(groups, 'group')} · ${counted(files, 'file')} · ${reclaimable} reclaimable`,
+  dupesResultCapped: (shown: number, total: number) =>
+    `Showing top ${formatInt(shown)} of ${formatInt(total)} groups by reclaimable space.`,
+  dupesSkippedNotice: (count: number) =>
+    `${counted(count, 'file')} ${count === 1 ? 'was' : 'were'} skipped (unreadable, changed, linked, or cloud-only).`,
   dupesNoneFound: 'No duplicate files found with these filters.',
-  dupesKeepOldest: 'Keep oldest',
-  dupesKeepNewest: 'Keep newest',
-  dupesKeepShortestPath: 'Keep shortest path',
-  dupesAutoSelectLabel: 'Auto-select extra copies for cleanup',
-  dupesGroupCopies: (count: string) => `${count} copies`,
+  dupesGroups: 'Groups of equal files',
+  /** What stays of some copies: a button says it, and its menu changes it. */
+  dupesKeep: {
+    oldest: 'Keep oldest',
+    newest: 'Keep newest',
+    shortestPath: 'Keep shortest path',
+    all: 'Keep all',
+    none: 'Keep none',
+  },
+  dupesKeepSome: (kept: number, copies: number) => `Keep ${formatInt(kept)} of ${formatInt(copies)}`,
+  dupesInEveryGroup: (keep = 'Keep') => `${keep} in every group`,
+  dupesKeepOf: (keep: string, name: string) => `${keep}: ${name}`,
+  dupesKeepMenu: 'Copies to keep',
+  dupesKept: 'Kept',
+  dupesGroupCopies: (count: number, size: string) => `${formatInt(count)} copies of ${unbroken(size)}`,
   dupesGroupReclaimable: (size: string) => `${size} reclaimable`,
-  dupesAllCopiesQueued: 'All copies queued for cleanup',
+  dupesNoCopyStays: 'No copy stays',
   dupesHashTitle: (hash: string) => `BLAKE3: ${hash}`,
-  dupesSelectCopy: (path: string) => `Select ${path} for cleanup`,
-  dupesShowInMap: (name: string) => `Show in disk map: ${name}`,
-  dupesSelectedCount: (count: string) => `${count} selected for cleanup`,
-  dupesReviewSelection: 'Review selection',
-  dupesShowMore: (next: string, remaining: string) => `Show ${next} more (${remaining} remaining)`,
+  dupesCopiesOf: (name: string) => `Copies of ${name}`,
 
   // View switch
+  mapTitle: 'Disk map',
   mapViewLabel: 'Disk map',
   mapViewTreemap: 'Treemap',
   mapViewSunburst: 'Sunburst',
-  topbarTargetLabel: (target: string) => `Scan target: ${target}`,
+  scannedAt: (time: string) => `Scanned ${time}`,
+  topbarTargetLabel: 'Location:',
+  justNow: 'just now',
+  minutesAgo: (count: number) => `${count} min ago`,
+  hoursAgo: (count: number) => `${count} h ago`,
+  daysAgo: (count: number) => `${count} d ago`,
+
+  // Window buttons
+  windowControls: 'Window controls',
+  windowMinimize: 'Minimize window',
+  windowMaximize: 'Maximize window',
+  windowRestore: 'Restore window',
+  windowClose: 'Close window',
 
   // Overview dashboard
   overviewTitle: 'Overview',
-  overviewSubtitle: 'Live CPU, memory, and storage',
   overviewResources: 'System resources',
   overviewCpu: 'CPU',
   overviewLoad: 'Load',
-  overviewCpuCores: (count: string) => `${count} cores`,
+  overviewCpuCores: (count: number) => counted(count, 'core'),
+  overviewMemoryOf: (percent: string, total: string) => `${percent} of ${total}`,
   overviewMemory: 'Memory',
-  overviewDriveFree: (free: string, total: string) => `${free} free of ${total}`,
+  overviewDriveFree: (free: string, total: string) => [`${free} free`, `of ${total}`].map(unbroken).join(' '),
   overviewScanDrive: (name: string) => `Scan ${name}`,
   overviewHistoryStart: '60s ago',
   overviewHistoryNow: 'Now',
@@ -454,12 +849,20 @@ export const strings = {
   overviewGroupToggle: (name: string) => `${name} processes`,
   overviewPid: (pid: number) => `PID ${pid}`,
   overviewProcessesEmpty: 'Sampling active processes…',
-  overviewProcessesCount: (count: string) => `Top ${count}`,
   overviewSampling: 'Sampling…',
   overviewError: 'Could not read system metrics',
 
   // Errors
-  scanFailed: 'Scan failed',
+  scanFailed: (name: string) => `Could not scan ${name}`,
+  scanDenied: 'ByteForest is not allowed to read it.',
+  scanDeniedMac:
+    'ByteForest is not allowed to read it. You can allow it in System Settings, Privacy & Security, Full Disk Access.',
+  scanMissing: 'It was moved, renamed or deleted, or its drive is not connected.',
+  stopScanFailed: 'Could not stop the scan',
+  windowControlFailed: 'Could not change the window',
   elevateFailed: 'Could not restart as administrator',
   dismiss: 'Dismiss',
+  showMoreRows: (next: number, remaining: number) =>
+    `Show ${formatInt(next)} more${remaining > next ? ` (${formatInt(remaining)} remaining)` : ''}`,
+  andMore: (count: string) => `and ${count} more`,
 } as const;

@@ -4,6 +4,7 @@ mod cli;
 mod commands;
 mod format;
 mod mem;
+mod suggest;
 mod target;
 
 use std::process::ExitCode;

@@ -1,51 +1,54 @@
 import { useEffect, useState } from 'react';
 import { folderBreakdown, type Breakdown, type FileCategory } from '../api';
 import { formatBytes, formatInt, formatPercent } from '../format';
+import { openFilesIn } from '../fileSearch';
 import { useEffectiveTheme, useMapPalette } from '../hooks/useSettings';
-import { useAppStore } from '../store';
 import { strings } from '../strings';
 import { categoryColor } from '../metals';
+import { useAppStore } from '../store';
 
 const TOP_EXTENSIONS = 8;
 
 interface Loaded {
   key: string;
   breakdown?: Breakdown;
-  error?: string;
+  failed?: boolean;
 }
 
 /** File types inside a folder: category bars and the largest extensions; rows open the search. */
 export function FileTypeBreakdown({ scanId, id, name }: { scanId: number; id: number; name: string }) {
   const theme = useEffectiveTheme();
   const palette = useMapPalette();
-  const key = `${scanId}:${id}`;
+  // A move to the bin changes what is in the folder.
+  const generation = useAppStore((s) => s.generation);
+  const key = `${scanId}:${id}:${generation}`;
   const [loaded, setLoaded] = useState<Loaded | null>(null);
 
   useEffect(() => {
     let alive = true;
     folderBreakdown(scanId, id, TOP_EXTENSIONS).then(
       (breakdown) => { if (alive) setLoaded({ key, breakdown }); },
-      (error: unknown) => { if (alive) setLoaded({ key, error: String(error) }); },
+      () => { if (alive) setLoaded({ key, failed: true }); },
     );
     return () => { alive = false; };
   }, [scanId, id, key]);
 
-  const current = loaded?.key === key ? loaded : null;
-  const breakdown = current?.breakdown;
-  const search = (filters: { category?: FileCategory; extension?: string }) =>
-    useAppStore.getState().openSearch({ ...filters, under: { id, name } });
+  // The types of the last folder stay until those of this one are here.
+  const breakdown = loaded?.breakdown;
+  const search = (only: { category?: FileCategory; extension?: string }) => openFilesIn({ id, name }, only);
   const share = (bytes: number) =>
     breakdown && breakdown.total_bytes > 0 ? (100 * bytes) / breakdown.total_bytes : 0;
+  const categories = breakdown?.categories.filter((c) => c.files > 0).sort((a, b) => b.bytes - a.bytes) ?? [];
 
   return (
-    <section className="file-types inspector-card" aria-label={strings.fileTypes}>
+    <section className="file-types" aria-label={strings.fileTypes} aria-busy={loaded?.key !== key}>
       <h3>{strings.fileTypes}</h3>
-      {!current && <p className="muted" role="status">{strings.fileTypesLoading}</p>}
-      {current?.error && <p className="muted" role="alert">{strings.fileTypesFailed}</p>}
+      {!loaded && <p className="muted" role="status">{strings.fileTypesLoading}</p>}
+      {loaded?.failed && <p className="muted" role="alert">{strings.fileTypesFailed}</p>}
       {breakdown && breakdown.total_files > 0 && (
         <>
           <ul className="type-rows">
-            {breakdown.categories.filter((c) => c.bytes > 0 || c.files > 0).map((c) => {
+            {categories.map((c) => {
               const label = strings.categoryNames[c.category];
               const fill = categoryColor(theme, c.category, 'file', palette);
               return (

@@ -43,7 +43,10 @@ fn scan_folder_text_has_header_and_table() {
         .assert()
         .success()
         .stdout(predicate::str::contains("Walk"))
-        .stdout(predicate::str::contains("sub\\"));
+        .stdout(predicate::str::contains(format!(
+            "sub{}",
+            std::path::MAIN_SEPARATOR
+        )));
 }
 
 #[test]
@@ -134,6 +137,8 @@ fn scan_diff_reports_grown_folder_and_new_file_against_saved_snapshot() {
     assert_eq!(folder["status"], "grown");
     assert_eq!(folder["delta"], 150_000);
     let file = find("new.bin");
+    let real = dir.path().join("sub").join("new.bin");
+    assert_eq!(file["path"], real.to_str().unwrap());
     assert_eq!(file["status"], "added");
     assert!(file["base"].is_null());
 }
@@ -173,7 +178,7 @@ fn scan_diff_text_shows_signed_change_and_new_marker() {
     let dir = temp_dir();
     let out_dir = temp_dir();
     let snap = out_dir.path().join("t.bfsnap");
-    std::fs::write(dir.path().join("a.bin"), vec![0u8; 10]).unwrap();
+    std::fs::write(dir.path().join("a.bin"), vec![0u8; 1024]).unwrap();
     bin()
         .arg("scan")
         .arg(dir.path())
@@ -181,7 +186,12 @@ fn scan_diff_text_shows_signed_change_and_new_marker() {
         .arg(&snap)
         .assert()
         .success();
-    std::fs::write(dir.path().join("b.bin"), vec![0u8; 2048]).unwrap();
+    std::fs::write(dir.path().join("b.bin"), vec![0u8; 3072]).unwrap();
+    std::fs::remove_file(dir.path().join("a.bin")).unwrap();
+    let line = |change: &str, now: &str, name: &str| {
+        let path = dir.path().join(name);
+        predicate::str::contains(format!("{change:>10}  {now:>10}  {}\n", path.display()))
+    };
     bin()
         .arg("scan")
         .arg(dir.path())
@@ -190,7 +200,45 @@ fn scan_diff_text_shows_signed_change_and_new_marker() {
         .assert()
         .success()
         .stdout(predicate::str::contains("net +2.0 KB"))
-        .stdout(predicate::str::contains("new"));
+        .stdout(line("new", "3.0 KB", "b.bin"))
+        .stdout(line("-1.0 KB", "gone", "a.bin"));
+}
+
+#[test]
+fn scan_diff_json_names_what_is_gone() {
+    let dir = temp_dir();
+    let out_dir = temp_dir();
+    let snap = out_dir.path().join("t.bfsnap");
+    let folder = dir.path().join("sub").join("old");
+    std::fs::create_dir_all(&folder).unwrap();
+    std::fs::write(folder.join("a.bin"), vec![0u8; 700]).unwrap();
+    bin()
+        .arg("scan")
+        .arg(dir.path())
+        .arg("--save-snapshot")
+        .arg(&snap)
+        .assert()
+        .success();
+    std::fs::remove_dir_all(&folder).unwrap();
+    let out = bin()
+        .arg("scan")
+        .arg(dir.path())
+        .arg("--diff")
+        .arg(&snap)
+        .arg("--json")
+        .output()
+        .unwrap();
+    let v: serde_json::Value = serde_json::from_slice(&out.stdout).unwrap();
+    assert_eq!(
+        v["diff"]["changes"],
+        serde_json::json!([{
+            "path": folder.to_str().unwrap(),
+            "status": "removed",
+            "base": 700,
+            "current": 0,
+            "delta": -700,
+        }])
+    );
 }
 
 #[test]
@@ -665,4 +713,102 @@ fn dupes_invalid_min_size_exits_2() {
         .assert()
         .code(2)
         .stderr(predicate::str::contains("invalid size unit"));
+}
+
+/// A folder that is not in a temporary place, where nothing would be suggested.
+fn work_dir() -> tempfile::TempDir {
+    tempfile::tempdir_in(env!("CARGO_TARGET_TMPDIR")).unwrap()
+}
+
+/// Two Rust projects with their build output and a folder that only has the same name.
+fn projects(root: &std::path::Path) {
+    let file = |path: &str, size: usize| {
+        let path = root.join(path);
+        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+        let bytes: Vec<u8> = (0..size).map(|i| (i % 251) as u8).collect();
+        std::fs::write(path, bytes).unwrap();
+    };
+    file("one/Cargo.toml", 10);
+    file("one/target/debug/app", 3 << 20);
+    file("two/Cargo.toml", 10);
+    file("two/target/app", 2 << 20);
+    file("three/target/notes.bin", 4 << 20);
+}
+
+#[test]
+fn suggest_json_lists_what_could_go_and_leaves_it_there() {
+    let dir = work_dir();
+    projects(dir.path());
+    let out = bin()
+        .arg("suggest")
+        .arg(dir.path())
+        .arg("--json")
+        .output()
+        .unwrap();
+    assert!(out.status.success());
+    let v: serde_json::Value = serde_json::from_slice(&out.stdout).expect("stdout is one JSON");
+    assert_eq!(v["stats"]["files"], 5);
+    let groups = v["groups"].as_array().unwrap();
+    assert_eq!(groups.len(), 1);
+    assert_eq!(groups[0]["rule"], "build_output");
+    assert_eq!(groups[0]["level"], "safe");
+    assert_eq!(groups[0]["count"], 2);
+    let items = groups[0]["items"].as_array().unwrap();
+    let largest = dir.path().join("one").join("target");
+    assert_eq!(items[0]["path"], largest.to_str().unwrap());
+    assert_eq!(items[0]["is_dir"], true);
+    assert!(items[0]["bytes"].as_u64().unwrap() >= 3 << 20);
+    assert!(items[0]["newest"].as_i64().unwrap() > 0);
+    let bytes = |value: &serde_json::Value| value["bytes"].as_u64().unwrap();
+    assert_eq!(bytes(&groups[0]), bytes(&items[0]) + bytes(&items[1]));
+    assert_eq!(v["summary"]["safe"], groups[0]["bytes"]);
+    assert_eq!(v["summary"]["review"], 0);
+    assert!(largest.join("debug").join("app").exists());
+}
+
+#[test]
+fn suggest_text_shows_the_largest_items_of_each_group() {
+    let dir = work_dir();
+    projects(dir.path());
+    let target = |name: &str| dir.path().join(name).join("target");
+    bin()
+        .arg("suggest")
+        .arg(dir.path())
+        .args(["--top", "1"])
+        .assert()
+        .success()
+        .stdout(predicate::str::contains("Safe"))
+        .stdout(predicate::str::contains("Build output"))
+        .stdout(predicate::str::contains(target("one").to_str().unwrap()))
+        .stdout(predicate::str::contains(target("two").to_str().unwrap()).not())
+        .stdout(predicate::str::contains("1 more"))
+        .stdout(predicate::str::contains("Nothing was changed"));
+}
+
+#[test]
+fn suggest_leaves_out_what_is_small_or_excluded() {
+    let dir = work_dir();
+    projects(dir.path());
+    let count = |args: &[&str]| {
+        let out = bin()
+            .arg("suggest")
+            .arg(dir.path())
+            .arg("--json")
+            .args(args)
+            .output()
+            .unwrap();
+        let v: serde_json::Value = serde_json::from_slice(&out.stdout).unwrap();
+        v["groups"][0]["count"].as_u64().unwrap_or(0)
+    };
+    assert_eq!(count(&["--min-size", "2500K"]), 1);
+    assert_eq!(count(&["--exclude", "two"]), 1);
+    assert_eq!(count(&["--exclude", "target"]), 0);
+
+    bin()
+        .arg("suggest")
+        .arg(dir.path())
+        .args(["--exclude", "target"])
+        .assert()
+        .success()
+        .stdout(predicate::str::contains("Nothing to suggest"));
 }

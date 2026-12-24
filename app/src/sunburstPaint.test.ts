@@ -1,19 +1,26 @@
 import { describe, expect, it, vi } from 'vitest';
 import { OTHER_ARC_ID, type SunburstArc } from './api';
 import {
-  arcColor,
+  arcColors as colorsOn,
   arcRadii,
   buildSunburstLayout,
+  foldedInto,
+  halfWay,
   isNodeArc,
   labelRoom,
   normalizeAngle,
+  openFan,
+  paintFan,
   paintSunburst,
+  placeIn,
   paintSunburstHighlights,
   sunburstCrumbsTo,
   sunburstGeometry,
   sunburstHitTest,
 } from './sunburstPaint';
-import { categoryColor, treemapColor } from './metals';
+import { mixSrgb } from './contrast';
+import { slotPicker, type MapLook } from './mapColors';
+import { ageColor, categoryColor, treemapColor } from './metals';
 
 const TAU = Math.PI * 2;
 
@@ -35,8 +42,12 @@ const arc = (
   end,
   is_dir: isDir,
   category: isDir ? null : 'video',
+  modified: 0,
   ...extra,
 });
+const look = (theme: MapLook['theme'], mode: MapLook['mode'], ...only: string[]): MapLook =>
+  ({ theme, mode, palette: 'metals', taken: 1, only: new Set(only) });
+const arcColors = (of: MapLook) => colorsOn(of, '#0d0e10');
 
 // Focus 1. Ring 1: dir 10 (0..π), file 11 (π..1.5π), other (1.5π..2π).
 // Ring 2: files 20 and 21 inside dir 10.
@@ -83,7 +94,11 @@ describe('sunburst layout', () => {
     expect(l.rings).toBe(2);
     expect(l.ringStart).toEqual([0, 3, 5]);
     expect(Array.from(l.parentIndex)).toEqual([-1, -1, -1, 0, 0]);
-    expect(Array.from(l.slot)).toEqual([0, 1, 2, 0, 0]);
+    const [folder, loose, merged, ...inside] = l.slot;
+    expect(inside).toEqual([folder, folder]);
+    expect(loose).toBe(slotPicker()({ name: 'n11', is_dir: false }));
+    expect(loose).not.toBe(folder);
+    expect(merged).toBe(loose);
     expect(l.index.get(21)).toBe(4);
     expect(l.index.has(OTHER_ARC_ID)).toBe(false);
     expect(isNodeArc(l, 2)).toBe(false);
@@ -155,25 +170,78 @@ describe('sunburst hit test', () => {
   });
 });
 
-describe('arcColor', () => {
-  const dir = arcs[0];
-  const file = arcs[3];
-  it('uses the treemap palette by first-ring slot and depth in folder mode', () => {
-    expect(arcColor('dark', 'depth', file, 3)).toBe(treemapColor('dark', 3, 2, 'file'));
-    expect(arcColor('light', 'depth', dir, 1)).toBe(treemapColor('light', 1, 1, 'header'));
-    expect(arcColor('dark', 'depth', file, 3)).not.toBe(arcColor('dark', 'depth', dir, 3));
+describe('a folder that folds and unfolds', () => {
+  // Folder 1 holds folder 10, that one folder 20, and that one file 30.
+  const outer = buildSunburstLayout([
+    arc(10, 1, 1, 1, 4), arc(20, 10, 2, 1.5, 3), arc(30, 20, 3, 1.5, 2.5, false),
+  ], root, 1, 400, 400);
+  const turn = (a: number, start: number, end: number) => ((a - start) / (end - start)) * TAU;
+  const middle = buildSunburstLayout([
+    arc(20, 10, 1, turn(1.5, 1, 4), turn(3, 1, 4)), arc(30, 20, 2, turn(1.5, 1, 4), turn(2.5, 1, 4), false),
+  ], { ...root, id: 10 }, 1, 400, 400);
+  const inner = buildSunburstLayout([arc(30, 20, 1, 0, turn(2.5, 1.5, 3), false)], { ...root, id: 20 }, 1, 400, 400);
+  const close = (a: number[], b: number[]) => {
+    expect(a).toHaveLength(b.length);
+    a.forEach((n, i) => expect(n).toBeCloseTo(b[i], 6));
+  };
+
+  it('has everything in it where the wider drawing has it', () => {
+    const fan = foldedInto(outer, 10, openFan(outer));
+    close(placeIn(fan, middle.arcs[0]), placeIn(openFan(outer), outer.arcs[1]));
+    close(placeIn(fan, middle.arcs[1]), placeIn(openFan(outer), outer.arcs[2]));
+    // Itself, too, that is in the middle of its own drawing.
+    const { r0, r1 } = arcRadii(outer, 0);
+    expect([fan.start, fan.end, fan.inner, fan.hole]).toEqual([1, 4, r0, r1]);
   });
 
-  it('colours files by category and keeps folders neutral in file type mode', () => {
-    expect(arcColor('light', 'category', file, 3)).toBe(categoryColor('light', 'video', 'file'));
-    expect(arcColor('light', 'category', dir, 3)).toBe(categoryColor('light', null, 'header'));
-    expect(arcColor('light', 'category', dir, 0)).toBe(arcColor('light', 'category', dir, 5));
+  it('can lie in one that is folded itself', () => {
+    close(Object.values(foldedInto(middle, 20, foldedInto(outer, 10, openFan(outer)))), Object.values(foldedInto(outer, 20, openFan(outer))));
+    close(placeIn(foldedInto(middle, 20, openFan(middle)), inner.arcs[0]), placeIn(openFan(middle), middle.arcs[1]));
+  });
+
+  it('is drawn as always when it is open', () => {
+    const { r0, r1 } = arcRadii(outer, 2);
+    expect(placeIn(openFan(outer), outer.arcs[2])).toEqual([r0, r1, 1.5 - Math.PI / 2, 2.5 - Math.PI / 2]);
+  });
+
+  it('goes straight from one to the other', () => {
+    const fan = foldedInto(outer, 10, openFan(outer));
+    const open = openFan(middle);
+    expect(halfWay(fan, open, 0)).toEqual(fan);
+    expect(halfWay(fan, open, 1)).toEqual(open);
+    expect(halfWay(fan, open, 0.25).start).toBeCloseTo(0.75);
+    expect(halfWay(fan, open, 0.25).inner).toBeCloseTo(0.75 * fan.inner);
+  });
+});
+
+describe('arcColors', () => {
+  const dir = arcs[0];
+  const file = arcs[3];
+
+  it('gives folders the shade of a name strip and files that of a tile', () => {
+    expect(arcColors(look('dark', 'depth'))(file, 3)).toBe(treemapColor('dark', 3, 2, 'file'));
+    expect(arcColors(look('light', 'depth'))(dir, 1)).toBe(treemapColor('light', 1, 1, 'header'));
+    expect(arcColors(look('light', 'category'))(file, 3)).toBe(categoryColor('light', 'video', 'file'));
+    expect(arcColors(look('light', 'category'))(dir, 3)).toBe(categoryColor('light', null, 'header'));
+    expect(arcColors(look('light', 'age'))(dir, 3)).toBe(ageColor('light', null, 'header'));
   });
 
   it('draws the merged arc neutral in every mode', () => {
     const other = arcs[2];
-    expect(arcColor('dark', 'depth', other, 2)).toBe(categoryColor('dark', null, 'file'));
-    expect(arcColor('dark', 'category', other, 2)).toBe(categoryColor('dark', null, 'file'));
+    expect(arcColors(look('dark', 'depth'))(other, 2)).toBe(categoryColor('dark', null, 'file'));
+    expect(arcColors(look('dark', 'category'))(other, 2)).toBe(categoryColor('dark', null, 'file'));
+    expect(arcColors(look('dark', 'age'))(other, 2)).toBe(ageColor('dark', null, 'file'));
+  });
+});
+
+describe('arcs beside what the legend singles out', () => {
+  it('fade, and the merged arc always does', () => {
+    const [dir, , other, file] = arcs;
+    const color = arcColors(look('dark', 'category', 'other', 'video'));
+    expect(color(file, 3)).toBe(categoryColor('dark', 'video', 'file'));
+    // It may well hold some of them, but nobody can tell.
+    expect(color(other, 3)).toBe(mixSrgb(categoryColor('dark', null, 'file'), '#0d0e10', 25));
+    expect(color(dir, 3)).toBe(mixSrgb(categoryColor('dark', null, 'header'), '#0d0e10', 25));
   });
 });
 
@@ -202,24 +270,30 @@ describe('labelRoom', () => {
 /** A canvas context that records calls and measures text as 6 px per character. */
 function stubContext() {
   const calls: string[] = [];
+  const texts: string[] = [];
   const ctx = new Proxy(
     {},
     {
       get: (_t, prop: string) => {
         if (prop === 'measureText') return (t: string) => ({ width: t.length * 6 });
-        return (...args: unknown[]) => calls.push(`${prop}(${args.length})`);
+        return (...args: unknown[]) => {
+          calls.push(`${prop}(${args.length})`);
+          if (prop === 'fillText') texts.push(String(args[0]));
+        };
       },
       set: () => true,
     },
   ) as unknown as CanvasRenderingContext2D;
-  return { ctx, calls };
+  return { ctx, calls, texts };
 }
 
 class FakePath2D {
+  static closed = 0;
   ops = 0;
   moveTo() { this.ops += 1; }
+  lineTo() { this.ops += 1; }
   arc() { this.ops += 1; }
-  closePath() { this.ops += 1; }
+  closePath() { FakePath2D.closed += 1; }
 }
 
 describe('paintSunburst', () => {
@@ -234,14 +308,50 @@ describe('paintSunburst', () => {
       }
       const l = buildSunburstLayout(many, root, 1, 800, 800);
       const { ctx, calls } = stubContext();
-      paintSunburst(ctx, l, 'dark', 'category', colors, null);
+      const dark = look('dark', 'category');
+      FakePath2D.closed = 0;
+      paintSunburst(ctx, l, dark, colors, null);
+      // Chromium measures the whole path every time: half a second for 8000 arcs.
+      expect(FakePath2D.closed).toBe(0);
       // All files are "video": a single colour group.
       expect(calls.filter((c) => c.startsWith('fill(1)')).length).toBe(1);
       expect(calls.filter((c) => c.startsWith('stroke(1)')).length).toBe(1);
-      // A second paint with the same theme and mode reuses the cached paths.
+      // A second paint with the same look reuses the cached paths.
       const again = stubContext();
-      paintSunburst(again.ctx, l, 'dark', 'category', colors, null);
+      paintSunburst(again.ctx, l, dark, colors, null);
       expect(again.calls.length).toBeLessThanOrEqual(calls.length);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it('leaves what is around a folded folder clear, and names nothing', () => {
+    vi.stubGlobal('Path2D', FakePath2D);
+    try {
+      const l = layout();
+      const { ctx, calls, texts } = stubContext();
+      paintFan(ctx, l, foldedInto(l, 10, openFan(l)), look('dark', 'depth'), colors);
+      expect(calls[0]).toBe('setTransform(6)');
+      expect(calls).toContain('clearRect(4)');
+      expect(calls).not.toContain('fillRect(4)');
+      expect(texts).toEqual([]);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it('names only the files that the legend singles out, and every folder', () => {
+    vi.stubGlobal('Path2D', FakePath2D);
+    try {
+      const l = layout();
+      const named = (...only: string[]) => {
+        const { ctx, texts } = stubContext();
+        paintSunburst(ctx, l, look('dark', 'category', ...only), colors, null, 1, 'root');
+        return texts;
+      };
+      expect(named()).toEqual(['n10', 'n11', '…', 'n20', 'n21', 'root', '3.9 KB']);
+      expect(named('video')).toEqual(['n10', 'n11', 'n20', 'n21', 'root', '3.9 KB']);
+      expect(named('archive')).toEqual(['n10', 'root', '3.9 KB']);
     } finally {
       vi.unstubAllGlobals();
     }
@@ -256,7 +366,7 @@ describe('paintSunburst', () => {
       }));
       const l = buildSunburstLayout(changed, root, 2, 800, 800);
       const { ctx } = stubContext();
-      paintSunburst(ctx, l, 'light', 'depth', colors, { grow: '#9a3412', shrink: '#17663a', halo: '#ffffff' });
+      paintSunburst(ctx, l, look('light', 'depth'), colors, { grow: '#9a3412', shrink: '#17663a', halo: '#ffffff' });
       paintSunburstHighlights(ctx, l, 3, true, 4, [0, 3], {
         accent: '#ffffff',
         hoverFill: '#ffffff',

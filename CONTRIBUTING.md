@@ -66,7 +66,9 @@ cargo build -p byteforest-app --features tauri/custom-protocol
 node scripts/readme-capture/capture.mjs target\debug\byteforest-app.exe
 ```
 
-The script creates a temporary demo tree at `E:\Studio` (override with `BF_CAPTURE_DEMO_ROOT`; it refuses to run if the folder already exists), launches ByteForest with temporary `APPDATA`, `LOCALAPPDATA`, and WebView2 profile directories, mocks machine-specific IPC commands (`list_drives`, `get_system_overview`, `is_elevated`, `user_folders`, `list_auto_snapshots`, `pick_folder`), captures all README screenshots at 1600×1000, and removes the demo folder and temporary profile when finished.
+The script creates a temporary demo tree at `E:\Studio` (override with `BF_CAPTURE_DEMO_ROOT`; it refuses to run if the folder already exists), launches ByteForest with temporary `APPDATA`, `LOCALAPPDATA`, and WebView2 profile directories, mocks machine-specific IPC commands (`list_drives`, `get_system_overview`, `is_elevated`, `user_folders`, `list_past_scans`, `get_settings`, `pick_folder`), captures all README screenshots at 1600×1000, and removes the demo folder and temporary profile when finished.
+
+Add `--extra <dir>` with a directory outside `docs/` to check the layout of every view in small windows and with larger text as well; those pictures are for you only. With `--attach <port>` in place of the executable, the script drives a page of ByteForest that is open already, in a WebView2 or Chromium with that DevTools port. Such a page must belong to a profile made for it.
 
 ## Pull requests and CI
 

@@ -1,0 +1,74 @@
+/* Dialogs on the native element, which centers itself above everything else */
+
+.modal {
+  width: min(440px, calc(100vw - 32px));
+  max-width: none;
+  max-height: calc(100vh - 32px);
+  padding: 20px;
+  overflow: auto;
+  overscroll-behavior: contain;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-lg);
+  background: var(--surface);
+  color: var(--text);
+  box-shadow: var(--shadow);
+}
+
+.modal::backdrop {
+  overflow: hidden;
+  background: var(--backdrop);
+  overscroll-behavior: contain;
+}
+
+/* The picture of a closed one brings its backdrop along. */
+.modal.leaving {
+  position: fixed;
+  inset-block: 0;
+  z-index: 70;
+  box-shadow: 0 0 0 100vmax var(--backdrop);
+}
+
+.modal h1 {
+  margin: 0 0 8px;
+  font: 500 1rem/1.4 var(--font);
+}
+
+.modal p {
+  margin: 8px 0;
+  color: var(--text-2);
+  overflow-wrap: anywhere;
+}
+
+.modal .modal-name {
+  color: var(--text);
+  font-weight: 500;
+}
+
+.modal-items {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 4px;
+  margin: 8px 0;
+  padding: 0;
+  font-family: var(--mono);
+  font-size: 0.75rem;
+  font-variant-numeric: tabular-nums;
+  list-style: none;
+}
+
+.modal-items li {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  white-space: nowrap;
+}
+
+/* The path gives way, never the size. */
+.modal-items li > :first-child { min-width: 0; }
+
+.modal-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-top: 16px;
+}

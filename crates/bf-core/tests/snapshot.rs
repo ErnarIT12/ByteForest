@@ -2,7 +2,8 @@ use std::io::Write;
 
 use bf_core::{
     EntryRecord, NodeFlags, NodeId, SnapshotError, SnapshotLimits, Tree, TreeBuilder,
-    read_snapshot, read_snapshot_header, read_snapshot_with_limits, write_snapshot,
+    read_snapshot, read_snapshot_header, read_snapshot_total, read_snapshot_with_limits,
+    write_snapshot,
 };
 use flate2::Compression;
 use flate2::write::DeflateEncoder;
@@ -169,6 +170,45 @@ fn removed_subtree_is_excluded_from_snapshot() {
 }
 
 #[test]
+fn a_snapshot_remembers_what_the_scan_did_not_see() {
+    let mut b = TreeBuilder::new(1, "root");
+    b.push(rec(2, 1, "gap", 0, true));
+    b.push(rec(3, 1, "synced", 0, true));
+    let cloud = NodeFlags::REPARSE | NodeFlags::CLOUD;
+    b.push(EntryRecord {
+        flags: cloud,
+        ..rec(4, 3, "there", 1, false)
+    });
+    b.mark_incomplete(2);
+    let snap = read_snapshot(encode(&b.finish()).as_slice()).unwrap();
+    let flags = [0, 1, 2, 3].map(|id| snap.tree.flags(NodeId(id)) - NodeFlags::DIR);
+    assert_eq!(
+        flags,
+        [
+            NodeFlags::INCOMPLETE | NodeFlags::CLOUD,
+            NodeFlags::INCOMPLETE,
+            NodeFlags::CLOUD,
+            cloud,
+        ]
+    );
+}
+
+#[test]
+fn a_snapshot_remembers_that_the_scanned_folder_itself_was_not_read_completely() {
+    let read_again = |incomplete: bool| {
+        let mut b = TreeBuilder::new(1, "root");
+        b.push(rec(2, 1, "whole", 0, true));
+        if incomplete {
+            b.mark_incomplete(1);
+        }
+        let tree = read_snapshot(encode(&b.finish()).as_slice()).unwrap().tree;
+        [0, 1].map(|id| tree.flags(NodeId(id)).contains(NodeFlags::INCOMPLETE))
+    };
+    assert_eq!(read_again(true), [true, false]);
+    assert_eq!(read_again(false), [false, false]);
+}
+
+#[test]
 fn removed_flag_never_reaches_the_snapshot() {
     let snap = read_snapshot(encode(&sample()).as_slice()).unwrap();
     assert!(
@@ -294,9 +334,22 @@ fn node_count_larger_than_payload_allows_is_rejected() {
 }
 
 #[test]
+fn the_header_alone_shows_that_there_is_no_room_for_the_nodes() {
+    // The shortest node takes ten bytes: parent, flags and four varints.
+    let dir = NodeFlags::DIR.bits();
+    let mut raw = Raw::new(&[(u32::MAX, dir, ""), (0, 0, ""), (0, 0, "")]);
+    assert_eq!(raw.payload.len(), 30);
+    assert_eq!(read_snapshot(raw.bytes().as_slice()).unwrap().tree.len(), 3);
+    raw.node_count = 4;
+    let err = read_snapshot_header(raw.bytes().as_slice()).unwrap_err();
+    assert!(matches!(err, SnapshotError::Corrupt(_)), "{err:?}");
+}
+
+#[test]
 fn node_count_larger_than_actual_nodes_is_rejected() {
     let mut raw = Raw::new(&good_nodes());
-    raw.node_count = 6; // plausible for the payload size, but only 3 nodes exist
+    raw.node_count = 4; // plausible for the payload size, but only 3 nodes exist
+    raw.payload.extend_from_slice(&[0; 9]);
     assert!(read_snapshot(raw.bytes().as_slice()).is_err());
 }
 
@@ -527,6 +580,42 @@ fn header_reports_label_time_and_counts_without_reading_the_payload() {
     let full = read_snapshot(bytes.as_slice()).unwrap();
     assert_eq!(full.label, header.label);
     assert_eq!(full.created_unix_ms, header.created_unix_ms);
+}
+
+#[test]
+fn the_total_is_that_of_the_whole_tree() {
+    let mut tree = sample();
+    let gone = tree.children_ids(tree.root()).next().unwrap();
+    for _ in 0..2 {
+        let bytes = encode(&tree);
+        let (header, total) =
+            read_snapshot_total(bytes.as_slice(), SnapshotLimits::default()).unwrap();
+        assert_eq!(header.label, "C:\\data");
+        assert_eq!(total, tree.total(tree.root()));
+        assert_eq!(total.files + total.dirs + 1, u64::from(header.node_count));
+        // The second time without one of the folders.
+        let _ = tree.remove_subtree(gone);
+    }
+}
+
+#[test]
+fn the_total_of_a_damaged_snapshot_is_an_error() {
+    let bytes = encode(&sample());
+    let total = |bytes: &[u8]| read_snapshot_total(bytes, SnapshotLimits::default());
+    for cut in 0..bytes.len() {
+        assert!(total(&bytes[..cut]).is_err(), "{cut}");
+    }
+    let mut raw = Raw::new(&good_nodes());
+    raw.crc = Some(1);
+    assert!(matches!(
+        total(&raw.bytes()),
+        Err(SnapshotError::ChecksumMismatch)
+    ));
+    let orphan = Raw::new(&[(NONE, DIR, "root"), (0, 0, "file"), (1, 0, "below a file")]);
+    assert!(matches!(
+        total(&orphan.bytes()),
+        Err(SnapshotError::Corrupt(_))
+    ));
 }
 
 #[test]

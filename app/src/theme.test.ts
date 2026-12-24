@@ -1,13 +1,16 @@
 /// <reference types="node" />
 import { describe, expect, it } from 'vitest';
 import { readFileSync } from 'node:fs';
+import { AGE_LIMITS } from './age';
 import type { AccentPreference, BackgroundPreference } from './api';
 import { contrastRatio, mixSrgb } from './contrast';
 import {
   CATEGORIES,
   FOLDER_METALS,
   MAP_PALETTES,
+  ageColor,
   categoryColor,
+  fadedColor,
   labelColors,
   treemapColor,
   type Role,
@@ -237,6 +240,66 @@ describe('treemap and map palette label contrast across all palettes', () => {
   }
 });
 
+describe('steps of age across all palettes and backgrounds', () => {
+  const ages = Array.from({ length: AGE_LIMITS.length + 1 }, (_, step) => step);
+  for (const palette of MAP_PALETTES) {
+    for (const theme of THEMES) {
+      const steps = ages.map((step) => ageColor(theme, step, 'file', palette));
+
+      it(`${palette} ${theme} labels meet AA on every step, and on what has no age`, () => {
+        const neutral = (['file', 'header', 'dirFill'] as const).map((role) => ageColor(theme, null, role, palette));
+        for (const fill of [...steps, ...neutral]) {
+          const label = labelColors(fill);
+          expect(contrastRatio(fill, label.main), `${fill} main`).toBeGreaterThanOrEqual(4.5);
+          expect(contrastRatio(fill, label.sub), `${fill} sub`).toBeGreaterThanOrEqual(4.5);
+        }
+      });
+
+      it(`${palette} ${theme} steps stand out more with age, and all of them more than folders`, () => {
+        for (const bg of BACKGROUNDS) {
+          const map = tok(theme, 'tm-bg', undefined, bg);
+          // From the background: a folder, a file without a date, then the steps of age.
+          const ladder = [ageColor(theme, null, 'dirFill', palette), ageColor(theme, null, 'file', palette), ...steps]
+            .map((fill) => contrastRatio(fill, map));
+          ladder.slice(1).forEach((contrast, i) => {
+            // A step of 1.2 is about what the eye needs to tell two tiles apart that do not touch.
+            const least = i === 0 ? 1.1 : 1.2;
+            expect(contrast / ladder[i], `${bg} ${i}`).toBeGreaterThanOrEqual(least);
+          });
+        }
+      });
+    }
+  }
+});
+
+describe('what the legend singles out across all palettes and backgrounds', () => {
+  for (const palette of MAP_PALETTES) {
+    for (const theme of THEMES) {
+      it(`${palette} ${theme} stands out from all that fades, whose labels still meet AA`, () => {
+        for (const bg of BACKGROUNDS) {
+          const map = tok(theme, 'tm-bg', undefined, bg);
+          const faded = (role: Role) => fadedColor(theme, role, palette, map);
+          for (const category of CATEGORIES) {
+            const fill = categoryColor(theme, category, 'file', palette);
+            for (const role of ['file', 'dirFill', 'header'] as const) {
+              // The least, on light Monochrome, is small, but only what is singled out is named as well.
+              expect(contrastRatio(fill, faded(role)), `${bg} ${category} ${role}`).toBeGreaterThanOrEqual(1.13);
+            }
+          }
+          for (let step = 0; step <= AGE_LIMITS.length; step += 1) {
+            expect(contrastRatio(ageColor(theme, step, 'file', palette), faded('file')), `${bg} ${step}`).toBeGreaterThanOrEqual(1.4);
+          }
+          // A folder keeps its name, and what is selected its marks.
+          const name = labelColors(faded('header'));
+          expect(contrastRatio(faded('header'), name.main)).toBeGreaterThanOrEqual(4.5);
+          expect(contrastRatio(faded('header'), name.sub)).toBeGreaterThanOrEqual(4.5);
+          expect(contrastRatio(faded('file'), tok(theme, 'tm-discard', undefined, bg))).toBeGreaterThanOrEqual(3);
+        }
+      });
+    }
+  }
+});
+
 describe('snapshot change, danger, sidebar, and platter ring contrast across backgrounds', () => {
   for (const theme of THEMES) {
     for (const bg of BACKGROUNDS) {
@@ -284,8 +347,6 @@ describe('snapshot change, danger, sidebar, and platter ring contrast across bac
         const surface = t('surface');
         const raised = t('surface-raised');
         const hover = t('hover');
-        const barTrack = t('bar-track');
-        const barFill = t('bar-fill', barTrack);
         const warning = t('warning');
 
         const sidebarHover = mixSrgb(text, sidebar, 5);
@@ -294,7 +355,16 @@ describe('snapshot change, danger, sidebar, and platter ring contrast across bac
             expect(contrastRatio(ink, row), `${label} ${ink} on ${row}`).toBeGreaterThanOrEqual(4.5);
           }
         }
-        expect(contrastRatio(barFill, barTrack), `${label} bar fill`).toBeGreaterThanOrEqual(3);
+        const current = t('current');
+        expect(contrastRatio(current, sidebar), `${label} chosen place`).toBeGreaterThanOrEqual(1.1);
+        for (const ink of [text, text2]) {
+          expect(contrastRatio(ink, current), `${label} ${ink} on the chosen place`).toBeGreaterThanOrEqual(4.5);
+        }
+        for (const row of [sidebar, current, t('bg'), surface, raised]) {
+          const barTrack = t('bar-track', row);
+          expect(contrastRatio(barTrack, row), `${label} track on ${row}`).toBeGreaterThanOrEqual(1.2);
+          expect(contrastRatio(t('bar-fill', barTrack), barTrack), `${label} bar on ${row}`).toBeGreaterThanOrEqual(3);
+        }
         expect(contrastRatio(warning, surface), `${label} warning on surface`).toBeGreaterThanOrEqual(3);
         expect(contrastRatio(warning, raised), `${label} warning on raised`).toBeGreaterThanOrEqual(3);
 
@@ -321,6 +391,10 @@ describe('Discard Pile marker contrast across all palettes and backgrounds', () 
                 const fill = treemapColor(theme, slot, depth, role, palette);
                 expect(contrastRatio(marker, fill), `${theme}/${bg}/${palette} ${role} ${fill}`).toBeGreaterThanOrEqual(3);
               }
+            }
+            for (const step of [0, 1, 2, 3, 4, null]) {
+              const fill = ageColor(theme, step, role, palette);
+              expect(contrastRatio(marker, fill), `${theme}/${bg}/${palette} ${role} age ${step} ${fill}`).toBeGreaterThanOrEqual(3);
             }
             for (const category of [...CATEGORIES, null]) {
               const fill = categoryColor(theme, category, role, palette);

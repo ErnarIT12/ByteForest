@@ -2,11 +2,11 @@
  * Sunburst geometry, hit testing and Canvas 2D painting. Everything works in device pixels;
  * angles are radians clockwise from 12 o'clock, as delivered by the backend.
  *
- * Painting is batched: arcs sharing a colour go into one `Path2D`, cached per layout, theme
- * and colour mode, so a repaint is one fill and one stroke per colour (about a hundred calls
+ * Painting is batched: arcs sharing a colour go into one `Path2D`, cached per layout and look,
+ * so a repaint is one fill and one stroke per colour (about a hundred calls
  * for 20 000 arcs) and hover/selection never touch the base layer.
  */
-import { OTHER_ARC_ID, type FileCategory, type MapPalette, type SunburstArc } from './api';
+import { OTHER_ARC_ID, type SunburstArc } from './api';
 import {
   MAX_MARKED,
   applyMarkStyle,
@@ -18,11 +18,11 @@ import {
   type DiffColors,
   type DiffTone,
 } from './diffMarks';
-import type { ColorMode } from './hooks/useTreemapColorMode';
-import { formatBytes } from './format';
+import { fitName, fitSize } from './canvasText';
 import type { Crumb } from './store';
-import { FOLDER_METALS, categoryColor, labelColors, treemapColor, type Role, type Theme } from './metals';
-import { hatchLines } from './treemapPaint';
+import { isDimmed, slotPicker, tileColors, type MapLook, type Tile } from './mapColors';
+import { categoryColor, labelColors } from './metals';
+import { HATCH_ALPHA, HATCH_GAP_CSS_PX, hatchLines } from './treemapPaint';
 import { MONO_FONT, UI_FONT } from './canvasFonts';
 
 const TAU = Math.PI * 2;
@@ -107,7 +107,7 @@ export function buildSunburstLayout(
   const slot = new Int16Array(arcs.length).fill(-1);
   const parentIndex = new Int32Array(arcs.length).fill(-1);
   const ringStart: number[] = [0];
-  let next = 0;
+  const pick = slotPicker();
   let rings = 0;
   arcs.forEach((a, i) => {
     while (rings < a.depth) {
@@ -117,8 +117,7 @@ export function buildSunburstLayout(
     ringStart[a.depth] = i + 1;
     if (a.id !== OTHER_ARC_ID) index.set(a.id, i);
     if (a.depth === 1) {
-      slot[i] = next % FOLDER_METALS.length;
-      next += 1;
+      slot[i] = pick(a);
     } else {
       const p = index.get(a.parent);
       if (p !== undefined) {
@@ -195,38 +194,84 @@ export function isNodeArc(layout: SunburstLayout, i: number): boolean {
   return i >= 0 && i < layout.arcs.length && layout.arcs[i].id !== OTHER_ARC_ID;
 }
 
+/** Radii of a ring, device pixels. */
+function ringRadii({ hole, ring }: Pick<Geometry, 'hole' | 'ring'>, depth: number): { r0: number; r1: number } {
+  return { r0: hole + (depth - 1) * ring, r1: hole + depth * ring };
+}
+
 /** Radii of arc `i`, device pixels. */
 export function arcRadii(layout: SunburstLayout, i: number): { r0: number; r1: number } {
-  const d = layout.arcs[i].depth;
-  return { r0: layout.hole + (d - 1) * layout.ring, r1: layout.hole + d * layout.ring };
+  return ringRadii(layout, layout.arcs[i].depth);
+}
+
+// ---- Folding ----------------------------------------------------------------------------
+
+/** Where the circle of a drawing lies: all around, or folded into the place of its folder in another one. */
+export interface Fan {
+  start: number;
+  end: number;
+  /** Radii of the folder itself. The rings lie around it. */
+  inner: number;
+  hole: number;
+  ring: number;
+}
+
+/** The fan of a drawing as it is when nothing moves. */
+export function openFan({ hole, ring }: SunburstLayout): Fan {
+  return { start: 0, end: TAU, inner: 0, hole, ring };
+}
+
+/** The place of the folder `id` in a drawing whose own circle lies as `fan` says. */
+export function foldedInto({ arcs, index }: SunburstLayout, id: number, fan: Fan): Fan {
+  const arc = arcs[index.get(id) ?? 0];
+  const turn = (fan.end - fan.start) / TAU;
+  const { r0, r1 } = ringRadii(fan, arc.depth);
+  return { start: fan.start + arc.start * turn, end: fan.start + arc.end * turn, inner: r0, hole: r1, ring: fan.ring };
+}
+
+/** The fan after `p` of the way from one to another. */
+export function halfWay(from: Fan, to: Fan, p: number): Fan {
+  const at = (key: keyof Fan) => from[key] + (to[key] - from[key]) * p;
+  return { start: at('start'), end: at('end'), inner: at('inner'), hole: at('hole'), ring: at('ring') };
+}
+
+/** Radii of an arc in a fan and its angles in the canvas frame, as `traceArc` takes them. */
+export function placeIn(fan: Fan, { depth, start, end }: SunburstArc): [r0: number, r1: number, a0: number, a1: number] {
+  const turn = (fan.end - fan.start) / TAU;
+  const { r0, r1 } = ringRadii(fan, depth);
+  return [r0, r1, fan.start + start * turn - Math.PI / 2, fan.start + end * turn - Math.PI / 2];
 }
 
 // ---- Colours ----------------------------------------------------------------------------
 
-/** Fill of an arc. Folders use the header shade and files the file shade of the treemap. */
-export function arcColor(
-  theme: Theme,
-  mode: ColorMode,
-  arc: Pick<SunburstArc, 'id' | 'is_dir' | 'category' | 'depth'>,
-  slot: number,
-  palette: MapPalette = 'metals',
-): string {
-  const role: Role = arc.is_dir ? 'header' : 'file';
-  if (arc.id === OTHER_ARC_ID) return categoryColor(theme, null, 'file', palette);
-  if (mode === 'category') return categoryColor(theme, arc.category as FileCategory | null, role, palette);
-  return treemapColor(theme, slot, arc.depth, role, palette);
+/** Fills of the arcs. Folders use the header shade and files the file shade of the treemap. */
+export function arcColors(
+  look: MapLook,
+  background: string,
+): (arc: Tile & Pick<SunburstArc, 'id' | 'is_dir'>, slot: number) => string {
+  const colorOf = tileColors(look, background);
+  // The merged arc has neither a type nor an age, but a place it would take the colour from.
+  const merged = look.mode === 'depth' ? categoryColor(look.theme, null, 'file', look.palette) : null;
+  return (arc, slot) =>
+    (merged !== null && arc.id === OTHER_ARC_ID ? merged : colorOf(arc, slot, arc.is_dir ? 'header' : 'file'));
 }
 
 // ---- Path building ----------------------------------------------------------------------
 
-type PathLike = Pick<Path2D, 'arc' | 'closePath' | 'moveTo'>;
+type PathLike = Pick<Path2D, 'arc' | 'lineTo' | 'moveTo'>;
 
-/** Adds the closed ring segment to `p`; angles are in the canvas frame (0 = 3 o'clock). */
+/**
+ * Adds a ring segment to `p`; angles are in the canvas frame (0 = 3 o'clock). Its last line is
+ * drawn, not closed: Chromium measures all of a path for that, which a path of thousands of
+ * arcs cannot afford.
+ */
 export function traceArc(p: PathLike, cx: number, cy: number, r0: number, r1: number, a0: number, a1: number): void {
-  p.moveTo(cx + r1 * Math.cos(a0), cy + r1 * Math.sin(a0));
+  const x = cx + r1 * Math.cos(a0);
+  const y = cy + r1 * Math.sin(a0);
+  p.moveTo(x, y);
   p.arc(cx, cy, r1, a0, a1, false);
   p.arc(cx, cy, r0, a1, a0, true);
-  p.closePath();
+  p.lineTo(x, y);
 }
 
 /** Canvas-frame start and end angle of arc `i` (the sunburst starts at 12 o'clock). */
@@ -240,32 +285,47 @@ interface ColorGroup {
   stroke: Path2D;
 }
 
-const prepared = new WeakMap<SunburstLayout, { key: string; groups: ColorGroup[] }>();
-
-function groupsFor(layout: SunburstLayout, theme: Theme, mode: ColorMode, palette: MapPalette): ColorGroup[] {
-  const key = `${theme}|${palette}|${mode}`;
-  const hit = prepared.get(layout);
-  if (hit && hit.key === key) return hit.groups;
+/** The arcs of a drawing by color, with its circle where `fan` says. */
+function traceGroups(layout: SunburstLayout, fan: Fan, look: MapLook, background: string): ColorGroup[] {
+  const colorOf = arcColors(look, background);
   const byColor = new Map<string, ColorGroup>();
   const { arcs, slot, cx, cy, dpr } = layout;
   for (let i = 0; i < arcs.length; i += 1) {
     const a = arcs[i];
     if (!(a.end > a.start)) continue;
-    const color = arcColor(theme, mode, a, slot[i], palette);
+    const color = colorOf(a, slot[i]);
     let g = byColor.get(color);
     if (!g) {
       g = { color, fill: new Path2D(), stroke: new Path2D() };
       byColor.set(color, g);
     }
-    const { r0, r1 } = arcRadii(layout, i);
-    const [a0, a1] = frameAngles(a);
+    const [r0, r1, a0, a1] = placeIn(fan, a);
     traceArc(g.fill, cx, cy, r0, r1, a0, a1);
     // Separators only where they leave room for the fill.
-    if ((a.end - a.start) * r0 >= 3 * dpr) traceArc(g.stroke, cx, cy, r0, r1, a0, a1);
+    if ((a1 - a0) * r0 >= 3 * dpr) traceArc(g.stroke, cx, cy, r0, r1, a0, a1);
   }
-  const groups = [...byColor.values()];
-  prepared.set(layout, { key, groups });
+  return [...byColor.values()];
+}
+
+const prepared = new WeakMap<SunburstLayout, { look: MapLook; background: string; groups: ColorGroup[] }>();
+
+function groupsFor(layout: SunburstLayout, look: MapLook, background: string): ColorGroup[] {
+  const hit = prepared.get(layout);
+  if (hit && hit.look === look && hit.background === background) return hit.groups;
+  const groups = traceGroups(layout, openFan(layout), look, background);
+  prepared.set(layout, { look, background, groups });
   return groups;
+}
+
+function fillGroups(ctx: CanvasRenderingContext2D, groups: ColorGroup[], background: string, dpr: number): void {
+  ctx.strokeStyle = background;
+  ctx.lineWidth = Math.max(1, Math.round(dpr));
+  ctx.lineJoin = 'round';
+  for (const g of groups) {
+    ctx.fillStyle = g.color;
+    ctx.fill(g.fill);
+    ctx.stroke(g.stroke);
+  }
 }
 
 // ---- Labels -----------------------------------------------------------------------------
@@ -295,19 +355,6 @@ export function labelRoom(
   return best.room >= minRoom ? best : null;
 }
 
-/** Longest prefix of `text` (with an ellipsis) that fits `maxW`, or "" if nothing fits. */
-function fitText(ctx: CanvasRenderingContext2D, text: string, maxW: number): string {
-  if (ctx.measureText(text).width <= maxW) return text;
-  let lo = 0;
-  let hi = text.length;
-  while (lo < hi) {
-    const mid = Math.ceil((lo + hi) / 2);
-    if (ctx.measureText(`${text.slice(0, mid)}…`).width <= maxW) lo = mid;
-    else hi = mid - 1;
-  }
-  return lo === 0 ? '' : `${text.slice(0, lo)}…`;
-}
-
 // ---- Painting ---------------------------------------------------------------------------
 
 /** Colours the base layer needs besides the arc fills; read from the theme's CSS tokens. */
@@ -322,12 +369,12 @@ export interface SunburstColors {
 export function paintSunburst(
   ctx: CanvasRenderingContext2D,
   layout: SunburstLayout,
-  theme: Theme,
-  mode: ColorMode,
+  look: MapLook,
   colors: SunburstColors,
   diffColors: DiffColors | null,
-  palette: MapPalette = 'metals',
   scale = 1,
+  /** What stands in the middle. */
+  title = layout.root.name,
 ): void {
   const { arcs, slot, cx, cy, hole, ring } = layout;
   const dpr = layout.dpr * scale;
@@ -336,15 +383,7 @@ export function paintSunburst(
   ctx.fillStyle = colors.background;
   ctx.fillRect(0, 0, layout.width, layout.height);
 
-  const groups = groupsFor(layout, theme, mode, palette);
-  ctx.strokeStyle = colors.background;
-  ctx.lineWidth = Math.max(1, Math.round(dpr));
-  ctx.lineJoin = 'round';
-  for (const g of groups) {
-    ctx.fillStyle = g.color;
-    ctx.fill(g.fill);
-    ctx.stroke(g.stroke);
-  }
+  fillGroups(ctx, groupsFor(layout, look, colors.background), colors.background, dpr);
 
   // Labels: only arcs with room are measured, so this stays cheap for 20 000 arcs.
   const lineH = Math.round(13 * dpr);
@@ -353,14 +392,16 @@ export function paintSunburst(
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
   const marks = diffColors ? markLevels(layout) : null;
+  const colorOf = arcColors(look, colors.background);
   for (let i = 0; i < arcs.length; i += 1) {
     const a = arcs[i];
+    if (!a.is_dir && isDimmed(look, a)) continue;
     const span = a.end - a.start;
     const { r0, r1 } = arcRadii(layout, i);
     const mid = (r0 + r1) / 2;
     const room = labelRoom(span * mid, ring, mid, lineH, minRoom);
     if (!room) continue;
-    const fill = arcColor(theme, mode, a, slot[i], palette);
+    const fill = colorOf(a, slot[i]);
     let text = a.name;
     if (a.id === OTHER_ARC_ID) text = '…';
     else if (marks?.levels[i] === 2) {
@@ -373,7 +414,7 @@ export function paintSunburst(
         }
       }
     }
-    const label = fitText(ctx, text, room.room);
+    const label = fitName(ctx, text, room.room);
     if (!label) continue;
     const m = (a.start + a.end) / 2 - Math.PI / 2;
     ctx.save();
@@ -402,13 +443,32 @@ export function paintSunburst(
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     ctx.font = `400 ${Math.round(13 * dpr)}px ${UI_FONT}`;
-    const name = fitText(ctx, layout.root.name, maxW);
+    const name = fitName(ctx, title, maxW);
     ctx.fillStyle = colors.ink;
     ctx.fillText(name, cx, cy - 8 * dpr);
     ctx.font = `${Math.round(12 * dpr)}px ${MONO_FONT}`;
     ctx.fillStyle = colors.inkSub;
-    ctx.fillText(fitText(ctx, formatBytes(layout.root.size), maxW), cx, cy + 9 * dpr);
+    ctx.fillText(fitSize(ctx, layout.root.size, maxW), cx, cy + 9 * dpr);
   }
+}
+
+/** Paints the arcs and the middle of a drawing on its way, with its circle where `fan` says; around it is nothing. */
+export function paintFan(
+  ctx: CanvasRenderingContext2D,
+  layout: SunburstLayout,
+  fan: Fan,
+  look: MapLook,
+  { background, centerFill }: Pick<SunburstColors, 'background' | 'centerFill'>,
+): void {
+  const { cx, cy, dpr } = layout;
+  ctx.setTransform(1, 0, 0, 1, 0, 0);
+  ctx.clearRect(0, 0, layout.width, layout.height);
+  fillGroups(ctx, traceGroups(layout, fan, look, background), background, dpr);
+  const middle = new Path2D();
+  const outside = Math.max(fan.inner, fan.hole - Math.max(1, dpr));
+  traceArc(middle, cx, cy, fan.inner, outside, fan.start - Math.PI / 2, fan.end - Math.PI / 2);
+  ctx.fillStyle = centerFill;
+  ctx.fill(middle);
 }
 
 interface Marks {
@@ -444,6 +504,7 @@ function paintArcMarks(
       const color = toneColor(tone, colors);
       const path = new Path2D();
       traceArc(path, cx, cy, r0, r1, a0, a1);
+      path.closePath();
       if ((a.end - a.start) * r0 < 5 * dpr) {
         // Too thin for an outline: the whole arc takes the mark colour.
         ctx.fillStyle = color;
@@ -503,6 +564,7 @@ export function paintSunburstHighlights(
     // A constant pixel inset at the middle radius, converted to an angle.
     const da = Math.min((a1 - a0) / 2 - 1e-6, inset / Math.max(1, (r0 + r1) / 2));
     traceArc(p, cx, cy, ro0, ro1, a0 + da, a1 - da);
+    p.closePath();
     return p;
   };
   for (const i of queued) {
@@ -512,11 +574,11 @@ export function paintSunburstHighlights(
     const { r1 } = arcRadii(layout, i);
     ctx.save();
     ctx.clip(p);
-    ctx.globalAlpha = 0.5;
+    ctx.globalAlpha = HATCH_ALPHA;
     ctx.strokeStyle = colors.queued;
     ctx.lineWidth = Math.max(1, Math.round(dpr));
     ctx.beginPath();
-    for (const [x1, y1, x2, y2] of hatchLines(cx - r1, cy - r1, 2 * r1, 2 * r1, 7 * dpr)) {
+    for (const [x1, y1, x2, y2] of hatchLines(cx - r1, cy - r1, 2 * r1, 2 * r1, HATCH_GAP_CSS_PX * dpr)) {
       ctx.moveTo(x1, y1);
       ctx.lineTo(x2, y2);
     }

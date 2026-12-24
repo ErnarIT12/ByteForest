@@ -51,6 +51,29 @@ const PALETTE_TABLES: Record<MapPalette, PaletteTable> = {
   high_contrast: highContrast,
 };
 
+/**
+ * Copper for the age of files, from what changed lately to what has not for years: the older,
+ * the more it stands out from the background, dark or light. The steps are equally far apart in
+ * lightness, and every one leaves room for labels and markers (see `theme.test.ts`).
+ */
+const AGE_COPPER: Record<MapPalette, Record<Theme, readonly string[]>> = {
+  metals: {
+    dark: ['#5a3d31', '#714b3b', '#895945', '#a06951', '#b7795e'],
+    light: ['#d2a592', '#c49079', '#b57b62', '#a5674d', '#935539'],
+  },
+  monochrome: {
+    dark: ['#3f424a', '#50535b', '#61646c', '#73767e', '#858890'],
+    light: ['#b1b4bc', '#9ea1a9', '#8b8e96', '#797c84', '#62656d'],
+  },
+  high_contrast: {
+    dark: ['#6c351e', '#864122', '#a24c26', '#bc5a2d', '#d56939'],
+    light: ['#e2a085', '#d98765', '#cd6f46', '#be5829', '#a6491c'],
+  },
+};
+
+/** Folders and files without a date while colors tell the age: nearer to the background than any step. */
+const AGELESS: Record<Theme, string> = { dark: '#33363b', light: '#c3c6cb' };
+
 export const FOLDER_METALS: readonly Metal[] = [
   'steel', 'copper', 'brass', 'bronze', 'pewter', 'slate', 'gunmetal', 'titanium',
 ];
@@ -71,13 +94,16 @@ export const CATEGORIES: readonly FileCategory[] = [
   'other',
 ];
 
+const ROLE_OFFSET: Record<Role, number> = { file: 0, header: 12, dirFill: 22, dirStroke: 36 };
+
 // Each depth moves toward the same neutral endpoint, preserving the parent metal.
-function tone(theme: Theme, metal: Metal, depth: number, role: Role, palette: MapPalette): string {
+function shade(theme: Theme, swatch: string, depth: number, role: Role): string {
   const step = Math.min(6, Math.max(0, depth - 1)) * 3;
-  const roleOffset = { file: 0, header: 12, dirFill: 22, dirStroke: 36 }[role];
-  const swatch = PALETTE_TABLES[palette][metal][theme];
-  return mixSrgb(theme === 'dark' ? '#000000' : '#ffffff', swatch, step + roleOffset);
+  return mixSrgb(theme === 'dark' ? '#000000' : '#ffffff', swatch, step + ROLE_OFFSET[role]);
 }
+
+const tone = (theme: Theme, metal: Metal, depth: number, role: Role, palette: MapPalette): string =>
+  shade(theme, PALETTE_TABLES[palette][metal][theme], depth, role);
 
 export function treemapColor(
   theme: Theme,
@@ -96,6 +122,25 @@ export function categoryColor(
   palette: MapPalette = 'metals',
 ): string {
   return tone(theme, CATEGORY_METALS[role === 'file' && category ? category : 'other'], 1, role, palette);
+}
+
+/** The color of a file by the step of its age (`ageStep`), or the neutral one of all that has no age. */
+export function ageColor(
+  theme: Theme,
+  step: number | null,
+  role: Role,
+  palette: MapPalette = 'metals',
+): string {
+  if (role === 'file' && step !== null) return AGE_COPPER[palette][theme][step];
+  return shade(theme, AGELESS[theme], 1, role);
+}
+
+/** What of its color the rest of the map keeps while the legend singles something out, in percent. */
+const FADED = 25;
+
+/** The color of all that is not singled out: a neutral one, close to the background of the map. */
+export function fadedColor(theme: Theme, role: Role, palette: MapPalette, background: string): string {
+  return mixSrgb(categoryColor(theme, null, role, palette), background, FADED);
 }
 
 export function labelColors(fill: string): { main: string; sub: string } {

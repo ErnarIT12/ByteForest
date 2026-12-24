@@ -3,8 +3,13 @@
 //! Every event carries the `scan_id` returned by `start_scan`; the UI must ignore events
 //! whose id is not the latest one it started.
 
-use bf_core::{DiffStatus, FileCategory, Gone, NodeId, NodeView, SnapshotDiff, Tree};
-use bf_scan::{HashProgress, ScanProgress, ScanStats};
+use std::io;
+use std::path::MAIN_SEPARATOR;
+
+use bf_core::{
+    Change, DiffStatus, FileCategory, Gone, NodeFlags, NodeId, NodeView, SnapshotDiff, Tree,
+};
+use bf_scan::{HashProgress, ScanError, ScanProgress, ScanStats};
 use serde::Serialize;
 
 /// Payload of `scan://progress`: the counters plus the scan id.
@@ -22,6 +27,8 @@ pub struct ScanProgressEvent {
 pub struct ScanDone {
     /// Scan that finished.
     pub scan_id: u64,
+    /// When it did. Its automatic snapshot carries the same time.
+    pub finished_unix_ms: i64,
     /// Summary of the finished scan.
     pub stats: ScanStats,
     /// The root node of the new tree.
@@ -52,8 +59,86 @@ pub struct ExcludedInfo {
 pub struct ScanErrorEvent {
     /// Scan that failed.
     pub scan_id: u64,
+    /// Why, flattened into the same JSON object.
+    #[serde(flatten)]
+    pub problem: ScanProblem,
+}
+
+/// Why a scan has no result.
+#[derive(Serialize, Clone, Debug, PartialEq, Eq)]
+pub struct ScanProblem {
+    pub cause: ScanCause,
     /// Human-readable reason.
     pub message: String,
+}
+
+/// The causes that the UI has its own words for.
+#[derive(Serialize, Clone, Copy, Debug, PartialEq, Eq)]
+#[serde(rename_all = "snake_case")]
+pub enum ScanCause {
+    /// Someone stopped the scan, or started another one.
+    Cancelled,
+    /// The system does not let this user read the location.
+    Denied,
+    /// Nothing is there: it was moved or deleted, or its drive is not connected.
+    Missing,
+    /// Anything else. The message says what.
+    Other,
+}
+
+impl ScanProblem {
+    pub fn cancelled() -> Self {
+        Self::from(ScanError::Cancelled)
+    }
+}
+
+impl From<io::Error> for ScanProblem {
+    fn from(error: io::Error) -> Self {
+        /// Windows about a drive without a disk in it.
+        const ERROR_NOT_READY: i32 = 21;
+        let cause = match error.kind() {
+            io::ErrorKind::PermissionDenied => ScanCause::Denied,
+            io::ErrorKind::NotFound => ScanCause::Missing,
+            _ if cfg!(windows) && error.raw_os_error() == Some(ERROR_NOT_READY) => {
+                ScanCause::Missing
+            }
+            _ => ScanCause::Other,
+        };
+        Self {
+            cause,
+            message: error.to_string(),
+        }
+    }
+}
+
+impl From<ScanError> for ScanProblem {
+    fn from(error: ScanError) -> Self {
+        let cause = match error {
+            ScanError::Io(error) => return error.into(),
+            ScanError::Cancelled => ScanCause::Cancelled,
+            ScanError::AccessDenied => ScanCause::Denied,
+            _ => ScanCause::Other,
+        };
+        Self {
+            cause,
+            message: error.to_string(),
+        }
+    }
+}
+
+impl From<String> for ScanProblem {
+    fn from(message: String) -> Self {
+        Self {
+            cause: ScanCause::Other,
+            message,
+        }
+    }
+}
+
+impl From<&str> for ScanProblem {
+    fn from(message: &str) -> Self {
+        message.to_string().into()
+    }
 }
 
 /// One treemap rectangle as sent to the UI: the layout rectangle plus what the canvas needs
@@ -77,6 +162,8 @@ pub struct TreemapRect {
     pub is_dir: bool,
     /// File category; `None` for directories.
     pub category: Option<bf_core::FileCategory>,
+    /// Last change of a file as a Windows FILETIME; 0 when it is not known and for directories.
+    pub modified: i64,
     /// How the node changed since the snapshot being compared against; `None` when not
     /// comparing or nothing changed.
     pub diff: Option<DiffDto>,
@@ -100,6 +187,9 @@ pub struct SunburstArcDto {
     pub is_dir: bool,
     /// File category; `None` for directories and the "other" arc.
     pub category: Option<bf_core::FileCategory>,
+    /// Last change of a file as a Windows FILETIME; 0 when it is not known, for directories and
+    /// for the "other" arc.
+    pub modified: i64,
     pub diff: Option<DiffDto>,
 }
 
@@ -111,6 +201,7 @@ pub enum DiffKind {
     Grown,
     Shrunk,
     Unchanged,
+    Removed,
 }
 
 impl From<DiffStatus> for DiffKind {
@@ -120,6 +211,26 @@ impl From<DiffStatus> for DiffKind {
             DiffStatus::Grown => DiffKind::Grown,
             DiffStatus::Shrunk => DiffKind::Shrunk,
             DiffStatus::Unchanged => DiffKind::Unchanged,
+            DiffStatus::Removed => DiffKind::Removed,
+        }
+    }
+}
+
+/// What the size of an entry does not tell about moving it.
+#[derive(Serialize, Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Unseen {
+    /// The folder holds more than the scan shows, and all of it goes along.
+    pub incomplete: bool,
+    /// The contents, or those of a file in the folder, are in a cloud and not on this disk.
+    pub in_cloud: bool,
+}
+
+impl Unseen {
+    pub fn of(tree: &Tree, id: NodeId) -> Self {
+        let flags = tree.flags(id);
+        Self {
+            incomplete: flags.contains(NodeFlags::INCOMPLETE),
+            in_cloud: flags.contains(NodeFlags::CLOUD),
         }
     }
 }
@@ -193,9 +304,39 @@ pub struct BaselineInfo {
     pub removed: GoneDto,
 }
 
+/// The "Changes" list with what its rows do not add up to: they hold the biggest changes only.
+#[derive(Serialize, Clone, Debug, PartialEq, Eq)]
+pub struct ChangesDto {
+    pub added: GoneDto,
+    pub removed: GoneDto,
+    pub changes: Vec<ChangeDto>,
+}
+
+impl ChangesDto {
+    /// At most `limit` rows of `diff`, which compares `current` with `base`.
+    pub fn new(diff: &SnapshotDiff, base: &Tree, current: &Tree, limit: usize) -> Self {
+        let summary = diff.summary();
+        let row = |change: &Change| ChangeDto {
+            id: change.node.0,
+            name: change.name(base, current).to_owned(),
+            path: change.path(base, current, MAIN_SEPARATOR),
+            status: change.entry.status.into(),
+            base: change.entry.base,
+            current: change.entry.current,
+            delta: change.entry.delta,
+        };
+        ChangesDto {
+            added: summary.added.into(),
+            removed: summary.removed.into(),
+            changes: diff.top_changes(current, limit).iter().map(row).collect(),
+        }
+    }
+}
+
 /// One row of the "Changes" list.
 #[derive(Serialize, Clone, Debug, PartialEq, Eq)]
 pub struct ChangeDto {
+    /// The changed item; for something that is gone, the folder it was in.
     pub id: u32,
     pub name: String,
     pub path: String,
@@ -214,8 +355,6 @@ pub struct DuplicateCandidatesDto {
     pub files: u64,
     /// Summed size of all candidate files.
     pub bytes: u64,
-    /// Whether a cached duplicate result already exists for this `(scan_id, filter)`.
-    pub cached: bool,
 }
 
 /// One copy inside a confirmed duplicate group.
@@ -262,22 +401,92 @@ pub struct DuplicateResultDto {
 #[derive(Serialize, Clone, Debug)]
 pub struct DupesProgressEvent {
     pub job_id: u64,
-    pub scan_id: u64,
     pub progress: HashProgress,
 }
 
-/// Payload of `dupes://done`.
+/// Payload of `dupes://done`. The groups themselves come from `get_cached_duplicates`.
 #[derive(Serialize, Clone, Debug)]
 pub struct DupesDoneEvent {
     pub job_id: u64,
-    pub scan_id: u64,
-    pub result: DuplicateResultDto,
+    pub total_groups: usize,
+    pub reclaimable_bytes: u64,
 }
 
 /// Payload of `dupes://error` (also used for a cancelled duplicate search).
 #[derive(Serialize, Clone, Debug)]
 pub struct DupesErrorEvent {
     pub job_id: u64,
-    pub scan_id: u64,
     pub message: String,
+}
+
+#[cfg(test)]
+mod tests {
+    use bf_core::{EntryRecord, TreeBuilder};
+
+    use super::*;
+
+    #[test]
+    fn what_a_size_does_not_tell_is_known_for_every_folder_above() {
+        let mut b = TreeBuilder::new(1, "/");
+        for (key, parent_key, name, flags) in [
+            (2, 1, "synced", NodeFlags::DIR),
+            (3, 2, "film.mkv", NodeFlags::CLOUD),
+            (4, 1, "locked", NodeFlags::DIR | NodeFlags::INCOMPLETE),
+            (5, 1, "notes.txt", NodeFlags::empty()),
+        ] {
+            b.push(EntryRecord {
+                key,
+                parent_key,
+                name: name.into(),
+                size: 1,
+                alloc: 1,
+                mtime: 0,
+                flags,
+            });
+        }
+        let tree = b.finish();
+        let marks = [0, 1, 2, 3, 4].map(|id| {
+            let unseen = Unseen::of(&tree, NodeId(id));
+            (unseen.incomplete, unseen.in_cloud)
+        });
+        let none = (false, false);
+        assert_eq!(
+            marks,
+            [
+                (true, true),
+                (false, true),
+                (false, true),
+                (true, false),
+                none
+            ]
+        );
+    }
+
+    #[test]
+    fn the_ui_learns_why_a_scan_has_no_result() {
+        let io = |kind| ScanError::Io(io::Error::from(kind));
+        for (error, cause) in [
+            (ScanError::Cancelled, ScanCause::Cancelled),
+            (ScanError::AccessDenied, ScanCause::Denied),
+            (io(io::ErrorKind::PermissionDenied), ScanCause::Denied),
+            (io(io::ErrorKind::NotFound), ScanCause::Missing),
+            (io(io::ErrorKind::TimedOut), ScanCause::Other),
+            (ScanError::NotNtfs, ScanCause::Other),
+        ] {
+            let message = error.to_string();
+            assert_eq!(ScanProblem::from(error), ScanProblem { cause, message });
+        }
+    }
+
+    #[test]
+    fn a_failed_scan_is_one_flat_object() {
+        let event = ScanErrorEvent {
+            scan_id: 7,
+            problem: ScanError::AccessDenied.into(),
+        };
+        assert_eq!(
+            serde_json::to_value(event).unwrap(),
+            serde_json::json!({ "scan_id": 7, "cause": "denied", "message": "access denied" })
+        );
+    }
 }

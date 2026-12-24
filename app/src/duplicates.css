@@ -1,0 +1,164 @@
+/* Duplicate finder: the filters and one card per group of equal files */
+
+.dupes-view { grid-template-rows: auto minmax(0, 1fr); }
+.dupes-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+  font-variant-numeric: tabular-nums;
+}
+.dupes-header-card {
+  flex: none;
+  overflow: hidden;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  background: var(--surface);
+}
+.dupes-readonly {
+  padding: 20px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  background: var(--surface);
+  color: var(--text-2);
+}
+.dupes-readonly p { margin: 0; max-width: 56ch; }
+.dupes-filters {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  padding: 12px 16px;
+}
+.dupes-header-card > .category-strip { padding: 0 16px 12px; }
+.dupes-checkbox {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  height: 32px;
+  padding: 0 12px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface-raised);
+  color: var(--text);
+  font-size: 0.8125rem;
+  font-weight: 500;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background-color var(--ease-ui), border-color var(--ease-ui);
+}
+.dupes-checkbox:hover {
+  background: var(--hover);
+  border-color: var(--border-strong);
+}
+
+/* How the search is doing or what it has found, and what to do next */
+
+.dupes-action-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 16px;
+  padding: 8px 16px;
+  border-top: 1px solid var(--border);
+  background: var(--surface-raised);
+}
+.dupes-estimate, .dupes-progress {
+  flex: 1 1 16rem;
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+  color: var(--text-2);
+  font: 400 0.75rem var(--mono);
+}
+/* Out of the way, but still there for the text that will be announced. */
+.dupes-estimate:empty { position: absolute; }
+.dupes-estimate p, .dupes-progress p { margin: 0; }
+.dupes-estimate strong { color: var(--text); font-size: 0.8125rem; font-weight: 500; }
+.dupes-action-buttons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-left: auto;
+}
+.dupes-error {
+  margin: 0;
+  padding: 8px 16px;
+  color: var(--danger-text);
+  font-size: 0.8125rem;
+  border-top: 1px solid var(--border);
+}
+
+/* The groups */
+
+.dupes-groups-scroll {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  /* A row that gets the focus does not end up below the header of its group. */
+  scroll-padding-top: calc(32px * var(--scale) + 12px);
+  padding-bottom: 8px;
+}
+.dupes-panel > .selection-bar {
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+}
+.dupes-groups {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 12px;
+}
+.dupe-group {
+  /* Unlike "hidden" it lets the header stick to the top of the list. */
+  overflow: clip;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  background: var(--surface);
+}
+.dupe-group > header {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 12px;
+  padding: 4px 4px 4px 16px;
+  border-bottom: 1px solid var(--border);
+  background: var(--surface-raised);
+}
+.dupe-group h2 { margin: 0; font: 500 0.8125rem var(--mono); }
+.dupe-group-reclaimable, .dupe-group-lost { font: 400 0.75rem var(--mono); }
+.dupe-group-reclaimable { color: var(--text-2); }
+.dupe-group-lost {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  color: var(--danger-text);
+  font-weight: 500;
+}
+.dupe-group .keep-button { margin-left: auto; }
+.keep-button > svg { width: 12px; height: 12px; }
+
+.dupe-group .col-check { width: 44px; padding: 0; }
+.dupe-group .copy-name { width: 34%; }
+.copy-name > div { display: flex; align-items: center; gap: 8px; }
+.copy-name .badge { flex: none; font-size: 0.75rem; }
+.dupe-group .copy-date {
+  width: 8rem;
+  color: var(--text-2);
+  text-align: right;
+  font: 400 0.75rem var(--mono);
+}
+.dupe-group tr:last-child > td { border-bottom: 0; }
+.dupe-more { padding: 8px 16px; border-top: 1px solid var(--border); }
+.dupes-show-more {
+  display: flex;
+  width: fit-content;
+  margin: 16px auto 4px;
+}

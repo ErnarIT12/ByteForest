@@ -4,6 +4,8 @@
 use bf_core::{EntryRecord, NodeFlags};
 use bf_ntfs::{FileRecord, NtfsError, apply_fixups, parse_record};
 
+use crate::attributes::flags_of;
+
 /// Record number of the volume's root directory.
 pub(crate) const ROOT_RECORD: u64 = 5;
 /// Record numbers (and parent references) fit in the low 48 bits of a key.
@@ -13,13 +15,6 @@ const LINK_SHIFT: u32 = 48;
 /// Most names emitted per record. Keeps the link index below `0xFFFF`, so no key can equal
 /// `u64::MAX` (the key `TreeBuilder` reserves for `$Orphaned`). NTFS allows 1024 links.
 const MAX_NAMES: usize = 0xFFFF;
-
-// `$STANDARD_INFORMATION` file attribute bits.
-const ATTR_HIDDEN: u32 = 0x2;
-const ATTR_SYSTEM: u32 = 0x4;
-const ATTR_SPARSE: u32 = 0x200;
-const ATTR_REPARSE_POINT: u32 = 0x400;
-const ATTR_COMPRESSED: u32 = 0x800;
 
 /// Name of the root node for a drive letter, e.g. `"C:"`.
 pub(crate) fn root_name(letter: char) -> String {
@@ -137,7 +132,7 @@ pub(crate) fn merge_records(
 
 /// Emits one entry per name of a merged base record.
 fn emit_names(record: FileRecord, emit: &mut impl FnMut(EntryRecord)) {
-    let flags = flags_of(&record);
+    let flags = flags_of(record.file_attributes, record.is_dir);
     for (idx, name) in record.names.into_iter().take(MAX_NAMES).enumerate() {
         let first = idx == 0;
         emit(EntryRecord {
@@ -154,26 +149,6 @@ fn emit_names(record: FileRecord, emit: &mut impl FnMut(EntryRecord)) {
             },
         });
     }
-}
-
-fn flags_of(record: &FileRecord) -> NodeFlags {
-    let mut flags = if record.is_dir {
-        NodeFlags::DIR
-    } else {
-        NodeFlags::empty()
-    };
-    for (bit, flag) in [
-        (ATTR_HIDDEN, NodeFlags::HIDDEN),
-        (ATTR_SYSTEM, NodeFlags::SYSTEM),
-        (ATTR_REPARSE_POINT, NodeFlags::REPARSE),
-        (ATTR_COMPRESSED, NodeFlags::COMPRESSED),
-        (ATTR_SPARSE, NodeFlags::SPARSE),
-    ] {
-        if record.file_attributes & bit != 0 {
-            flags |= flag;
-        }
-    }
-    flags
 }
 
 #[cfg(test)]
@@ -313,7 +288,7 @@ pub(crate) mod tests {
             300,
             4096,
         );
-        rec.file_attributes = ATTR_HIDDEN;
+        rec.file_attributes = 0x2; // hidden
         let (out, _) = merge(vec![rec]);
         let keys: Vec<u64> = out.iter().map(|e| e.key).collect();
         assert_eq!(keys, vec![60, 60 | 1 << 48, 60 | 2 << 48]);
@@ -348,18 +323,14 @@ pub(crate) mod tests {
     }
 
     #[test]
-    fn attribute_bits_map_to_flags() {
-        let mut rec = file(61, vec![name(5, "f")], 0, 0);
-        rec.file_attributes =
-            ATTR_HIDDEN | ATTR_SYSTEM | ATTR_REPARSE_POINT | ATTR_COMPRESSED | ATTR_SPARSE | 0x20;
+    fn a_file_in_the_cloud_is_known_from_its_record() {
+        let mut rec = file(61, vec![name(5, "f")], 100, 0);
+        // Archive, sparse, reparse point, offline and recall on data access.
+        rec.file_attributes = 0x40_1620;
         let (out, _) = merge(vec![rec]);
         assert_eq!(
             out[0].flags,
-            NodeFlags::HIDDEN
-                | NodeFlags::SYSTEM
-                | NodeFlags::REPARSE
-                | NodeFlags::COMPRESSED
-                | NodeFlags::SPARSE
+            NodeFlags::SPARSE | NodeFlags::REPARSE | NodeFlags::CLOUD
         );
     }
 

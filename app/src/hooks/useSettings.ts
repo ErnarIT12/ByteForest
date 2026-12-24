@@ -8,8 +8,10 @@ import {
   sectionDefaultsPatch,
   type SettingsSectionId,
 } from '../settingsModel';
+import { messageOf } from '../problems';
+import { useAppStore } from '../store';
 import { strings } from '../strings';
-import { appearanceDataset, resolveEffectiveTheme, resolveReducedMotion } from '../themeModel';
+import { appearanceDataset, resolveEffectiveTheme } from '../themeModel';
 
 interface SettingsState {
   settings: Settings;
@@ -95,7 +97,7 @@ export const useSettingsStore = create<SettingsState>()((set, get) => ({
         }
       } catch (error) {
         if (get().settings === next) {
-          set({ settings: confirmed, saveError: strings.settingsSaveFailed(String(error)) });
+          set({ settings: confirmed, saveError: strings.settingsSaveFailed(messageOf(error)) });
           applyAppearanceToDocument(confirmed, get().systemDark, get().systemReducedMotion);
         }
       }
@@ -141,24 +143,29 @@ function loadSettingsFromBackend(): Promise<void> {
 
 async function hydrate(): Promise<void> {
   try {
-    confirmed = normalizeSettings(await getSettings());
+    const { settings: found, damaged } = await getSettings();
+    confirmed = normalizeSettings(found);
     const storage = readLocalStorage();
     const migration = migrateLegacyStorage(confirmed, storage);
     legacyKeys = migration.keysToRemove;
     let saveError: string | null = null;
     try {
-      if (migration.changed) await saveSettings(migration.settings);
+      // Saving also puts a damaged file aside.
+      if (migration.changed || damaged) await saveSettings(migration.settings);
       confirmed = migration.settings;
       removeLegacyKeys(storage, legacyKeys);
       legacyKeys = [];
     } catch (error) {
-      saveError = strings.settingsSaveFailed(String(error));
+      saveError = strings.settingsSaveFailed(messageOf(error));
     }
     const { systemDark, systemReducedMotion } = useSettingsStore.getState();
     applyAppearanceToDocument(migration.settings, systemDark, systemReducedMotion);
     useSettingsStore.setState({ settings: migration.settings, loaded: true, loadError: null, saveError });
-  } catch {
-    useSettingsStore.setState({ loaded: false, loadError: strings.settingsLoadFailed });
+    if (damaged) {
+      useAppStore.getState().reportProblem(strings.settingsDamagedTitle, strings.settingsDamaged(saveError === null));
+    }
+  } catch (error) {
+    useSettingsStore.setState({ loaded: false, loadError: strings.settingsLoadFailed(messageOf(error)) });
   }
 }
 
@@ -181,9 +188,6 @@ export function resetSettingsStore(initial: Partial<Settings> = {}): void {
 
 export const useEffectiveTheme = () =>
   useSettingsStore((s) => resolveEffectiveTheme(s.settings.theme, s.systemDark));
-
-export const useReducedMotion = () =>
-  useSettingsStore((s) => resolveReducedMotion(s.settings.reduce_motion, s.systemReducedMotion));
 
 export const useAccent = () => useSettingsStore((s) => s.settings.accent);
 export const useBackground = () => useSettingsStore((s) => s.settings.background);

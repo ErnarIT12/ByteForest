@@ -160,6 +160,26 @@ fn csv_neutralizes_formula_cells() {
 }
 
 #[test]
+fn csv_stays_harmless_when_a_program_splits_it_elsewhere() {
+    for (name, cell) in [
+        ("a;=cmd", "a;'=cmd"),
+        ("a\t+1", "a\t'+1"),
+        ("a; @x;-y", "a;' @x;'-y"),
+        ("a\n=cmd", "\"a\n'=cmd\""),
+        // Nothing starts a formula here.
+        ("a;b=c", "a;b=c"),
+        ("a - b", "a - b"),
+        // The delimiter itself is safe inside quotes.
+        ("a,=b", "\"a,=b\""),
+    ] {
+        let mut b = TreeBuilder::new(1, "r");
+        b.push(rec(2, 1, name, 1, false));
+        let text = csv(&b.finish(), opts(2, 100));
+        assert!(text.contains(&format!(",{cell},file,")), "{name:?}: {text}");
+    }
+}
+
+#[test]
 fn csv_rejects_a_quote_as_delimiter() {
     let t = sample();
     let report = t.report(t.root(), ReportOptions::default()).unwrap();

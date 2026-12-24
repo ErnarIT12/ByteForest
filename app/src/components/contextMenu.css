@@ -1,4 +1,4 @@
-/* Context menu and the confirmation dialog of file actions. */
+/* Context menu, and what file actions have to say. */
 
 .context-menu {
   position: fixed;
@@ -26,8 +26,8 @@
   font: inherit;
   font-size: 0.8125rem;
   text-align: left;
+  overflow-wrap: anywhere;
   cursor: default;
-  transition: background-color var(--ease-ui), color var(--ease-ui);
 }
 
 .context-menu-item:hover:not([aria-disabled='true']) {
@@ -57,58 +57,29 @@
 .context-menu-sep {
   height: 1px;
   margin: 4px 8px;
+  border: 0;
   background: var(--border);
 }
 
-.modal-backdrop {
-  position: fixed;
-  inset: 0;
-  z-index: 70;
-  display: grid;
-  place-items: center;
-  background: rgb(0 0 0 / 48%);
+.context-menu-note {
+  max-width: 28ch;
+  margin: 0;
+  padding: 4px 12px 8px;
+  color: var(--text-3);
+  font-size: 0.75rem;
+  line-height: 1.4;
 }
 
-.modal {
-  width: min(440px, calc(100vw - 32px));
-  padding: 20px;
-  border: 1px solid var(--border-strong);
-  border-radius: var(--radius-lg);
-  background: var(--surface);
-  color: var(--text);
-  box-shadow: var(--shadow);
-}
-
-.modal h2 {
-  margin: 0 0 8px;
-  font-size: 1rem;
-}
-
-.modal p {
-  margin: 8px 0;
-  color: var(--text-2);
-  overflow-wrap: anywhere;
-}
-
-.modal .modal-name {
-  color: var(--text);
-  font-weight: 500;
-}
-
-.modal-actions {
-  display: flex;
-  justify-content: flex-end;
-  gap: 8px;
-  margin-top: 16px;
-}
-
+/* Two lines fit between the panels, whose buttons have to stay in reach, and the window's edge. */
 .action-notice {
   position: fixed;
   left: 50%;
-  bottom: 40px;
+  bottom: 4px;
   z-index: 50;
-  max-width: min(560px, calc(100vw - 32px));
-  padding: 8px 16px;
+  width: max-content;
+  max-width: min(880px, calc(100vw - 32px));
+  padding: 3px 16px;
+  line-height: 1.25;
   transform: translateX(-50%);
   border: 1px solid var(--border-strong);
   border-radius: var(--radius-lg);

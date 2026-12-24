@@ -3,23 +3,20 @@ import {
   clearBaseline,
   compareWithAutoSnapshot,
   compareWithSnapshot,
-  deleteAutoSnapshot,
+  forgetPastScans,
   openSnapshot,
   saveSnapshot,
 } from './api';
-import { useAutoSnapshots } from './autoSnapshots';
 import type { MenuAction } from './contextMenu';
 import { useFileActions } from './fileActions';
+import { shortName, splitPath } from './names';
+import { usePastScans } from './pastScans';
 import { runScan } from './scanController';
 import { canOpenSnapshot } from './snapshotsModel';
 import { useAppStore } from './store';
 import { strings } from './strings';
 
-const message = (error: unknown) => (error instanceof Error ? error.message : String(error));
-
-function fail(title: string, error: unknown): void {
-  useAppStore.setState({ error: message(error), errorTitle: title });
-}
+const fail = (title: string, error: unknown): void => useAppStore.getState().reportProblem(title, error);
 
 /** Saves the shown result as a snapshot file; the user picks the location in a dialog. */
 export async function saveCurrentSnapshot(): Promise<void> {
@@ -27,7 +24,7 @@ export async function saveCurrentSnapshot(): Promise<void> {
   if (resultScanId === null || scanning) return;
   try {
     const path = await saveSnapshot(resultScanId);
-    if (path) useFileActions.getState().setNotice(strings.snapshotSaved(path));
+    if (path) useFileActions.getState().setNotice(strings.snapshotSaved(shortName(splitPath(path).name)));
   } catch (error) {
     fail(strings.snapshotSaveFailed, error);
   }
@@ -74,14 +71,18 @@ export async function compareWithAutoSnapshotId(id: string): Promise<void> {
   }
 }
 
-/** Deletes a saved automatic snapshot; the list refreshes through the back end's event. */
-export async function removeAutoSnapshot(id: string): Promise<void> {
+/**
+ * Deletes the scans of `target` that are remembered, or only the one that finished at `time`.
+ * Afterwards the list is up to date.
+ */
+export async function deletePastScans(target: string, time: number | null): Promise<void> {
   try {
-    await deleteAutoSnapshot(id);
+    await forgetPastScans(target, time);
+    useAppStore.getState().forgetRecentScan(target, time);
   } catch (error) {
-    fail(strings.snapshotDeleteFailed, error);
+    fail(strings.scanDeleteFailed, error);
   }
-  void useAutoSnapshots.getState().refresh();
+  await usePastScans.getState().refresh();
 }
 
 /** Scans again the location a snapshot view shows. */
@@ -94,11 +95,13 @@ export function rescanSnapshotTarget(): void {
  * Leaves the comparison view. The back end drops the baseline first, so the views that
  * refetch their rows afterwards no longer receive change data.
  */
-export function stopComparing(): void {
-  clearBaseline().then(
-    () => useAppStore.getState().setBaseline(null),
-    (error: unknown) => fail(strings.snapshotCompareFailed, error),
-  );
+export async function stopComparing(): Promise<void> {
+  try {
+    await clearBaseline();
+    useAppStore.getState().setBaseline(null);
+  } catch (error) {
+    fail(strings.snapshotCompareFailed, error);
+  }
 }
 
 /** Runs a Snapshots menu entry. Actions of other menus are ignored. */
@@ -109,8 +112,7 @@ export function runSnapshotAction(action: MenuAction): Promise<void> {
     case 'snapshotCompare':
       return compareWithFile();
     case 'snapshotStop':
-      stopComparing();
-      return Promise.resolve();
+      return stopComparing();
     default:
       return Promise.resolve();
   }

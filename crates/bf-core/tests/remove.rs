@@ -109,7 +109,7 @@ fn treemap_excludes_removed_nodes() {
 fn largest_files_excludes_removed_descendants() {
     let mut t = sample();
     t.remove_subtree(NodeId(3)).unwrap();
-    let found = t.largest_files(&FileFilter::default(), 10);
+    let found = t.search(&FileFilter::default(), 10);
     let (count, ids) = (found.total, found.ids);
     assert_eq!(count, 3);
     assert!(!ids.contains(&NodeId(5)));
@@ -142,6 +142,101 @@ fn clone_is_independent_of_the_original() {
     copy.remove_subtree(NodeId(8)).unwrap();
     assert!(!t.is_removed(NodeId(8)));
     assert_eq!(t.child_count(t.root()), 3);
+}
+
+#[test]
+fn removing_many_gives_the_same_tree_as_removing_one_by_one() {
+    // Two files in one folder, a file of the root, then a repeated, the root, an unknown and a
+    // nested id, which are left out.
+    let request = ids(&[5, 6, 8, 5, 0, 99, 3, 5]);
+    let mut together = sample();
+    let done = together.remove_subtrees(&request);
+    let mut alone = sample();
+    let mut expected = Vec::new();
+    for &id in &request {
+        if let Ok(removed) = alone.remove_subtree(id) {
+            expected.push((id, removed));
+        }
+    }
+    assert_eq!(expected.len(), 4);
+    assert_eq!(done, expected);
+    for id in 0..together.len() as u32 {
+        assert_eq!(
+            together.is_removed(NodeId(id)),
+            alone.is_removed(NodeId(id))
+        );
+    }
+    for id in [0, 1, 2] {
+        assert_eq!(together.total(NodeId(id)), alone.total(NodeId(id)));
+        assert_eq!(
+            names(&together, id, SortKey::NameAsc),
+            names(&alone, id, SortKey::NameAsc)
+        );
+    }
+    assert!(together.remove_subtrees(&request).is_empty());
+}
+
+#[test]
+fn a_folder_loses_its_cloud_mark_with_the_last_file_that_is_only_there() {
+    // Ids: 1 docs, 2 plan (cloud), 3 letters, 4 one (cloud), 5 two, 6 other, 7 far (cloud).
+    let tree = |incomplete: &[u64]| {
+        let mut b = TreeBuilder::new(1, "C:");
+        for (key, parent, name, dir, cloud) in [
+            (2, 1, "docs", true, false),
+            (3, 2, "plan", false, true),
+            (4, 2, "letters", true, false),
+            (5, 4, "one", false, true),
+            (6, 4, "two", false, false),
+            (7, 1, "other", true, false),
+            (8, 7, "far", false, true),
+        ] {
+            let mut entry = rec(key, parent, name, 10, dir);
+            entry.flags.set(NodeFlags::CLOUD, cloud);
+            b.push(entry);
+        }
+        for &key in incomplete {
+            b.mark_incomplete(key);
+        }
+        b.finish()
+    };
+    let marked_folders = |t: &Tree| -> Vec<u32> {
+        (0..8)
+            .filter(|&id| {
+                t.flags(NodeId(id))
+                    .contains(NodeFlags::DIR | NodeFlags::CLOUD)
+            })
+            .collect()
+    };
+    let mut t = tree(&[]);
+    assert_eq!(marked_folders(&t), [0, 1, 3, 6]);
+    t.remove_subtree(NodeId(4)).unwrap();
+    assert_eq!(
+        marked_folders(&t),
+        [0, 1, 6],
+        "the plan is still in the documents"
+    );
+    t.remove_subtree(NodeId(2)).unwrap();
+    assert_eq!(marked_folders(&t), [0, 6]);
+    t.remove_subtree(NodeId(7)).unwrap();
+    assert_eq!(marked_folders(&t), []);
+
+    let mut t = tree(&[]);
+    t.remove_subtrees(&ids(&[2, 4, 7]));
+    assert_eq!(marked_folders(&t), []);
+    // What the tree does not show may be in the cloud, or the folder itself.
+    let mut t = tree(&[4]);
+    t.remove_subtrees(&ids(&[2, 4, 7]));
+    assert_eq!(marked_folders(&t), [0, 1, 3]);
+}
+
+#[test]
+fn removing_a_folder_after_something_in_it_counts_each_byte_once() {
+    let mut t = sample();
+    let before = t.total(t.root()).size;
+    let done = t.remove_subtrees(&ids(&[5, 3]));
+    let bytes: u64 = done.iter().map(|(_, removed)| removed.bytes).sum();
+    assert_eq!(bytes, 3400);
+    assert_eq!(t.total(t.root()).size, before - 3400);
 }
 
 fn ids(raw: &[u32]) -> Vec<NodeId> {

@@ -6,20 +6,22 @@
 //! by [`is_valid_snapshot_id`] and resolved inside the auto folder by [`resolve_id`], so a
 //! crafted id can neither leave that folder nor reach a file that is not a `.bfsnap`.
 
+use std::collections::HashMap;
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 
 use bf_core::{NodeView, Tree, read_snapshot_header};
-use bf_scan::CancelToken;
+use bf_scan::ScanMethod;
 use serde::Serialize;
 use tauri::{AppHandle, Emitter, Manager, State};
 
 use crate::commands::{
-    current_source, current_tree, drop_baseline, drop_dupes, file_name_part_ascii,
-    install_baseline, load_baseline, read_snapshot_file, unix_ms_now, utc_stamp,
-    write_snapshot_file,
+    current_source, current_tree, file_name_part_ascii, install_baseline, load_baseline,
+    read_snapshot_file, read_snapshot_file_total, replace_result, utc_stamp, write_snapshot_file,
 };
 use crate::dto::{BaselineInfo, SourceDto};
+use crate::scan_log::{self, ScanRecord, newest_of_each};
 use crate::state::{AppState, CompletedScan, Source};
 
 /// Event sent after the list of automatic snapshots changed.
@@ -28,20 +30,33 @@ pub const SNAPSHOTS_CHANGED: &str = "snapshots-changed";
 const EXTENSION: &str = ".bfsnap";
 /// Longest id stem (the file name without `.bfsnap`).
 const MAX_STEM_LEN: usize = 200;
+/// All snapshots together are no more than this many locations with a full set would have.
+const MAX_FULL_LOCATIONS: usize = 10;
 
 /// Serialises automatic saves so two finishing scans cannot prune each other's file.
 static AUTO_LOCK: Mutex<()> = Mutex::new(());
 
-/// One saved automatic snapshot as listed in the sidebar.
-#[derive(Serialize, Clone, Debug, PartialEq, Eq)]
+/// A snapshot file in the auto folder.
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub struct AutoSnapshot {
     /// File name inside the auto folder; the handle every command takes.
     pub id: String,
     /// What was scanned (`C:` or a folder path).
     pub label: String,
     pub created_unix_ms: i64,
-    pub node_count: u32,
-    pub bytes_on_disk: u64,
+}
+
+/// A finished scan as the Scan history screen lists it.
+#[derive(Serialize, Clone, Debug, PartialEq, Eq)]
+pub struct PastScan {
+    /// What was scanned (`C:` or a folder path).
+    pub target: String,
+    pub finished_unix_ms: i64,
+    /// Total size; `None` until the snapshot was read for it.
+    pub bytes: Option<u64>,
+    pub method: Option<ScanMethod>,
+    /// The id of its snapshot, as long as there is one.
+    pub snapshot: Option<String>,
 }
 
 /// Result of `open_snapshot`: like `scan://done`, for a result loaded from a file.
@@ -101,19 +116,6 @@ pub fn auto_snapshot_name(target: &str, unix_ms: i64) -> String {
         file_name_part_ascii(target),
         utc_stamp(unix_ms)
     )
-}
-
-/// Ids to delete so that only the newest `keep` remain. Entries are `(id, created_unix_ms)`;
-/// ties on the time are broken by id (the greater id counts as newer), so the result does
-/// not depend on the input order.
-pub fn snapshots_to_delete<I: Ord + Clone>(entries: &[(I, i64)], keep: usize) -> Vec<I> {
-    let mut sorted: Vec<&(I, i64)> = entries.iter().collect();
-    sorted.sort_by(|a, b| (b.1, &b.0).cmp(&(a.1, &a.0)));
-    sorted
-        .into_iter()
-        .skip(keep)
-        .map(|(id, _)| id.clone())
-        .collect()
 }
 
 // ---------------------------------------------------------------- files
@@ -177,49 +179,166 @@ pub fn list_dir(dir: &Path) -> Vec<AutoSnapshot> {
             id,
             label: header.label,
             created_unix_ms: header.created_unix_ms,
-            node_count: header.node_count,
-            bytes_on_disk: meta.len(),
         });
     }
     found.sort_by(|a, b| (b.created_unix_ms, &b.id).cmp(&(a.created_unix_ms, &a.id)));
     found
 }
 
-/// Deletes all but the newest `keep` snapshots of `dir` (across every target) and returns
-/// the ids removed. Only files [`list_dir`] accepts are ever touched.
-pub fn apply_retention(dir: &Path, keep: usize) -> Vec<String> {
-    let entries: Vec<(String, i64)> = list_dir(dir)
-        .into_iter()
-        .map(|s| (s.id, s.created_unix_ms))
-        .collect();
-    let mut removed = Vec::new();
-    for id in snapshots_to_delete(&entries, keep) {
-        match std::fs::remove_file(dir.join(&id)) {
-            Ok(()) => removed.push(id),
-            Err(e) => tracing::warn!("cannot remove old snapshot {id}: {e}"),
-        }
-    }
-    removed
+/// The log of the scans saved in `dir`; it lies beside that folder.
+fn log_path(dir: &Path) -> PathBuf {
+    dir.with_file_name("scans.json")
 }
 
-/// Writes the snapshot of a finished scan into `dir` and prunes `dir`.
-fn save_into(dir: &Path, tree: &Tree, target: &str, keep: usize) -> Result<(), String> {
+/// Every scan of which there is a snapshot in `dir` or a record in the log, newest first.
+fn past_scans(dir: &Path) -> Vec<PastScan> {
+    let records = scan_log::load(&log_path(dir)).unwrap_or_else(|e| {
+        tracing::warn!("cannot read the log of scans: {e}");
+        Vec::new()
+    });
+    let mut unlogged: HashMap<String, AutoSnapshot> = list_dir(dir)
+        .into_iter()
+        .map(|snapshot| (snapshot.id.clone(), snapshot))
+        .collect();
+    let mut scans: Vec<PastScan> = records
+        .into_iter()
+        .map(|record| PastScan {
+            bytes: Some(record.total.size),
+            method: record.method,
+            snapshot: unlogged.remove(&record.snapshot).map(|found| found.id),
+            target: record.target,
+            finished_unix_ms: record.finished_unix_ms,
+        })
+        .collect();
+    scans.extend(unlogged.into_values().map(|snapshot| PastScan {
+        target: snapshot.label,
+        finished_unix_ms: snapshot.created_unix_ms,
+        bytes: None,
+        method: None,
+        snapshot: Some(snapshot.id),
+    }));
+    scans.sort_by(|a, b| (b.finished_unix_ms, &b.snapshot).cmp(&(a.finished_unix_ms, &a.snapshot)));
+    scans
+}
+
+/// Reads the snapshots whose size the log does not know: they were saved before there was
+/// one. Returns whether it knows more now.
+fn add_missing_sizes(dir: &Path) -> bool {
+    let mut found = Vec::new();
+    let unknown = past_scans(dir).into_iter().filter(|s| s.bytes.is_none());
+    for id in unknown.filter_map(|scan| scan.snapshot) {
+        match resolve_id(dir, &id).and_then(|path| read_snapshot_file_total(&path)) {
+            Ok((header, total)) => found.push(ScanRecord {
+                snapshot: id,
+                target: header.label,
+                finished_unix_ms: header.created_unix_ms,
+                total,
+                seen: None,
+                method: None,
+            }),
+            Err(e) => tracing::warn!("cannot add up snapshot {id}: {e}"),
+        }
+    }
+    !found.is_empty() && log_scans(dir, found)
+}
+
+/// Records what the scans saved in `dir` came to. A failure is only logged.
+fn log_scans(dir: &Path, records: Vec<ScanRecord>) -> bool {
+    scan_log::add(&log_path(dir), records, |id| dir.join(id).is_file())
+        .inspect_err(|e| tracing::warn!("cannot write the log of scans: {e}"))
+        .is_ok()
+}
+
+/// How many files and folders the last scan of `target` came across, if the log knows.
+pub fn items_of_last_scan(app: &AppHandle, target: &str) -> Option<u64> {
+    let records = scan_log::load(&log_path(&auto_dir(app).ok()?)).ok()?;
+    scan_log::latest(&records, target).map(ScanRecord::items)
+}
+
+/// Deletes all but the newest `keep` snapshots of every location in `dir` and returns the ids
+/// removed. Only files [`list_dir`] accepts are ever touched.
+pub fn apply_retention(dir: &Path, keep: usize) -> Vec<String> {
+    let all = keep.saturating_mul(MAX_FULL_LOCATIONS);
+    let (_, old) = newest_of_each(list_dir(dir), |s| &s.label, keep, all);
+    old.into_iter()
+        .map(|snapshot| snapshot.id)
+        .filter(|id| {
+            std::fs::remove_file(dir.join(id))
+                .inspect_err(|e| tracing::warn!("cannot remove old snapshot {id}: {e}"))
+                .is_ok()
+        })
+        .collect()
+}
+
+/// A finished scan that is to be saved.
+pub struct FinishedScan {
+    pub tree: Arc<Tree>,
+    /// What was scanned: `C:` or a folder path.
+    pub target: String,
+    pub finished_unix_ms: i64,
+    /// Files and folders that the scan came across, with those that the settings leave out.
+    pub seen: u64,
+    pub method: ScanMethod,
+}
+
+/// Writes the snapshot of `scan` into `dir` and prunes `dir`.
+fn save_into(dir: &Path, scan: FinishedScan, keep: usize) -> Result<(), String> {
+    let FinishedScan {
+        tree,
+        target,
+        finished_unix_ms,
+        seen,
+        method,
+    } = scan;
     std::fs::create_dir_all(dir).map_err(|e| format!("cannot create {}: {e}", dir.display()))?;
-    let created = unix_ms_now();
-    let path = dir.join(auto_snapshot_name(target, created));
-    write_snapshot_file(tree, target, created, &path)?;
+    let id = auto_snapshot_name(&target, finished_unix_ms);
+    write_snapshot_file(&tree, &target, finished_unix_ms, &dir.join(&id))?;
+    let record = ScanRecord {
+        snapshot: id,
+        target,
+        finished_unix_ms,
+        total: tree.total(tree.root()),
+        seen: Some(seen),
+        method: Some(method),
+    };
+    log_scans(dir, vec![record]);
     apply_retention(dir, keep);
     Ok(())
 }
 
-/// Saves `tree` in the background and tells the front end when done. Never blocks the caller
+/// Deletes what `dir` and the log hold of the scans of `target`, or of the one that finished at
+/// `finished`. `target` is only compared: nothing but files that [`list_dir`] accepts goes.
+fn forget_scans(dir: &Path, target: &str, finished: Option<i64>) -> Result<(), String> {
+    let _guard = AUTO_LOCK
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
+    let goes = |place: &str, time: i64| {
+        scan_log::is_same_place(place, target) && finished.is_none_or(|wanted| wanted == time)
+    };
+    let mut result = Ok(());
+    for snapshot in list_dir(dir) {
+        if goes(&snapshot.label, snapshot.created_unix_ms)
+            && let Err(e) = std::fs::remove_file(dir.join(&snapshot.id))
+        {
+            result = Err(format!(
+                "Could not delete the snapshot {}: {e}",
+                snapshot.id
+            ));
+        }
+    }
+    scan_log::forget(&log_path(dir), |r| goes(&r.target, r.finished_unix_ms))
+        .map_err(|e| format!("Could not write the list of scans: {e}"))?;
+    result
+}
+
+/// Saves `scan` in the background and tells the front end when done. Never blocks the caller
 /// and never reports a failure to the user; it is only logged.
-pub fn spawn_auto_save(app: AppHandle, tree: Arc<Tree>, target: String, keep: usize) {
+pub fn spawn_auto_save(app: AppHandle, scan: FinishedScan, keep: usize) {
     std::thread::spawn(move || {
         let _guard = AUTO_LOCK
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner);
-        let result = auto_dir(&app).and_then(|dir| save_into(&dir, &tree, &target, keep));
+        let result = auto_dir(&app).and_then(|dir| save_into(&dir, scan, keep));
         match result {
             Ok(()) => {
                 let _ = app.emit(SNAPSHOTS_CHANGED, ());
@@ -231,13 +350,27 @@ pub fn spawn_auto_save(app: AppHandle, tree: Arc<Tree>, target: String, keep: us
 
 // ---------------------------------------------------------------- commands
 
-/// The saved automatic snapshots, newest first.
+/// Set once this run of the app went through the snapshots without a known size.
+static SIZES_READ: AtomicBool = AtomicBool::new(false);
+
+/// The scans that are remembered, newest first. Sizes that are not known yet are read in the
+/// background, after which the list is announced as changed.
 #[tauri::command]
-pub async fn list_auto_snapshots(app: AppHandle) -> Result<Vec<AutoSnapshot>, String> {
+pub async fn list_past_scans(app: AppHandle) -> Result<Vec<PastScan>, String> {
     let dir = auto_dir(&app)?;
-    tauri::async_runtime::spawn_blocking(move || list_dir(&dir))
+    let listed = dir.clone();
+    let list = tauri::async_runtime::spawn_blocking(move || past_scans(&listed))
         .await
-        .map_err(|e| e.to_string())
+        .map_err(|e| e.to_string())?;
+    let unknown = list.iter().any(|scan| scan.bytes.is_none());
+    if unknown && !SIZES_READ.swap(true, Ordering::Relaxed) {
+        std::thread::spawn(move || {
+            if add_missing_sizes(&dir) {
+                let _ = app.emit(SNAPSHOTS_CHANGED, ());
+            }
+        });
+    }
+    Ok(list)
 }
 
 /// Replaces the current result with the snapshot `id`, read-only. Refused while a scan runs.
@@ -252,7 +385,7 @@ pub async fn open_snapshot(
             .scan
             .lock()
             .map_err(|_| "internal error: state poisoned")?;
-        refuse_while_scanning(slot.running, slot.token.as_ref())?;
+        slot.refuse_while_running()?;
         slot.id
     };
     let dir = auto_dir(&app)?;
@@ -266,12 +399,11 @@ pub async fn open_snapshot(
     let tree = Arc::new(snap.tree);
     let root = tree.view(tree.root());
 
-    // Lock order: scan, tree, baseline.
     let mut slot = state
         .scan
         .lock()
         .map_err(|_| "internal error: state poisoned")?;
-    refuse_while_scanning(slot.running, slot.token.as_ref())?;
+    slot.refuse_while_running()?;
     if slot.id != started_at {
         return Err("A scan ran while the snapshot was loading.".to_owned());
     }
@@ -281,17 +413,15 @@ pub async fn open_snapshot(
     slot.id += 1;
     slot.running = false;
     let scan_id = slot.id;
-    *state
-        .tree
-        .write()
-        .map_err(|_| "internal error: state poisoned")? = Some(CompletedScan {
+    let result = CompletedScan {
         id: scan_id,
         tree,
         target: target.clone(),
         source: Source::Snapshot { created_unix_ms },
-    });
-    drop_baseline(&state);
-    drop_dupes(&state);
+        taken_unix_ms: created_unix_ms,
+        real_root: None,
+    };
+    replace_result(&state, result)?;
     drop(slot);
     Ok(OpenedSnapshot {
         scan_id,
@@ -302,14 +432,6 @@ pub async fn open_snapshot(
         root,
         source: SourceDto::Snapshot { created_unix_ms },
     })
-}
-
-/// A running scan (not yet cancelled) blocks opening a snapshot.
-fn refuse_while_scanning(running: bool, token: Option<&CancelToken>) -> Result<(), String> {
-    if running && !token.is_some_and(CancelToken::is_cancelled) {
-        return Err("A scan is running. Stop it or wait for it to finish first.".to_owned());
-    }
-    Ok(())
 }
 
 /// Compares the live result `scan_id` with the saved snapshot `id`.
@@ -334,18 +456,22 @@ pub async fn compare_with_auto_snapshot(
     install_baseline(&state, scan_id, &tree, loaded)
 }
 
-/// Deletes the saved snapshot `id` (that file only).
+/// Deletes the scans of `target` that are remembered, or only the one that finished at
+/// `finished_unix_ms`.
 #[tauri::command]
-pub async fn delete_auto_snapshot(app: AppHandle, id: String) -> Result<(), String> {
+pub async fn forget_past_scans(
+    app: AppHandle,
+    target: String,
+    finished_unix_ms: Option<i64>,
+) -> Result<(), String> {
     let dir = auto_dir(&app)?;
-    tauri::async_runtime::spawn_blocking(move || {
-        let path = resolve_id(&dir, &id)?;
-        std::fs::remove_file(path).map_err(|e| format!("Could not delete the snapshot: {e}"))
-    })
-    .await
-    .map_err(|e| e.to_string())??;
+    let result =
+        tauri::async_runtime::spawn_blocking(move || forget_scans(&dir, &target, finished_unix_ms))
+            .await
+            .map_err(|e| e.to_string())?;
+    // Some may be gone even if another one could not be deleted.
     let _ = app.emit(SNAPSHOTS_CHANGED, ());
-    Ok(())
+    result
 }
 
 #[cfg(test)]
@@ -376,7 +502,25 @@ mod tests {
     }
 
     fn write_at(dir: &Path, name: &str, created: i64) {
-        write_snapshot_file(&tiny_tree(), "C:", created, &dir.join(name)).unwrap();
+        write_of(dir, name, "C:", created);
+    }
+
+    fn write_of(dir: &Path, name: &str, target: &str, created: i64) {
+        write_snapshot_file(&tiny_tree(), target, created, &dir.join(name)).unwrap();
+    }
+
+    fn finished(time: i64) -> FinishedScan {
+        FinishedScan {
+            tree: Arc::new(tiny_tree()),
+            target: "C:".into(),
+            finished_unix_ms: time,
+            seen: 50,
+            method: ScanMethod::Walk,
+        }
+    }
+
+    fn ids_in(dir: &Path) -> Vec<String> {
+        list_dir(dir).into_iter().map(|s| s.id).collect()
     }
 
     #[test]
@@ -445,29 +589,6 @@ mod tests {
     }
 
     #[test]
-    fn retention_keeps_the_newest_and_breaks_ties_by_id() {
-        let entries = [
-            ("a".to_string(), 10),
-            ("b".to_string(), 30),
-            ("c".to_string(), 20),
-            ("d".to_string(), 30),
-        ];
-        let mut gone = snapshots_to_delete(&entries, 2);
-        gone.sort();
-        // Newest are d and b (tie on 30, greater id first); a and c go.
-        assert_eq!(gone, ["a", "c"]);
-        assert!(snapshots_to_delete(&entries, 4).is_empty());
-        assert!(snapshots_to_delete(&entries, 99).is_empty());
-        assert_eq!(snapshots_to_delete(&entries, 0).len(), 4);
-        // Tie at the cut: the smaller id is dropped, whatever the input order.
-        let tied = [("x".to_string(), 5), ("y".to_string(), 5)];
-        let reversed = [("y".to_string(), 5), ("x".to_string(), 5)];
-        assert_eq!(snapshots_to_delete(&tied, 1), ["x"]);
-        assert_eq!(snapshots_to_delete(&reversed, 1), ["x"]);
-        assert!(snapshots_to_delete::<String>(&[], 3).is_empty());
-    }
-
-    #[test]
     fn listing_is_newest_first_and_skips_foreign_and_broken_files() {
         let dir = temp_dir();
         write_at(dir.path(), "old-1.bfsnap", 100);
@@ -482,8 +603,6 @@ mod tests {
         assert_eq!(ids, ["new-1.bfsnap", "mid-1.bfsnap", "old-1.bfsnap"]);
         assert_eq!(listed[0].label, "C:");
         assert_eq!(listed[0].created_unix_ms, 300);
-        assert_eq!(listed[0].node_count, 2);
-        assert!(listed[0].bytes_on_disk > 0);
         assert!(list_dir(&dir.path().join("missing")).is_empty());
     }
 
@@ -495,12 +614,49 @@ mod tests {
         }
         std::fs::write(dir.path().join("broken.bfsnap"), b"x").unwrap();
         std::fs::write(dir.path().join("keep.txt"), b"x").unwrap();
+        assert_eq!(apply_retention(dir.path(), 4), [""; 0]);
         let removed = apply_retention(dir.path(), 2);
         assert_eq!(removed.len(), 2);
-        let left: Vec<String> = list_dir(dir.path()).into_iter().map(|s| s.id).collect();
-        assert_eq!(left, ["d-4.bfsnap", "c-3.bfsnap"]);
+        assert_eq!(ids_in(dir.path()), ["d-4.bfsnap", "c-3.bfsnap"]);
         assert!(dir.path().join("broken.bfsnap").exists());
         assert!(dir.path().join("keep.txt").exists());
+    }
+
+    #[test]
+    fn of_two_snapshots_from_the_same_moment_the_greater_name_stays() {
+        let dir = temp_dir();
+        write_at(dir.path(), "y.bfsnap", 5);
+        write_at(dir.path(), "x.bfsnap", 5);
+        assert_eq!(apply_retention(dir.path(), 1), ["x.bfsnap"]);
+    }
+
+    #[test]
+    fn many_scans_of_one_location_leave_the_snapshots_of_another() {
+        let dir = temp_dir();
+        write_of(dir.path(), "d-1.bfsnap", "D:", 1);
+        write_of(dir.path(), "d-2.bfsnap", "D:", 2);
+        for time in 3..8 {
+            write_at(dir.path(), &format!("c-{time}.bfsnap"), time);
+        }
+        let removed = apply_retention(dir.path(), 2);
+        assert_eq!(removed, ["c-5.bfsnap", "c-4.bfsnap", "c-3.bfsnap"]);
+        assert_eq!(
+            ids_in(dir.path()),
+            ["c-7.bfsnap", "c-6.bfsnap", "d-2.bfsnap", "d-1.bfsnap"]
+        );
+    }
+
+    #[test]
+    fn a_great_many_locations_do_not_fill_the_disk() {
+        let dir = temp_dir();
+        let places = MAX_FULL_LOCATIONS as i64 + 3;
+        for time in 0..places {
+            let name = format!("f-{time}.bfsnap");
+            write_of(dir.path(), &name, &format!("/folder {time}"), time);
+        }
+        let removed = apply_retention(dir.path(), 1);
+        assert_eq!(removed, ["f-2.bfsnap", "f-1.bfsnap", "f-0.bfsnap"]);
+        assert_eq!(ids_in(dir.path()).len(), MAX_FULL_LOCATIONS);
     }
 
     #[test]
@@ -512,16 +668,101 @@ mod tests {
             auto.join("ancient-1.bfsnap")
         })
         .unwrap();
-        save_into(&auto, &tiny_tree(), "C:", 1).unwrap();
-        let listed = list_dir(&auto);
-        assert_eq!(listed.len(), 1);
-        assert_ne!(listed[0].id, "ancient-1.bfsnap");
-        assert_eq!(listed[0].label, "C:");
+        save_into(&auto, finished(1_700_000_000_123), 1).unwrap();
+        let log = scan_log::load(&log_path(&auto)).unwrap();
+        assert_eq!(
+            scan_log::latest(&log, "C:").map(ScanRecord::items),
+            Some(50)
+        );
+        assert_eq!(ids_in(&auto), ["C-20231114-221320.bfsnap"]);
+        assert_eq!(list_dir(&auto)[0].label, "C:");
         let names: Vec<String> = std::fs::read_dir(&auto)
             .unwrap()
             .map(|e| e.unwrap().file_name().to_string_lossy().into_owned())
             .collect();
         assert!(names.iter().all(|n| !n.ends_with(".tmp")), "{names:?}");
+    }
+
+    #[test]
+    fn a_scan_is_remembered_longer_than_its_snapshot() {
+        let dir = temp_dir();
+        let auto = dir.path().join("auto");
+        for time in [1_000, 2_000, 3_000] {
+            save_into(&auto, finished(time), 2).unwrap();
+        }
+        let known = |time, snapshot: Option<&str>| PastScan {
+            target: "C:".into(),
+            finished_unix_ms: time,
+            bytes: Some(10),
+            method: Some(ScanMethod::Walk),
+            snapshot: snapshot.map(str::to_owned),
+        };
+        assert_eq!(
+            past_scans(&auto),
+            [
+                known(3_000, Some("C-19700101-000003.bfsnap")),
+                known(2_000, Some("C-19700101-000002.bfsnap")),
+                known(1_000, None),
+            ]
+        );
+    }
+
+    #[test]
+    fn a_single_scan_or_the_whole_history_of_a_place_can_be_forgotten() {
+        let dir = temp_dir();
+        let auto = dir.path().join("auto");
+        for time in [1_000, 2_000, 3_000] {
+            save_into(&auto, finished(time), 2).unwrap();
+        }
+        let other = FinishedScan {
+            target: "D:".into(),
+            ..finished(4_000)
+        };
+        save_into(&auto, other, 2).unwrap();
+        std::fs::write(auto.join("notes.txt"), "not a snapshot").unwrap();
+        let known = || -> Vec<_> {
+            let scans = past_scans(&auto).into_iter();
+            scans.map(|s| (s.target, s.finished_unix_ms)).collect()
+        };
+
+        forget_scans(&auto, "C:", Some(3_000)).unwrap();
+        assert_eq!(
+            known(),
+            [
+                ("D:".to_owned(), 4_000),
+                ("C:".to_owned(), 2_000),
+                ("C:".to_owned(), 1_000)
+            ]
+        );
+        // One that has no snapshot any more
+        forget_scans(&auto, "C:", Some(1_000)).unwrap();
+        assert_eq!(known().len(), 2);
+        forget_scans(&auto, "C:", None).unwrap();
+        assert_eq!(known(), [("D:".to_owned(), 4_000)]);
+        assert_eq!(ids_in(&auto), ["D-19700101-000004.bfsnap"]);
+        assert!(auto.join("notes.txt").exists());
+        // A place that nobody has scanned, or whose history is gone
+        forget_scans(&auto, "C:", None).unwrap();
+        forget_scans(&dir.path().join("none"), "C:", None).unwrap();
+    }
+
+    #[test]
+    fn sizes_of_older_snapshots_are_read_once() {
+        let dir = temp_dir();
+        let auto = dir.path().join("auto");
+        std::fs::create_dir_all(&auto).unwrap();
+        write_at(&auto, "old-1.bfsnap", 100);
+        write_at(&auto, "old-2.bfsnap", 200);
+        // The header is sound, what follows is not.
+        let bytes = std::fs::read(auto.join("old-1.bfsnap")).unwrap();
+        std::fs::write(auto.join("cut-3.bfsnap"), &bytes[..bytes.len() - 1]).unwrap();
+        let sizes = || -> Vec<_> { past_scans(&auto).iter().map(|s| s.bytes).collect() };
+        assert_eq!(sizes(), [None, None, None]);
+        assert!(add_missing_sizes(&auto));
+        assert_eq!(sizes(), [Some(10), Some(10), None]);
+        // Nothing new to learn.
+        assert!(!add_missing_sizes(&auto));
+        assert_eq!(list_dir(&auto).len(), 3);
     }
 
     #[test]
@@ -551,15 +792,6 @@ mod tests {
     }
 
     #[test]
-    fn a_scan_that_is_running_blocks_opening_but_a_cancelled_one_does_not() {
-        let token = CancelToken::new();
-        assert!(refuse_while_scanning(false, None).is_ok());
-        assert!(refuse_while_scanning(true, Some(&token)).is_err());
-        token.cancel();
-        assert!(refuse_while_scanning(true, Some(&token)).is_ok());
-    }
-
-    #[test]
     fn snapshot_results_refuse_trashing_but_live_results_do_not() {
         use crate::commands::SNAPSHOT_READ_ONLY;
         let state = AppState::default();
@@ -569,6 +801,8 @@ mod tests {
                 tree: Arc::new(tiny_tree()),
                 target: "C:".into(),
                 source,
+                taken_unix_ms: 0,
+                real_root: None,
             });
             state.scan.lock().unwrap().id = 3;
         };
@@ -577,12 +811,12 @@ mod tests {
             current_source(&state),
             Ok(Source::Snapshot { created_unix_ms: 9 })
         );
-        let denied = crate::commands::trash_target_live(&state, 3, 1);
+        let denied = crate::trash_target::trash_target_live(&state, 3, 1);
         assert_eq!(denied, Err(SNAPSHOT_READ_ONLY.to_owned()));
         set(Source::Live);
         // Live results get past the guard (the path itself may still be refused).
         assert_ne!(
-            crate::commands::trash_target_live(&state, 3, 1),
+            crate::trash_target::trash_target_live(&state, 3, 1),
             Err(SNAPSHOT_READ_ONLY.to_owned())
         );
     }

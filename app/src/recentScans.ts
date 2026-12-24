@@ -1,4 +1,7 @@
-/** Recently finished scans, kept in localStorage so the sidebar can rescan them in one click. */
+/**
+ * The last scan of every location, kept in localStorage: it is known here before the back end has
+ * saved it, and also when no snapshots are kept.
+ */
 
 export interface RecentScan {
   /** Exactly what was passed to `startScan`: "C:" or a folder path. */
@@ -23,6 +26,15 @@ export function addRecentScan(list: readonly RecentScan[], entry: RecentScan): R
     0,
     MAX_RECENT_SCANS,
   );
+}
+
+/** Older versions noted the time a moment after the scan had finished. */
+export const isSameMoment = (a: number, b: number): boolean => Math.abs(a - b) < 60_000;
+
+/** `list` without the scan of `target`, if it finished at `time` or that does not matter. */
+export function withoutRecentScan(list: readonly RecentScan[], target: string, time: number | null): RecentScan[] {
+  return list.filter((item) =>
+    !sameTarget(item.target, target) || (time !== null && !isSameMoment(item.finishedAt, time)));
 }
 
 function isRecentScan(value: unknown): value is RecentScan {

@@ -91,6 +91,17 @@ impl Tree {
         self.flags[id.idx()]
     }
 
+    /// Whether the node is a symlink or a junction. Scans record those without a size and
+    /// without what they lead to. The files and folders of a cloud service and compressed
+    /// system files are reparse points as well, but no links.
+    pub fn is_link(&self, id: NodeId) -> bool {
+        let flags = self.flags(id);
+        flags.contains(NodeFlags::REPARSE)
+            && !flags.contains(NodeFlags::CLOUD)
+            && self.first_child[id.idx()] == NONE
+            && self.total(id).size == 0
+    }
+
     /// Modification time of the node as a Windows FILETIME.
     pub fn mtime(&self, id: NodeId) -> i64 {
         self.mtime[id.idx()]
@@ -109,16 +120,23 @@ impl Tree {
         }
     }
 
-    /// Full path joined with `\`; the root contributes just its name (`C:`).
-    pub fn path_of(&self, id: NodeId) -> String {
+    /// Full path joined with `separator`; the root contributes just its name (`C:` or `/`).
+    /// For display: it may name an entry that no path leads to.
+    pub fn path_of(&self, id: NodeId, separator: char) -> String {
         let mut parts = Vec::new();
         let mut cur = Some(id);
         while let Some(n) = cur {
             parts.push(self.name(n));
             cur = self.parent(n);
         }
-        parts.reverse();
-        parts.join("\\")
+        let mut path = String::new();
+        for part in parts.into_iter().rev() {
+            if !path.is_empty() && !path.ends_with(separator) {
+                path.push(separator);
+            }
+            path.push_str(part);
+        }
+        path
     }
 
     /// Direct children in insertion order.

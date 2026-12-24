@@ -74,6 +74,23 @@ fn category_of_maps_extensions_case_insensitively_and_honours_system_flag() {
 }
 
 #[test]
+fn pictures_from_a_camera_and_recordings_are_no_unknown_files() {
+    let none = NodeFlags::empty();
+    let raw = "arw cr2 cr3 dng nef orf pef raf raw rw2 srw";
+    for ext in raw
+        .split(' ')
+        .chain(["heic", "heif", "avif", "jxl", "aiff"])
+    {
+        let name = format!("DSC0042.{}", ext.to_uppercase());
+        assert_eq!(category_of(&name, none), FileCategory::Media, "{name}");
+    }
+    for ext in ["m2ts", "mxf", "ogv", "vob"] {
+        let name = format!("clip.{ext}");
+        assert_eq!(category_of(&name, none), FileCategory::Video, "{name}");
+    }
+}
+
+#[test]
 fn category_u8_round_trips_and_rejects_unknown_values() {
     for c in FileCategory::ALL {
         assert_eq!(FileCategory::from_u8(c.as_u8()), Some(c));
@@ -162,31 +179,31 @@ fn file_filter_matches_category_and_restricts_to_subtree() {
         category: Some(FileCategory::Video),
         ..Default::default()
     };
-    assert_eq!(t.largest_files(&by_cat, 10).total, 2);
+    assert_eq!(t.search(&by_cat, 10).total, 2);
 
     let docs = find(&t, "docs");
     let scoped = FileFilter {
         under: Some(docs.0),
         ..Default::default()
     };
-    let found = t.largest_files(&scoped, 10);
+    let found = t.search(&scoped, 10);
     let (n, ids) = (found.total, found.ids);
     assert_eq!(n, 4);
-    assert!(ids.iter().all(|&i| t.path_of(i).contains("docs")));
+    assert!(ids.iter().all(|&i| t.path_of(i, '/').contains("docs")));
 
     let both = FileFilter {
         under: Some(docs.0),
         category: Some(FileCategory::Archive),
         ..Default::default()
     };
-    assert_eq!(t.largest_files(&both, 10).total, 1);
+    assert_eq!(t.search(&both, 10).total, 1);
 
     let outside = FileFilter {
         under: Some(docs.0),
         category: Some(FileCategory::Video),
         ..Default::default()
     };
-    assert_eq!(t.largest_files(&outside, 10), Default::default());
+    assert_eq!(t.search(&outside, 10), Default::default());
 }
 
 #[test]
@@ -199,7 +216,7 @@ fn file_filter_under_removed_or_unknown_node_is_empty() {
             under: Some(under),
             ..Default::default()
         };
-        assert_eq!(t.largest_files(&f, 10), Default::default());
+        assert_eq!(t.search(&f, 10), Default::default());
     }
 }
 

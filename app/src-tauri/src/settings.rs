@@ -50,13 +50,15 @@ pub enum MapPalette {
     HighContrast,
 }
 
-/// How the disk map colors tiles (`depth` = by folder, `category` = by file type).
+/// How the disk map colors tiles (`depth` = by folder, `category` = by file type, `age` = by the
+/// time since the last change).
 #[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq, Eq, Default)]
 #[serde(rename_all = "snake_case")]
 pub enum MapColorMode {
     #[default]
     Depth,
     Category,
+    Age,
 }
 
 /// Row height and spacing density.
@@ -277,24 +279,62 @@ impl Settings {
     }
 }
 
-/// Reads settings from `path`; a missing or corrupt file gives the defaults.
+/// What was found in the settings file.
+#[derive(Serialize, Clone, Debug, Default, PartialEq, Eq)]
+pub struct LoadedSettings {
+    pub settings: Settings,
+    /// The file holds no settings any more, so `settings` are the defaults, except that they
+    /// keep as many snapshots as possible.
+    pub damaged: bool,
+}
+
+/// Reads settings from `path`. A missing file gives the defaults, and so does a damaged one. A
+/// file that cannot be read is an error, so that nobody takes the defaults for the user's choice.
 /// Loaded settings are sanitized so a hand-edited file cannot exceed the configured caps.
-pub fn load(path: &Path) -> Settings {
-    let text = match std::fs::read_to_string(path) {
-        Ok(text) => text,
+pub fn load(path: &Path) -> io::Result<LoadedSettings> {
+    let bytes = match read_patiently(path) {
+        Ok(bytes) => bytes,
+        Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(LoadedSettings::default()),
         Err(e) => {
-            if e.kind() != io::ErrorKind::NotFound {
-                tracing::warn!("cannot read settings {}: {e}", path.display());
-            }
-            return Settings::default();
+            tracing::warn!("cannot read settings {}: {e}", path.display());
+            return Err(e);
         }
     };
-    serde_json::from_str::<Settings>(&text)
-        .unwrap_or_else(|e| {
-            tracing::warn!("corrupt settings {}, using defaults: {e}", path.display());
-            Settings::default()
-        })
-        .sanitized()
+    // Some text editors put a byte order mark in front.
+    let json = bytes.strip_prefix(b"\xef\xbb\xbf").unwrap_or(&bytes);
+    Ok(match serde_json::from_slice::<Settings>(json) {
+        Ok(settings) => LoadedSettings {
+            settings: settings.sanitized(),
+            damaged: false,
+        },
+        Err(e) => {
+            tracing::warn!("damaged settings {}, using defaults: {e}", path.display());
+            // How many snapshots to keep is lost as well. The default could be less than that,
+            // and the next scan would delete the others for good.
+            let settings = Settings {
+                auto_snapshot_keep: MAX_AUTO_SNAPSHOT_KEEP,
+                ..Settings::default()
+            };
+            LoadedSettings {
+                settings,
+                damaged: true,
+            }
+        }
+    })
+}
+
+/// Reads a file, trying again for a moment: virus scanners and sync programs hold files briefly.
+fn read_patiently(path: &Path) -> io::Result<Vec<u8>> {
+    let mut tries = 0;
+    loop {
+        match std::fs::read(path) {
+            Err(e) if e.kind() != io::ErrorKind::NotFound && tries < 2 => {
+                tries += 1;
+                std::thread::sleep(std::time::Duration::from_millis(50));
+            }
+            outcome => return outcome,
+        }
+    }
 }
 
 /// Creates a uniquely named sibling temp file with `create_new(true)` so pre-existing
@@ -303,9 +343,7 @@ pub(crate) fn create_unique_temp(path: &Path) -> io::Result<(PathBuf, File)> {
     let pid = std::process::id();
     for _ in 0..128 {
         let seq = TEMP_COUNTER.fetch_add(1, Ordering::Relaxed);
-        let mut tmp_name = path.as_os_str().to_owned();
-        tmp_name.push(format!(".{pid}.{seq}.tmp"));
-        let tmp = PathBuf::from(tmp_name);
+        let tmp = with_suffix(path, &format!(".{pid}.{seq}.tmp"));
         match OpenOptions::new().write(true).create_new(true).open(&tmp) {
             Ok(file) => return Ok((tmp, file)),
             Err(e) if e.kind() == io::ErrorKind::AlreadyExists => continue,
@@ -321,21 +359,39 @@ pub(crate) fn create_unique_temp(path: &Path) -> io::Result<(PathBuf, File)> {
 /// Writes settings to `path`, creating the parent folder if needed. The data goes to a
 /// unique temporary file created with `create_new` first and is renamed over `path`, so a
 /// crash cannot leave a half-written file and a pre-existing `.tmp` link cannot be followed.
+/// A damaged file is kept beside as `settings.json.bad`; one that cannot be read stays.
 pub fn save(path: &Path, s: &Settings) -> io::Result<()> {
     if let Some(dir) = path.parent() {
         std::fs::create_dir_all(dir)?;
     }
+    let damaged = load(path)?.damaged;
     let text = serde_json::to_string_pretty(s).map_err(io::Error::other)?;
     let (tmp, mut file) = create_unique_temp(path)?;
-    let write_res = file.write_all(text.as_bytes()).and_then(|()| file.flush());
+    // On the disk before the rename: after a power cut the file would be there, but empty.
+    let write_res = file
+        .write_all(text.as_bytes())
+        .and_then(|()| file.sync_all());
     drop(file);
     if let Err(e) = write_res {
         let _ = std::fs::remove_file(&tmp);
         return Err(e);
     }
-    std::fs::rename(&tmp, path).inspect_err(|_| {
-        let _ = std::fs::remove_file(&tmp);
-    })
+    let set_aside = if damaged {
+        std::fs::rename(path, with_suffix(path, ".bad"))
+    } else {
+        Ok(())
+    };
+    set_aside
+        .and_then(|()| std::fs::rename(&tmp, path))
+        .inspect_err(|_| {
+            let _ = std::fs::remove_file(&tmp);
+        })
+}
+
+fn with_suffix(path: &Path, suffix: &str) -> PathBuf {
+    let mut name = path.as_os_str().to_owned();
+    name.push(suffix);
+    PathBuf::from(name)
 }
 
 /// Platform configuration base, or `None` when the configured location is not absolute.
@@ -362,8 +418,8 @@ pub fn settings_path() -> Option<PathBuf> {
 }
 
 /// Loads the settings from the default path, or the defaults when there is none.
-pub fn load_default_path() -> Settings {
-    settings_path().map_or_else(Settings::default, |p| load(&p))
+pub fn load_default_path() -> io::Result<LoadedSettings> {
+    settings_path().map_or_else(|| Ok(LoadedSettings::default()), |p| load(&p))
 }
 
 /// Saves the settings to the default path. Fails when `APPDATA` is not set.
@@ -392,18 +448,80 @@ mod tests {
         }
     }
 
-    #[test]
-    fn missing_file_gives_defaults() {
-        let dir = temp_dir();
-        assert_eq!(load(&dir.path().join("nope.json")), Settings::default());
+    /// The settings of a file that can be read and is not damaged.
+    fn sound(path: &Path) -> Settings {
+        let loaded = load(path).unwrap();
+        assert!(!loaded.damaged);
+        loaded.settings
     }
 
     #[test]
-    fn corrupt_file_gives_defaults() {
+    fn missing_file_gives_defaults() {
+        let dir = temp_dir();
+        assert_eq!(sound(&dir.path().join("nope.json")), Settings::default());
+    }
+
+    #[test]
+    fn damaged_file_gives_defaults_that_cost_no_snapshots_and_says_so() {
         let dir = temp_dir();
         let path = dir.path().join("settings.json");
-        std::fs::write(&path, "{garbage").unwrap();
-        assert_eq!(load(&path), Settings::default());
+        let safe = Settings {
+            auto_snapshot_keep: MAX_AUTO_SNAPSHOT_KEEP,
+            ..Settings::default()
+        };
+        let broken: [&[u8]; 4] = [b"{garbage", b"", &[0; 40], b"\xff\xfe{\0}\0"];
+        for bytes in broken {
+            std::fs::write(&path, bytes).unwrap();
+            let loaded = load(&path).unwrap();
+            assert!(loaded.damaged, "{bytes:?}");
+            assert_eq!(loaded.settings, safe);
+            // Reading changes nothing.
+            assert_eq!(std::fs::read(&path).unwrap(), bytes);
+        }
+    }
+
+    #[test]
+    fn unreadable_file_is_an_error_and_not_the_defaults() {
+        let dir = temp_dir();
+        let path = dir.path().join("settings.json");
+        std::fs::create_dir(&path).unwrap();
+        assert!(load(&path).is_err());
+    }
+
+    #[test]
+    fn nothing_is_saved_over_a_file_that_cannot_be_read() {
+        let dir = temp_dir();
+        let path = dir.path().join("settings.json");
+        std::fs::create_dir(&path).unwrap();
+        assert!(save(&path, &Settings::default()).is_err());
+        assert!(path.is_dir());
+        assert_eq!(std::fs::read_dir(dir.path()).unwrap().count(), 1);
+    }
+
+    #[test]
+    fn saving_over_a_damaged_file_keeps_it_aside() {
+        let dir = temp_dir();
+        let path = dir.path().join("settings.json");
+        std::fs::write(&path, r#"{"exclusions": ["Archive"],"#).unwrap();
+        let chosen = Settings {
+            ui_scale: 110,
+            ..Settings::default()
+        };
+        save(&path, &chosen).unwrap();
+        assert_eq!(sound(&path), chosen);
+        let kept = std::fs::read_to_string(dir.path().join("settings.json.bad")).unwrap();
+        assert_eq!(kept, r#"{"exclusions": ["Archive"],"#);
+        // A sound file is simply replaced.
+        save(&path, &Settings::default()).unwrap();
+        assert_eq!(std::fs::read_dir(dir.path()).unwrap().count(), 2);
+    }
+
+    #[test]
+    fn a_file_saved_by_a_text_editor_with_a_byte_order_mark_is_read() {
+        let dir = temp_dir();
+        let path = dir.path().join("settings.json");
+        std::fs::write(&path, "\u{feff}{\"always_elevated\": true}").unwrap();
+        assert!(sound(&path).always_elevated);
     }
 
     #[test]
@@ -411,7 +529,7 @@ mod tests {
         let dir = temp_dir();
         let path = dir.path().join("settings.json");
         std::fs::write(&path, "{}").unwrap();
-        assert_eq!(load(&path), Settings::default());
+        assert_eq!(sound(&path), Settings::default());
     }
 
     #[test]
@@ -431,7 +549,7 @@ mod tests {
         let dir = temp_dir();
         let path = dir.path().join("settings.json");
         std::fs::write(&path, r#"{"always_elevated": true}"#).unwrap();
-        let s = load(&path);
+        let s = sound(&path);
         assert!(s.always_elevated);
         assert!(s.exclusions.is_empty());
     }
@@ -464,7 +582,7 @@ mod tests {
             accent: AccentPreference::Copper,
             background: BackgroundPreference::Carbon,
             map_palette: MapPalette::HighContrast,
-            map_color_mode: MapColorMode::Category,
+            map_color_mode: MapColorMode::Age,
             density: Density::Compact,
             ui_scale: 110,
             reduce_motion: ReduceMotion::On,
@@ -477,13 +595,14 @@ mod tests {
             confirm_before_trash: false,
         };
         save(&path, &s).unwrap();
-        assert_eq!(load(&path), s);
+        assert_eq!(sound(&path), s);
         let text = std::fs::read_to_string(&path).unwrap();
         assert!(text.contains("\"always_elevated\""), "{text}");
         assert!(
             text.contains("\"map_palette\": \"high_contrast\""),
             "{text}"
         );
+        assert!(text.contains("\"map_color_mode\": \"age\""), "{text}");
         assert!(text.contains("\"ui_scale\": 110"), "{text}");
     }
 
@@ -496,7 +615,7 @@ mod tests {
             r#"{"always_elevated": true, "exclusions": ["*.tmp"], "auto_snapshot_keep": 15}"#,
         )
         .unwrap();
-        let loaded = load(&path);
+        let loaded = sound(&path);
         assert_eq!(
             loaded,
             Settings {
@@ -577,7 +696,7 @@ mod tests {
             "confirm_before_trash": 0
         });
         std::fs::write(&path, raw.to_string()).unwrap();
-        let loaded = load(&path);
+        let loaded = sound(&path);
         assert!(loaded.always_elevated);
         assert_eq!(loaded.exclusions, vec!["node_modules", ".git"]);
         assert_eq!(loaded.theme, ThemePreference::Dark);
@@ -605,7 +724,7 @@ mod tests {
             "auto_snapshot_keep": 999999
         });
         std::fs::write(&path, raw.to_string()).unwrap();
-        let loaded = load(&path);
+        let loaded = sound(&path);
         assert_eq!(loaded.ui_scale, 90);
         assert_eq!(loaded.overview_refresh_secs, 5);
         assert_eq!(loaded.auto_snapshot_keep, 50);
@@ -616,7 +735,7 @@ mod tests {
             "auto_snapshot_keep": 2.5
         });
         std::fs::write(&path, raw2.to_string()).unwrap();
-        let loaded2 = load(&path);
+        let loaded2 = sound(&path);
         assert_eq!(loaded2.ui_scale, 125);
         assert_eq!(loaded2.overview_refresh_secs, 1);
         assert_eq!(loaded2.auto_snapshot_keep, 10);
@@ -627,11 +746,11 @@ mod tests {
         let dir = temp_dir();
         let path = dir.path().join("settings.json");
         std::fs::write(&path, r#"{"always_elevated": true}"#).unwrap();
-        assert_eq!(load(&path).auto_snapshot_keep, 10);
+        assert_eq!(sound(&path).auto_snapshot_keep, 10);
         std::fs::write(&path, "{}").unwrap();
-        assert_eq!(load(&path).auto_snapshot_keep, 10);
+        assert_eq!(sound(&path).auto_snapshot_keep, 10);
         std::fs::write(&path, r#"{"auto_snapshot_keep": 0}"#).unwrap();
-        assert_eq!(load(&path).auto_snapshot_keep, 0);
+        assert_eq!(sound(&path).auto_snapshot_keep, 0);
         let big = Settings {
             auto_snapshot_keep: 200,
             ..Settings::default()
@@ -650,7 +769,7 @@ mod tests {
             "auto_snapshot_keep": 250,
         });
         std::fs::write(&path, raw.to_string()).unwrap();
-        let loaded = load(&path);
+        let loaded = sound(&path);
         assert_eq!(loaded.auto_snapshot_keep, MAX_AUTO_SNAPSHOT_KEEP);
         assert_eq!(loaded.exclusions.len(), 200);
         assert_eq!(loaded.exclusions[0], "p0");

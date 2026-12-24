@@ -1,15 +1,19 @@
 //! Volume listing and cluster-size lookup through the Win32 API.
 #![allow(unsafe_code)]
 
+use std::borrow::Cow;
+use std::ffi::OsString;
 use std::os::windows::ffi::OsStrExt;
-use std::path::Path;
+use std::path::{Component, Path, PathBuf, Prefix};
 
 use serde::Serialize;
 use windows::Win32::Storage::FileSystem::{
-    GetDiskFreeSpaceExW, GetDiskFreeSpaceW, GetLogicalDrives, GetVolumeInformationW,
-    GetVolumePathNameW,
+    GetCompressedFileSizeW, GetDiskFreeSpaceExW, GetDiskFreeSpaceW, GetLogicalDrives,
+    GetVolumeInformationW, GetVolumePathNameW, INVALID_FILE_SIZE,
 };
 use windows::core::PCWSTR;
+
+use crate::ScanRoot;
 
 /// Cluster size assumed when the real one cannot be queried.
 const DEFAULT_CLUSTER: u64 = 4096;
@@ -82,6 +86,16 @@ fn query_volume(letter: char) -> Option<VolumeSummary> {
     })
 }
 
+/// Bytes in use on the volume that `root` is; `None` for a folder.
+pub(crate) fn used_space(root: &ScanRoot) -> Option<u64> {
+    match root {
+        ScanRoot::Volume(letter) => {
+            query_volume(*letter).map(|volume| volume.total.saturating_sub(volume.free))
+        }
+        ScanRoot::Folder(_) => None,
+    }
+}
+
 /// File-system name of drive `letter` (e.g. `NTFS`), or `None` if it cannot be queried.
 pub(crate) fn filesystem_name(letter: char) -> Option<String> {
     if !letter.is_ascii_alphabetic() {
@@ -127,8 +141,58 @@ fn query_cluster_size(path: &Path) -> Option<u64> {
     (cluster > 0).then_some(cluster)
 }
 
+/// The bytes that the compressed or sparse file at `path` takes up on its volume; of any other
+/// file the length. `None` when Windows does not tell.
+pub(crate) fn stored_size(path: &Path) -> Option<u64> {
+    let path = beyond_260(path);
+    let wide: Vec<u16> = path.as_os_str().encode_wide().chain([0]).collect();
+    let mut high = 0u32;
+    // SAFETY: `wide` is NUL-terminated and outlives the call; `high` is a valid out-parameter.
+    let low = unsafe { GetCompressedFileSizeW(PCWSTR(wide.as_ptr()), Some(&mut high)) };
+    // Whole clusters never add up to a number that ends like this one.
+    (low != INVALID_FILE_SIZE).then(|| u64::from(high) << 32 | u64::from(low))
+}
+
+/// `path` in the form that has no limit of 260 characters, if it is a long one on a drive.
+/// `std::fs` does the same with the paths that it is given.
+fn beyond_260(path: &Path) -> Cow<'_, Path> {
+    let on_a_drive = path.components().next().is_some_and(
+        |first| matches!(first, Component::Prefix(p) if matches!(p.kind(), Prefix::Disk(_))),
+    );
+    if !on_a_drive || path.as_os_str().len() < 240 {
+        return Cow::Borrowed(path);
+    }
+    // Windows takes this form as it is, so it must not hold a `/`, which the components do not.
+    let mut long = OsString::from(r"\\?\");
+    long.push(path.components().collect::<PathBuf>());
+    Cow::Owned(long.into())
+}
+
 /// Converts a NUL-terminated UTF-16 buffer to a `String`.
 fn from_wide(buf: &[u16]) -> String {
     let len = buf.iter().position(|&c| c == 0).unwrap_or(buf.len());
     String::from_utf16_lossy(&buf[..len])
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_stored_size_is_found_at_any_depth() {
+        let dir = tempfile::tempdir().unwrap();
+        // Far beyond the 260 characters that a plain path may have.
+        let mut deep = dir.path().to_path_buf();
+        for _ in 0..6 {
+            deep.push("a folder with a rather long name that adds up");
+        }
+        std::fs::create_dir_all(&deep).unwrap();
+        for folder in [dir.path(), &deep] {
+            let file = folder.join("file.bin");
+            std::fs::write(&file, [1u8; 5000]).unwrap();
+            // What is stored of a plain file is all of it.
+            assert_eq!(stored_size(&file), Some(5000), "{}", file.display());
+            assert_eq!(stored_size(&folder.join("missing")), None);
+        }
+    }
 }

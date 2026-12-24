@@ -2,11 +2,11 @@ import { useEffect, useState } from 'react';
 import { isTauri } from '@tauri-apps/api/core';
 import { getCurrentWindow } from '@tauri-apps/api/window';
 import { useAppStore } from '../store';
+import { strings } from '../strings';
 import { Copy, Icon, Minus, Square, X } from './Icon';
 
-function reportError(error: unknown) {
-  useAppStore.setState({ errorTitle: 'Window control unavailable', error: String(error) });
-}
+const reportError = (error: unknown) =>
+  useAppStore.getState().reportProblem(strings.windowControlFailed, error);
 
 export function WindowControls() {
   const [maximized, setMaximized] = useState(false);
@@ -35,10 +35,10 @@ export function WindowControls() {
     };
   }, []);
 
-  const toggleLabel = maximized ? 'Restore window' : 'Maximize window';
+  const toggleLabel = maximized ? strings.windowRestore : strings.windowMaximize;
   return (
-    <div className="caption-buttons" role="group" aria-label="Window controls">
-      <button type="button" disabled={!isTauri()} aria-label="Minimize window" title="Minimize window"
+    <div className="caption-buttons" role="group" aria-label={strings.windowControls}>
+      <button type="button" disabled={!isTauri()} aria-label={strings.windowMinimize} title={strings.windowMinimize}
         onClick={() => void getCurrentWindow().minimize().catch(reportError)}>
         <Icon icon={Minus} />
       </button>
@@ -46,7 +46,8 @@ export function WindowControls() {
         onClick={() => void getCurrentWindow().toggleMaximize().catch(reportError)}>
         {maximized ? <Icon icon={Copy} /> : <Icon icon={Square} />}
       </button>
-      <button type="button" disabled={!isTauri()} className="caption-close" aria-label="Close window" title="Close window"
+      <button type="button" disabled={!isTauri()} className="caption-close"
+        aria-label={strings.windowClose} title={strings.windowClose}
         onClick={() => void getCurrentWindow().close().catch(reportError)}>
         <Icon icon={X} />
       </button>

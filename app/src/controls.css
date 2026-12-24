@@ -1,4 +1,4 @@
-/* Buttons, toolbar inputs, chips, toast and settings dialog. */
+/* Buttons, toolbar inputs, chips, messages and settings. */
 
 /* Controls */
 
@@ -16,6 +16,7 @@ input[type="checkbox"]:disabled {
 }
 
 .btn {
+  position: relative;
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -62,7 +63,6 @@ input[type="checkbox"]:disabled {
   background: var(--accent);
   color: var(--on-accent);
   box-shadow: none;
-  transform: none;
 }
 .btn.primary:focus-visible {
   outline: 2px solid var(--focus-ring);
@@ -78,9 +78,25 @@ input[type="checkbox"]:disabled {
   background: var(--hover);
   border-color: color-mix(in srgb, var(--danger) 65%, transparent);
 }
-.btn:disabled {
+.btn:disabled,
+.btn[aria-disabled="true"] {
   opacity: 0.45;
   box-shadow: none;
+}
+
+/* Thin bar for work with a known end */
+.progress-track {
+  height: 4px;
+  overflow: hidden;
+  border-radius: var(--radius-sm);
+  background: var(--bar-track);
+}
+.progress-fill {
+  display: block;
+  height: 100%;
+  background: var(--text);
+  transform-origin: left;
+  transition: transform var(--ease-ui);
 }
 
 /* Search and toolbar controls */
@@ -92,7 +108,7 @@ input[type="checkbox"]:disabled {
   flex: 1 1 220px;
   min-width: 160px;
   height: 32px;
-  padding: 0 8px 0 12px;
+  padding: 0 3px 0 12px;
   border: 1px solid var(--border);
   border-radius: var(--radius);
   background: var(--surface-raised);
@@ -132,8 +148,8 @@ input[type="checkbox"]:disabled {
   display: inline-grid;
   place-items: center;
   flex: none;
-  width: 20px;
-  height: 20px;
+  width: 24px;
+  height: 24px;
   padding: 0;
   border: 0;
   border-radius: var(--radius-sm);
@@ -152,7 +168,7 @@ input[type="checkbox"]:disabled {
   flex: 0 1 116px;
   min-width: 88px;
   height: 32px;
-  padding: 0 8px 0 12px;
+  padding: 0 3px 0 12px;
   border: 1px solid var(--border);
   border-radius: var(--radius);
   background: var(--surface-raised);
@@ -188,9 +204,18 @@ input[type="checkbox"]:disabled {
   color: var(--text-3);
 }
 
+.select-field { position: relative; display: inline-flex; }
+.select-field > svg {
+  position: absolute;
+  inset: 0 12px 0 auto;
+  margin: auto 0;
+  color: var(--text-3);
+  pointer-events: none;
+}
 .swift-select {
+  appearance: none;
   height: 32px;
-  padding: 0 12px;
+  padding: 0 36px 0 12px;
   border: 1px solid var(--border);
   border-radius: var(--radius);
   background: var(--surface-raised);
@@ -209,13 +234,8 @@ input[type="checkbox"]:disabled {
   outline-offset: 2px;
 }
 
-.chip-row {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-  padding: 8px 0 0;
-}
 .chip {
+  position: relative;
   display: inline-flex;
   align-items: center;
   gap: 8px;
@@ -233,7 +253,8 @@ input[type="checkbox"]:disabled {
   transition:
     background-color var(--ease-ui),
     color var(--ease-ui),
-    border-color var(--ease-ui);
+    border-color var(--ease-ui),
+    transform var(--ease-ui);
 }
 .chip:hover {
   background: var(--hover);
@@ -244,14 +265,24 @@ input[type="checkbox"]:disabled {
   border-color: var(--border-strong);
   background: var(--surface);
   color: var(--text);
-  font-weight: 500;
 }
+/* A filter that is set leaves something out, which has to be seen. */
+.chip[data-set],
+.swift-select[data-set] {
+  border-color: transparent;
+  background: var(--accent);
+  color: var(--on-accent);
+}
+.chip[data-set]:hover,
+.swift-select[data-set]:hover { background: var(--accent-hover); }
+.swift-select[data-set] + svg { color: var(--on-accent); }
 .chip:focus-visible {
   outline: 2px solid var(--focus-ring);
   outline-offset: 2px;
 }
 
 .icon-btn {
+  position: relative;
   display: inline-grid;
   place-items: center;
   width: 32px;
@@ -261,7 +292,11 @@ input[type="checkbox"]:disabled {
   border-radius: var(--radius);
   background: transparent;
   color: var(--text-2);
-  transition: background-color var(--ease-ui), color var(--ease-ui), opacity var(--ease-ui);
+  transition:
+    background-color var(--ease-ui),
+    color var(--ease-ui),
+    opacity var(--ease-fade),
+    transform var(--ease-ui);
 }
 .icon-btn svg {
   width: 16px;
@@ -274,8 +309,23 @@ input[type="checkbox"]:disabled {
 .icon-btn:active:not(:disabled) {
   background: var(--pressed);
 }
-.icon-btn:disabled {
+.icon-btn:disabled,
+.icon-btn[aria-disabled="true"] {
   opacity: 0.35;
+}
+.icon-btn[aria-disabled="true"]:is(:hover, :active) {
+  background: transparent;
+  color: var(--text-2);
+}
+
+:is(.btn, .icon-btn, .chip):active:not(:disabled, [aria-disabled="true"]) {
+  transform: var(--press);
+}
+/* A press at the very edge has to end on the button, too. */
+:is(.btn, .icon-btn, .chip):active::after {
+  content: '';
+  position: absolute;
+  inset: calc(-3% - 1px);
 }
 
 /* Redesigned toggle switch and numeric input */
@@ -367,46 +417,29 @@ optgroup {
   white-space: nowrap;
 }
 
-/* Error toast */
+/* A message under the top bar: what went wrong, or how to scan faster */
 
-.toast {
-  position: fixed;
-  right: 16px;
-  bottom: 44px;
-  display: flex;
-  align-items: flex-start;
-  gap: 12px;
-  max-width: 420px;
-  padding: 12px 12px 12px 16px;
-  border: 1px solid var(--border-strong);
-  border-radius: var(--radius-lg);
-  background: var(--surface);
-  box-shadow: var(--shadow);
-}
-.toast-icon {
-  flex: none;
-  margin-top: 1px;
-  color: var(--danger-text);
-}
-.toast-body {
-  display: flex;
-  flex-direction: column;
-  min-width: 0;
-  user-select: text;
-  overflow-wrap: anywhere;
-}
-
-/* Elevation hint bar, mode badge button and settings dialog */
-
-.elevation-bar {
+.message-bar {
   display: flex;
   align-items: center;
   gap: 12px;
-  padding: 8px 16px;
+  padding: 8px 16px 8px var(--pad-page);
   background: var(--surface-raised);
   border-bottom: 1px solid var(--border);
-  color: var(--text);
+  font-size: 0.8125rem;
 }
+.message-bar > p {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+  overflow-wrap: anywhere;
+  user-select: text;
+}
+.message-bar strong { font-weight: 500; }
+.message-mark { flex: none; color: var(--danger-text); }
+
+/* Mode badge button and settings */
+
 .badge-action {
   font: inherit;
   background: transparent;
@@ -430,10 +463,18 @@ optgroup {
 }
 
 .swift-search input::placeholder, .swift-ext-field input::placeholder { color: var(--raised-muted); }
-:root:not([data-reduced-motion="true"]) .toast,
-:root:not([data-reduced-motion="true"]) .action-notice,
-:root:not([data-reduced-motion="true"]) .context-menu,
-:root:not([data-reduced-motion="true"]) .modal {
-  animation: menu-enter 180ms var(--ease-curve);
+
+/* What comes up above the rest fades in; menus grow from where they were asked for. */
+.message-bar, .action-notice, .context-menu, .modal, .modal::backdrop, .drop-overlay {
+  transition: opacity var(--ease-fade), transform var(--ease-ui);
 }
-@keyframes menu-enter { from { opacity: 0; } }
+@starting-style {
+  .message-bar, .action-notice, .context-menu, .modal, .modal::backdrop, .drop-overlay { opacity: 0; }
+  .context-menu { transform: scale(0.97); }
+  .modal { transform: translateY(4px); }
+}
+/* A picture of what has closed, see `leaveFading` */
+.leaving {
+  transition: none;
+  pointer-events: none;
+}

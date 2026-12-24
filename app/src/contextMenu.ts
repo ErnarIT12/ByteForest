@@ -5,7 +5,11 @@ import { strings } from './strings';
 /** Gap kept between the menu and the window edge, CSS pixels. */
 export const MENU_MARGIN = 8;
 
-/** Top-left corner for a menu opened at (`x`, `y`), kept fully inside the viewport. */
+/**
+ * Top-left corner for a menu opened at (`x`, `y`), kept fully inside the viewport. `above` is
+ * the top of what opened it: a menu that does not fit below ends there and leaves it uncovered,
+ * so that the second press of a double click does not choose an entry.
+ */
 export function clampMenuPosition(
   x: number,
   y: number,
@@ -13,11 +17,16 @@ export function clampMenuPosition(
   height: number,
   viewWidth: number,
   viewHeight: number,
-  margin = MENU_MARGIN,
+  above?: number,
 ): { left: number; top: number } {
   const fit = (pos: number, size: number, view: number) =>
-    Math.max(margin, Math.min(pos, view - size - margin));
-  return { left: fit(x, width, viewWidth), top: fit(y, height, viewHeight) };
+    Math.max(MENU_MARGIN, Math.min(pos, view - size - MENU_MARGIN));
+  const fitsBelow = y + height + MENU_MARGIN <= viewHeight;
+  const fitsAbove = above !== undefined && above - height >= MENU_MARGIN;
+  return {
+    left: fit(x, width, viewWidth),
+    top: !fitsBelow && fitsAbove ? above - height : fit(y, height, viewHeight),
+  };
 }
 
 export type MenuKey = 'ArrowDown' | 'ArrowUp' | 'Home' | 'End';
@@ -45,6 +54,7 @@ export type MenuAction =
   | 'findDupes'
   | 'reveal'
   | 'copy'
+  | 'exportReport'
   | 'discardAdd'
   | 'discardRemove'
   | 'trash'
@@ -55,29 +65,50 @@ export type MenuAction =
   | 'snapshotRowCompare'
   | 'snapshotRowDelete';
 
-export type MenuEntry =
+export interface MenuItem<Action = MenuAction> {
+  type: 'item';
+  action: Action;
+  label: string;
+  disabled: boolean;
+  danger: boolean;
+  /** Tooltip; explains why an entry is disabled. */
+  title?: string;
+}
+
+export type MenuEntry<Action = MenuAction> =
   | { type: 'separator' }
-  | {
-      type: 'item';
-      action: MenuAction;
-      label: string;
-      disabled: boolean;
-      danger: boolean;
-      /** Tooltip; explains why an entry is disabled. */
-      title?: string;
-    };
+  /** A line of text that explains the entries above it. */
+  | { type: 'note'; text: string }
+  | MenuItem<Action>;
+
+/** What the entries for a node depend on besides the node itself. */
+export interface MenuOptions {
+  isMac: boolean;
+  isRoot: boolean;
+  /** Turns "Add to Discard Pile" into "Remove from Discard Pile". */
+  queued?: boolean;
+  /** A snapshot is shown. */
+  readOnly?: boolean;
+  scanning?: boolean;
+  /** The Discard Pile is being moved. */
+  moving?: boolean;
+}
 
 /**
- * The entries for one node. The root cannot be trashed or queued, so it gets neither entry.
- * `queued` turns "Add to Discard Pile" into "Remove from Discard Pile".
+ * The entries for one node. The root cannot be trashed or queued, so it gets neither entry;
+ * for a protected place, a snapshot or what has no path both are disabled and a note says why.
+ * While a scan runs only the trash has to wait, and while the Discard Pile is moved both.
  */
-export function buildMenuEntries(
-  details: NodeDetails,
-  opts: { isMac: boolean; isRoot: boolean; queued?: boolean; readOnly?: boolean },
-): MenuEntry[] {
+export function buildMenuEntries(details: NodeDetails, opts: MenuOptions): MenuEntry[] {
   const pathBased = !details.has_native_path;
   // A snapshot view never changes the disk.
   const readOnly = opts.readOnly === true;
+  const blocked = readOnly
+    ? strings.snapshotReadOnly
+    : details.protected ? strings.protectedReason[details.protected] : pathBased ? strings.noNativePath : null;
+  const waits = opts.moving ? strings.moveRunning : null;
+  const cannotMove = blocked || waits || (opts.scanning ? strings.scanRunning : null);
+  const cannotQueue = (!opts.queued && blocked) || waits;
   const entries: MenuEntry[] = [];
   if (details.node.is_dir) {
     entries.push(
@@ -102,6 +133,9 @@ export function buildMenuEntries(
     },
     { type: 'item', action: 'copy', label: strings.copyPath, disabled: pathBased, danger: false },
   );
+  if (details.node.is_dir) {
+    entries.push({ type: 'item', action: 'exportReport', label: strings.exportReport, disabled: false, danger: false });
+  }
   if (!opts.isRoot) {
     entries.push(
       { type: 'separator' },
@@ -109,40 +143,42 @@ export function buildMenuEntries(
         type: 'item',
         action: opts.queued ? 'discardRemove' : 'discardAdd',
         label: opts.queued ? strings.removeFromDiscardPile : strings.addToDiscardPile,
-        disabled: opts.queued ? false : pathBased || readOnly,
+        disabled: !!cannotQueue,
         danger: false,
-        title: readOnly && !opts.queued ? strings.snapshotReadOnly : undefined,
+        title: cannotQueue || undefined,
       },
       {
         type: 'item',
         action: 'trash',
         label: `${opts.isMac ? strings.moveToTrash : strings.moveToRecycleBin}…`,
-        disabled: pathBased || readOnly,
+        disabled: !!cannotMove,
         danger: true,
-        title: readOnly ? strings.snapshotReadOnly : undefined,
+        title: cannotMove || undefined,
       },
     );
+    if (cannotMove) entries.push({ type: 'note', text: cannotMove });
   }
   return entries;
 }
 
-/**
- * The entries of the menu of one saved snapshot in the sidebar. `compareReason` is why
- * "Compare with Current" is unavailable (null when it is available).
- */
-export function buildSnapshotRowEntries(opts: { compareReason: string | null }): MenuEntry[] {
+/** Those `entries` of a node that deserve a button of their own beside the menu. */
+export function mainEntries(entries: readonly MenuEntry[]): MenuItem[] {
+  const pick = (...actions: MenuAction[]) =>
+    entries.filter((entry): entry is MenuItem => entry.type === 'item' && actions.includes(entry.action));
+  const moves = pick('discardAdd', 'discardRemove', 'trash');
+  return moves.length > 0 ? moves : pick('reveal', 'exportReport');
+}
+
+/** The entries of the menu of a saved scan. The reasons say why something is not to be had now. */
+export function buildSnapshotRowEntries(opts: { openReason: string | null; compareReason: string | null }): MenuEntry[] {
+  const item = (action: MenuAction, label: string, reason: string | null): MenuEntry => ({
+    type: 'item', action, label, disabled: reason !== null, danger: false, title: reason ?? undefined,
+  });
   return [
-    { type: 'item', action: 'snapshotRowOpen', label: strings.snapshotOpen, disabled: false, danger: false },
-    {
-      type: 'item',
-      action: 'snapshotRowCompare',
-      label: strings.snapshotCompareCurrent,
-      disabled: opts.compareReason !== null,
-      danger: false,
-      title: opts.compareReason ?? undefined,
-    },
+    item('snapshotRowOpen', strings.snapshotOpen, opts.openReason),
+    item('snapshotRowCompare', strings.compareHint, opts.compareReason),
     { type: 'separator' },
-    { type: 'item', action: 'snapshotRowDelete', label: strings.snapshotDelete, disabled: false, danger: true },
+    { type: 'item', action: 'snapshotRowDelete', label: strings.scanDelete, disabled: false, danger: true },
   ];
 }
 
@@ -165,16 +201,21 @@ export function buildSnapshotEntries(opts: { comparing: boolean }): MenuEntry[] 
 
 /**
  * What a Delete key press on a focused item means: `queue` adds it to the Discard Pile (no
- * deletion), Shift+Delete asks to move it to the Recycle Bin / Trash right away.
+ * deletion), Shift+Delete asks to move it to the Recycle Bin / Trash right away, and so does
+ * Cmd+Backspace, as in the Finder: many Macs have no Delete key. A held key means nothing:
+ * every item takes a press of its own.
  */
 export function deleteKeyIntent(e: {
   key: string;
   shiftKey: boolean;
+  repeat?: boolean;
   ctrlKey?: boolean;
   altKey?: boolean;
   metaKey?: boolean;
 }): 'queue' | 'trash' | null {
-  if (e.key !== 'Delete' || e.ctrlKey || e.altKey || e.metaKey) return null;
+  if (e.repeat || e.ctrlKey || e.altKey) return null;
+  if (e.metaKey) return e.key === 'Backspace' && !e.shiftKey ? 'trash' : null;
+  if (e.key !== 'Delete') return null;
   return e.shiftKey ? 'trash' : 'queue';
 }
 

@@ -129,6 +129,32 @@ fn path_rule_relative_to_folder_root_and_foreign_paths_ignored() {
     assert!(s.names.is_empty());
 }
 
+/// A Mac stores many names with the marks of a letter apart from it, a keyboard types one
+/// character: "й" and "и" with a breve look the same.
+#[test]
+fn typed_letters_match_names_that_have_their_marks_apart() {
+    let tree = || {
+        let mut b = TreeBuilder::new(1, "/Users/me/Мои\u{306}");
+        b.push(rec(2, 1, "Архив фаи\u{306}лов", 0, true));
+        b.push(rec(3, 2, "a", 5, false));
+        b.push(rec(4, 1, "заме\u{308}тка.txt", 7, false));
+        b.finish()
+    };
+    let root = "/Users/me/Мои\u{306}";
+    for (pattern, id) in [
+        ("архив файлов", 1),
+        ("архив фаи\u{306}лов", 1),
+        ("зам?тка.txt", 3),
+        ("*мётка.txt", 3),
+        ("/Users/me/Мой/Архив файлов", 1),
+    ] {
+        let mut t = tree();
+        let excluded = t.apply_exclusions(&set(&[pattern], root), true);
+        assert_eq!(excluded.items, 1, "{pattern}");
+        assert!(t.is_removed(NodeId(id)), "{pattern}");
+    }
+}
+
 #[test]
 fn path_rule_does_not_match_same_name_elsewhere() {
     let mut t = sample();
@@ -160,6 +186,24 @@ fn totals_of_every_ancestor_are_reduced() {
     assert_eq!(after.size, 17 + 30 + 5000);
 }
 
+/// The names of all folders that hold more than the tree shows.
+fn incomplete(t: &Tree) -> Vec<&str> {
+    (0..t.len() as u32)
+        .map(NodeId)
+        .filter(|&id| t.flags(id).contains(NodeFlags::INCOMPLETE))
+        .map(|id| t.name(id))
+        .collect()
+}
+
+#[test]
+fn every_folder_above_what_was_left_out_is_incomplete() {
+    let mut t = sample();
+    t.apply_exclusions(&set(&["*.tmp"], "C:"), true);
+    assert_eq!(incomplete(&t), ["C:", "Users", "alice", "src"]);
+    t.apply_exclusions(&set(&[r"C:\Windows\WinSxS"], "C:"), true);
+    assert_eq!(incomplete(&t), ["C:", "Users", "Windows", "alice", "src"]);
+}
+
 #[test]
 fn root_is_never_excluded() {
     let mut t = sample();
@@ -180,6 +224,7 @@ fn no_match_changes_nothing() {
     assert_eq!(t.total(t.root()), before);
     let empty = t.apply_exclusions(&ExclusionSet::default(), true);
     assert_eq!(empty.items, 0);
+    assert!(incomplete(&t).is_empty());
 }
 
 #[test]

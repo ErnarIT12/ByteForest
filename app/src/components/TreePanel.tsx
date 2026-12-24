@@ -1,36 +1,35 @@
 import { useVirtualizer } from '@tanstack/react-virtual';
-import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent } from 'react';
-import type { NodeView } from '../api';
+import { useCallback, useEffect, useMemo, useRef, type CSSProperties } from 'react';
+import { useStore } from 'zustand';
 import { useDensity, useUiScale } from '../hooks/useSettings';
-import { useTreeModel } from '../hooks/useTreeModel';
-import { deleteKeyIntent, isContextMenuKey } from '../contextMenu';
-import { guardWritable } from '../readOnly';
+import { useResultName } from '../hooks/useResultName';
+import { useTreeKeys } from '../hooks/useTreeKeys';
 import { useDiscardPile } from '../discardPile';
 import { useFileActions } from '../fileActions';
+import type { FolderTree } from '../folderTree';
 import { treeRowHeight } from '../settingsModel';
+import { TREE_ID, focusTree } from '../showNode';
+import { waitsForClick } from '../treeNav';
 import { useAppStore } from '../store';
 import { strings } from '../strings';
 import { MoreRow, TreeRow } from './TreeRow';
 
-/** Lazily loaded, virtualized folder tree of one scan result. */
-export function TreePanel({ root, scanId }: { root: NodeView; scanId: number }) {
-  const tree = useTreeModel(root, scanId);
-  const { model, rows, loadMore, setExpanded, revealPath, crumbsOf } = tree;
+/** The virtualized list of the folder tree `tree` of one scan result. */
+export function TreePanel({ tree, scanId }: { tree: FolderTree; scanId: number }) {
+  const { model, loadMore, requestMore, setExpanded, crumbsOf } = tree;
+  const { rows, target } = useStore(tree.shown);
   const density = useDensity();
   const uiScale = useUiScale();
   const rowHeight = treeRowHeight(density, uiScale);
   const selectedId = useAppStore((s) => s.selectedId);
   const focusId = useAppStore((s) => s.focusId);
-  const reveal = useAppStore((s) => s.reveal);
   const select = useAppStore((s) => s.select);
   const comparing = useAppStore((s) => s.baseline !== null);
   const queued = useDiscardPile((s) => s.idSet);
   const setFocus = useAppStore((s) => s.setFocus);
+  const rootName = useResultName();
 
   const scrollRef = useRef<HTMLDivElement>(null);
-  /** Node to scroll to once the rows that contain it are rendered. */
-  const [scrollTarget, setScrollTarget] = useState<{ id: number } | null>(null);
-  const scrolledTo = useRef<{ id: number } | null>(null);
 
   // The app does not use React Compiler; the virtualizer re-renders this component itself.
   // eslint-disable-next-line react-hooks/incompatible-library
@@ -38,7 +37,11 @@ export function TreePanel({ root, scanId }: { root: NodeView; scanId: number }) 
     count: rows.length,
     getScrollElement: () => scrollRef.current,
     estimateSize: () => rowHeight,
+    initialOffset: () => tree.rowsAbove() * rowHeight,
     overscan: 12,
+    // Room for the focus ring around the list.
+    scrollPaddingStart: 4,
+    scrollPaddingEnd: 4,
   });
 
   useEffect(() => {
@@ -51,33 +54,20 @@ export function TreePanel({ root, scanId }: { root: NodeView; scanId: number }) 
     return m;
   }, [rows]);
 
-  // Reveal requests (zoom from the treemap, a clicked file): expand the path, then scroll.
-  // Search positions let the tree jump directly to a distant page.
   useEffect(() => {
-    if (!reveal) return;
-    let alive = true;
-    revealPath(reveal.path, () => !alive, reveal.positions).then((found) => {
-      if (alive) setScrollTarget(found ? { id: reveal.path[reveal.path.length - 1] } : null);
-    });
-    return () => {
-      alive = false;
-    };
-  }, [reveal, revealPath]);
-
-  useEffect(() => {
-    if (!scrollTarget || scrolledTo.current === scrollTarget) return;
-    const i = rowIndex.get(scrollTarget.id);
-    if (i !== undefined) {
-      scrolledTo.current = scrollTarget;
-      virtualizer.scrollToIndex(i, { align: 'auto' });
-    }
-  }, [scrollTarget, rowIndex, virtualizer]);
+    const row = target === null ? undefined : rowIndex.get(target);
+    if (row === undefined) return;
+    virtualizer.scrollToIndex(row, { align: 'auto' });
+    tree.reached();
+  }, [target, rowIndex, virtualizer, tree]);
 
   // Load the next page when a directory's "loading" line scrolls into view.
   const items = virtualizer.getVirtualItems();
+  const selectedRow = (selectedId === null ? undefined : rowIndex.get(selectedId)) ?? -1;
+  const waits = (row: number) => !virtualizer.range || waitsForClick(row, selectedRow, virtualizer.range);
   const visibleMore = items
     .map((it) => rows[it.index])
-    .filter((r) => r?.kind === 'more' && !r.gap)
+    .filter((r, i) => r?.kind === 'more' && !r.gap && !waits(items[i].index))
     .map((r) => (r.kind === 'more' ? r.parent : -1))
     .join(',');
   useEffect(() => {
@@ -97,98 +87,16 @@ export function TreePanel({ root, scanId }: { root: NodeView; scanId: number }) 
     [crumbsOf, model, setFocus],
   );
 
-  const moveTo = (i: number) => {
-    const r = rows[Math.max(0, Math.min(rows.length - 1, i))];
-    if (!r || r.kind !== 'node') return;
-    select(r.id);
-    virtualizer.scrollToIndex(rowIndex.get(r.id) ?? 0, { align: 'auto' });
+  const moveTo = (id: number) => {
+    select(id);
+    tree.bringIntoView(id);
   };
-
-  /** Next node row from `i` in direction `step` (skips "loading" lines). */
-  const nodeRowFrom = (i: number, step: number): number => {
-    let j = i + step;
-    while (j >= 0 && j < rows.length && rows[j].kind !== 'node') j += step;
-    return j;
-  };
-
-  /**
-   * Row of the keyboard cursor: the selected node, or, when it is not in the list (not loaded
-   * or collapsed away), its deepest visible ancestor on the last reveal path, then the focus.
-   */
-  const cursorRow = (): number => {
-    if (selectedId === null) return -1;
-    const direct = rowIndex.get(selectedId);
-    if (direct !== undefined) return direct;
-    const path = reveal?.path ?? [];
-    for (let k = path.length - 1; k >= 0; k -= 1) {
-      const i = rowIndex.get(path[k]);
-      if (i !== undefined) return i;
-    }
-    return focusId === null ? -1 : (rowIndex.get(focusId) ?? -1);
-  };
+  const onKeyDown = useTreeKeys({ tree, rows, scanId, rowOf: rowIndex, onMove: moveTo, onActivate: activate });
 
   const openMenu = useCallback(
     (id: number, x: number, y: number) => void useFileActions.getState().openMenu(scanId, id, x, y),
     [scanId],
   );
-
-  const onKeyDown = (e: KeyboardEvent<HTMLDivElement>) => {
-    if (isContextMenuKey(e)) {
-      if (selectedId === null || !rowIndex.has(selectedId)) return;
-      e.preventDefault();
-      const box = (
-        document.getElementById(`tree-row-${selectedId}`) ?? e.currentTarget
-      ).getBoundingClientRect();
-      openMenu(selectedId, box.left + 32, box.bottom);
-      return;
-    }
-    const intent = deleteKeyIntent(e);
-    if (intent) {
-      // Delete only queues; Shift+Delete asks before moving to the Recycle Bin / Trash.
-      if (selectedId === null || !rowIndex.has(selectedId) || selectedId === model.rootId) return;
-      e.preventDefault();
-      if (!guardWritable()) return;
-      if (intent === 'queue') useDiscardPile.getState().add([selectedId]);
-      else void useFileActions.getState().requestTrash(scanId, selectedId);
-      return;
-    }
-    const cur = cursorRow();
-    const row = cur >= 0 ? rows[cur] : undefined;
-    const curId = row?.kind === 'node' ? row.id : null;
-    const entry = curId === null ? undefined : model.get(curId);
-    switch (e.key) {
-      case 'ArrowDown':
-        moveTo(cur < 0 ? 0 : nodeRowFrom(cur, 1));
-        break;
-      case 'ArrowUp':
-        moveTo(cur < 0 ? 0 : nodeRowFrom(cur, -1));
-        break;
-      case 'Home':
-        moveTo(0);
-        break;
-      case 'End':
-        moveTo(nodeRowFrom(rows.length, -1));
-        break;
-      case 'ArrowRight':
-        if (!entry || curId === null) return;
-        if (curId !== selectedId) moveTo(cur);
-        else if (model.canExpand(curId) && !entry.expanded) setExpanded(curId, true);
-        else if (entry.expanded && entry.children.length > 0) moveTo(cur + 1);
-        break;
-      case 'ArrowLeft':
-        if (!entry || curId === null) return;
-        if (curId !== selectedId) moveTo(cur);
-        else if (entry.expanded) setExpanded(curId, false);
-        else if (entry.parent !== null) moveTo(rowIndex.get(entry.parent) ?? cur);
-        break;
-      case 'Enter':
-        if (curId !== null && curId === selectedId) activate(curId);
-        break;
-      default:
-        return;
-    }
-    e.preventDefault();
-  };
 
   return (
     <div
@@ -197,7 +105,7 @@ export function TreePanel({ root, scanId }: { root: NodeView; scanId: number }) 
     >
       <div className="tree-header" aria-hidden="true">
         <div className="cell name">{strings.colName}</div>
-        <div className="cell num">{strings.colSize}</div>
+        <div className="cell num col-size">{strings.colSize}</div>
         {comparing && <div className="cell num col-delta">{strings.colChange}</div>}
         <div className="cell percent">{strings.colPercent}</div>
         <div className="cell num col-files">{strings.colFiles}</div>
@@ -205,21 +113,29 @@ export function TreePanel({ root, scanId }: { root: NodeView; scanId: number }) 
       </div>
       <div
         ref={scrollRef}
+        id={TREE_ID}
         className="tree-scroll"
         role="tree"
         aria-label={strings.treeLabel}
         tabIndex={0}
         aria-activedescendant={selectedId !== null && rowIndex.has(selectedId) ? `tree-row-${selectedId}` : undefined}
         onKeyDown={onKeyDown}
+        onScroll={(e) => tree.noteRowsAbove(e.currentTarget.scrollTop / rowHeight)}
       >
         <div className="tree-canvas" style={{ height: virtualizer.getTotalSize() }}>
           {items.map((it) => {
             const r = rows[it.index];
             if (!r) return null;
             if (r.kind === 'more') {
+              const failed = !!model.get(r.parent)?.failed;
+              const load = () => {
+                requestMore(r.parent);
+                // The button moves away with the line.
+                focusTree();
+              };
               return (
-                <MoreRow key={`more-${r.parent}`} level={r.level} failed={!!model.get(r.parent)?.failed} top={it.start}
-                  onLoad={r.gap ? () => void loadMore(r.parent) : undefined} />
+                <MoreRow key={`more-${r.parent}`} level={r.level} failed={failed} top={it.start}
+                  onLoad={failed || r.gap || waits(it.index) ? load : undefined} />
               );
             }
             const entry = model.get(r.id)!;
@@ -227,6 +143,7 @@ export function TreePanel({ root, scanId }: { root: NodeView; scanId: number }) 
               <TreeRow
                 key={r.id}
                 node={entry.node}
+                name={entry.parent === null ? rootName : entry.node.name}
                 expanded={entry.expanded}
                 isRoot={entry.parent === null}
                 level={r.level}

@@ -73,6 +73,12 @@ describe('normalizeSettings', () => {
     expect(normalizeSettings({ always_elevated: true }).always_elevated).toBe(true);
   });
 
+  it('keeps every way to color the map', () => {
+    for (const mode of ['depth', 'category', 'age']) {
+      expect(normalizeSettings({ map_color_mode: mode }).map_color_mode).toBe(mode);
+    }
+  });
+
   it('sanitizes malformed enums, booleans, exclusions, and out-of-range numbers', () => {
     const clean = normalizeSettings({
       theme: 'blue',

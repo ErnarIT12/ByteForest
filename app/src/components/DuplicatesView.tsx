@@ -1,30 +1,86 @@
-import type { NodeView } from '../api';
-import { useDiscardPile } from '../discardPile';
+import { useCallback, useMemo, useState } from 'react';
+import type { DuplicateGroup, DuplicateResult, NodeView } from '../api';
+import type { MenuEntry } from '../contextMenu';
+import { goesWith, useDiscardPile } from '../discardPile';
+import { KEEP_RULES, MIN_SIZES, keepChoices, progressPercent, ruleInForce, type Keep, type KeepRule } from '../dupesModel';
+import { useDupesSearch } from '../dupesSearch';
 import { formatBytes, formatInt } from '../format';
-import { MIN_SIZES, useDuplicates } from '../hooks/useDuplicates';
-import { useEffectiveTheme, useMapPalette } from '../hooks/useSettings';
-import { useAppStore } from '../store';
+import { useDuplicates } from '../hooks/useDuplicates';
+import { menuBeside } from '../menuButton';
 import { strings } from '../strings';
-import { CATEGORIES, categoryColor } from '../metals';
-import { DuplicateGroupCard, KEEP_RULES } from './DuplicateGroupCard';
-import { Icon, Search, X } from './Icon';
+import { ContextMenu } from './ContextMenu';
+import { DuplicateList } from './DuplicateList';
+import { TypeChips } from './FilterChips';
+import { ChevronDown, Icon } from './Icon';
+import { OnceButton } from './OnceButton';
+import { ProgressBar } from './ProgressBar';
+import { ScanTotals } from './ScanTotals';
+import { SearchField } from './SearchField';
+import { Select } from './Select';
+import { SelectionFooter } from './SelectionFooter';
 
-function SelectionFooter() {
-  const count = useDiscardPile((s) => s.ids.length);
-  if (count === 0) return null;
+function SearchProgress() {
+  const progress = useDupesSearch((s) => s.job?.progress ?? null);
   return (
-    <footer className="selection-bar">
-      <span>{strings.dupesSelectedCount(formatInt(count))}</span>
-      <button
-        type="button"
-        className="btn primary"
-        onClick={() => useAppStore.setState({ resultView: 'cleanup' })}
-      >
-        {strings.dupesReviewSelection}
-      </button>
-    </footer>
+    <div className="dupes-progress">
+      <p>
+        {progress
+          ? strings.dupesProgressDetail(
+              strings.dupesPhase[progress.phase],
+              formatInt(progress.files_done),
+              formatInt(progress.files_total),
+              formatBytes(progress.bytes_done),
+              formatBytes(progress.bytes_total),
+            )
+          : strings.dupesPhase.Partial}
+      </p>
+      <ProgressBar label={strings.dupesProgressLabel} value={progressPercent(progress) / 100} />
+    </div>
   );
 }
+
+/** What a search has found, in a line, and in smaller ones what it left out. */
+function Found({ result }: { result: DuplicateResult }) {
+  const { groups, total_groups, total_files, reclaimable_bytes, skipped } = result;
+  return (
+    <>
+      <p>
+        <strong>
+          {total_groups === 0 ? strings.dupesNoneFound
+            : strings.dupesResultSummary(total_groups, total_files, formatBytes(reclaimable_bytes))}
+        </strong>
+      </p>
+      {total_groups > groups.length && <p>{strings.dupesResultCapped(groups.length, total_groups)}</p>}
+      {skipped > 0 && <p>{strings.dupesSkippedNotice(skipped)}</p>}
+    </>
+  );
+}
+
+const keepEntry = (keep: Keep): MenuEntry<Keep> =>
+  ({ type: 'item', action: keep, label: strings.dupesKeep[keep], disabled: false, danger: false });
+const KEEP_ENTRIES: MenuEntry<Keep>[] = [...KEEP_RULES.map(keepEntry), { type: 'separator' }, keepEntry('all')];
+
+/** Chooses for all `groups` at once which copy stays, and says which one it is. */
+function KeepEverywhere({ groups, chosen, open, onMenu }: {
+  groups: readonly DuplicateGroup[];
+  chosen: KeepRule | null;
+  open: boolean;
+  onMenu: (button: Element) => void;
+}) {
+  const choices = useMemo(() => keepChoices(groups), [groups]);
+  const rule = useDiscardPile((s) => ruleInForce(choices, goesWith(s), chosen));
+  const busy = useDiscardPile((s) => s.busy);
+  return (
+    <button type="button" className="btn keep-button" disabled={busy} aria-haspopup="menu" aria-expanded={open}
+      onClick={({ currentTarget }) => onMenu(currentTarget)}>
+      {strings.dupesInEveryGroup(rule ? strings.dupesKeep[rule] : undefined)}
+      <Icon icon={ChevronDown} />
+    </button>
+  );
+}
+
+/** The key of the menu for all groups; those of single groups have their hash in theirs. */
+const EVERYWHERE = '';
 
 export function DuplicatesView({ scanId, root, onOpen, opening, navigationError }: {
   scanId: number;
@@ -33,10 +89,16 @@ export function DuplicatesView({ scanId, root, onOpen, opening, navigationError 
   opening: boolean;
   navigationError: string | null;
 }) {
-  const theme = useEffectiveTheme();
-  const palette = useMapPalette();
-  const busy = useDiscardPile((s) => s.busy);
-  const d = useDuplicates(scanId, root.id);
+  const d = useDuplicates(scanId);
+  const [menu, setMenu] = useState<{
+    at: NonNullable<ReturnType<typeof menuBeside>>;
+    key: string;
+    groups: readonly DuplicateGroup[];
+  } | null>(null);
+  const openMenu = useCallback((button: Element, key: string, groups: readonly DuplicateGroup[]) => {
+    const at = menuBeside(button);
+    if (at) setMenu({ at, key, groups });
+  }, []);
 
   if (!d.isLive) {
     return (
@@ -49,29 +111,20 @@ export function DuplicatesView({ scanId, root, onOpen, opening, navigationError 
     );
   }
 
-  const activeError = navigationError || d.error;
-  const estimateText = opening
-    ? 'Locating file…'
-    : !d.currentCandidates
-      ? strings.dupesEstimating
-      : d.candidateInfo && (
-          d.candidateInfo.files === 0
-            ? strings.dupesCandidatesNone
-            : strings.dupesCandidatesEstimate(
-                formatInt(d.candidateInfo.files),
-                formatInt(d.candidateInfo.groups),
-                formatBytes(d.candidateInfo.bytes),
-              )
-        );
+  const { estimate, result } = d;
+  const error = navigationError || d.error;
+  const groups = result?.groups ?? [];
+  const estimated = () => {
+    if (!estimate) return d.loading && strings.dupesEstimating;
+    if (estimate.files === 0) return strings.dupesCandidatesNone;
+    return strings.dupesCandidatesEstimate(estimate.files, estimate.groups, formatBytes(estimate.bytes));
+  };
 
   return (
     <main className="explorer dupes-view">
       <header className="scan-heading">
         <h1>{strings.dupesTitle}</h1>
-        <dl className="scan-totals">
-          <div><dt>Scanned</dt><dd>{formatBytes(root.size)}</dd></div>
-          <div><dt>Files</dt><dd>{formatInt(root.files)}</dd></div>
-        </dl>
+        <ScanTotals root={root} />
       </header>
 
       <section className="dupes-panel" aria-label={strings.dupesAria}>
@@ -79,174 +132,68 @@ export function DuplicatesView({ scanId, root, onOpen, opening, navigationError 
           {d.scope && (
             <div className="search-scope" role="group" aria-label={strings.dupesScopeLabel}>
               <span title={d.scope.name}>{strings.dupesInFolder(d.scope.name)}</span>
-              <button type="button" className="btn" onClick={d.clearScope}>
+              <button type="button" className="btn" onClick={() => d.change({ scope: null })}>
                 {strings.dupesSearchEntireScan}
               </button>
             </div>
           )}
 
           <div className="dupes-filters">
-            <div className="swift-search">
-              <Icon icon={Search} className="swift-search-icon" />
-              <input
-                type="search"
-                value={d.name}
-                maxLength={255}
-                aria-label={strings.dupesFileName}
-                placeholder={strings.dupesFileNamePlaceholder}
-                onChange={(event) => d.setName(event.target.value)}
-              />
-              {d.name.length > 0 && (
-                <button type="button" className="swift-clear" aria-label="Clear search" onClick={() => d.setName('')}>
-                  <Icon icon={X} />
-                </button>
-              )}
-            </div>
-            <select
-              className="swift-select"
-              aria-label={strings.dupesMinSize}
-              value={d.minSize}
-              onChange={(event) => d.setMinSize(Number(event.target.value))}
-            >
-              {MIN_SIZES.map(({ label, value }) => (
-                <option key={value} value={value}>{label}</option>
-              ))}
-            </select>
+            <SearchField label={strings.dupesFileName} hint={strings.dupesFileNamePlaceholder} value={d.name}
+              onChange={(name) => d.change({ name })} />
+            <Select label={strings.dupesMinSize} options={MIN_SIZES} value={d.minSize}
+              onChange={(minSize) => d.change({ minSize })} />
             <label className="dupes-checkbox">
               <input
                 type="checkbox"
                 checked={d.includeHidden}
-                onChange={(event) => d.setIncludeHidden(event.target.checked)}
+                onChange={(event) => d.change({ includeHidden: event.target.checked })}
               />
               <span>{strings.dupesIncludeHidden}</span>
             </label>
           </div>
 
-          <div className="category-strip" role="group" aria-label={strings.searchCategory}>
-            <button type="button" className="chip" aria-pressed={!d.category} onClick={() => d.setCategory('')}>
-              {strings.searchAnyType}
-            </button>
-            {CATEGORIES.map((type) => (
-              <button
-                key={type}
-                type="button"
-                className="chip"
-                aria-pressed={d.category === type}
-                onClick={() => d.setCategory(d.category === type ? '' : type)}
-              >
-                <span className="category-dot" aria-hidden="true" style={{ background: categoryColor(theme, type, 'file', palette) }} />
-                {strings.categoryNames[type]}
-              </button>
-            ))}
-          </div>
+          <TypeChips chosen={d.category} onChoose={(category) => d.change({ category })} />
 
           <div className="dupes-action-bar">
-            <div className="dupes-estimate" role="status">{estimateText}</div>
+            {d.running && <SearchProgress />}
+            <div className="dupes-estimate" role="status">
+              {!d.running && (opening ? strings.searchLocating : result ? <Found result={result} /> : estimated())}
+            </div>
             <div className="dupes-action-buttons">
+              {groups.length > 0 && !d.running && (
+                <KeepEverywhere groups={groups} chosen={d.chosen} open={menu?.key === EVERYWHERE}
+                  onMenu={(button) => openMenu(button, EVERYWHERE, groups)} />
+              )}
               {d.running ? (
-                <button type="button" className="btn" disabled={d.cancelling} onClick={d.cancel}>
+                <OnceButton className="btn" disabled={d.cancelling} onPress={d.cancel}>
                   {d.cancelling ? strings.dupesCancelling : strings.dupesCancel}
-                </button>
+                </OnceButton>
               ) : (
-                <button type="button" className="btn primary" disabled={!d.canStart} onClick={() => void d.start()}>
-                  {d.currentResult ? strings.dupesRecheck : strings.dupesFind}
-                </button>
+                <OnceButton className={`btn${result ? '' : ' primary'}`} disabled={!d.canStart}
+                  title={d.scanning ? strings.scanRunning : undefined} onPress={d.start}>
+                  {result ? strings.dupesRecheck : strings.dupesFind}
+                </OnceButton>
               )}
             </div>
           </div>
 
-          {d.running && (
-            <div className="dupes-progress" role="status" aria-live="polite">
-              <div className="dupes-progress-text">
-                {d.progress
-                  ? strings.dupesProgressDetail(
-                      strings.dupesPhase[d.progress.phase],
-                      formatInt(d.progress.files_done),
-                      formatInt(d.progress.files_total),
-                      formatBytes(d.progress.bytes_done),
-                      formatBytes(d.progress.bytes_total),
-                    )
-                  : strings.dupesPhase.Partial}
-              </div>
-              <div className="dupes-progress-track" role="progressbar" aria-valuemin={0} aria-valuemax={100} aria-valuenow={d.progressPct}>
-                <span className="dupes-progress-fill" style={{ width: `${d.progressPct}%` }} />
-              </div>
-            </div>
-          )}
-
-          {activeError && <p className="dupes-error" role="alert">{activeError}</p>}
-
-          {d.currentResult && (
-            <div className="dupes-results-header">
-              <div className="dupes-results-summary">
-                <strong>
-                  {d.currentResult.total_groups === 0
-                    ? strings.dupesNoneFound
-                    : strings.dupesResultSummary(
-                        formatInt(d.currentResult.total_groups),
-                        d.currentResult.total_groups === 1,
-                        formatInt(d.currentResult.total_files),
-                        formatBytes(d.currentResult.reclaimable_bytes),
-                      )}
-                </strong>
-                {d.currentResult.total_groups > d.currentResult.groups.length && (
-                  <span className="dupes-meta-note">
-                    {strings.dupesResultCapped(formatInt(d.currentResult.groups.length), formatInt(d.currentResult.total_groups))}
-                  </span>
-                )}
-                {d.currentResult.skipped > 0 && (
-                  <span className="dupes-meta-note">
-                    {strings.dupesSkippedNotice(formatInt(d.currentResult.skipped), d.currentResult.skipped === 1)}
-                  </span>
-                )}
-              </div>
-              {d.currentResult.groups.length > 0 && d.writable && (
-                <div className="dupes-autoselect" role="group" aria-label={strings.dupesAutoSelectLabel}>
-                  {KEEP_RULES.map(({ rule, label }) => (
-                    <button
-                      key={rule}
-                      type="button"
-                      className="btn"
-                      disabled={busy}
-                      onClick={() => d.applyKeepRule(rule, d.currentResult!.groups)}
-                    >
-                      {label}
-                    </button>
-                  ))}
-                </div>
-              )}
-            </div>
-          )}
+          {error && <p className="dupes-error" role="alert">{error}</p>}
         </div>
 
-        <div className="dupes-groups-scroll">
-          {d.visibleGroups.length > 0 && (
-            <>
-              <ul className="dupes-groups">
-                {d.visibleGroups.map((group) => (
-                  <DuplicateGroupCard
-                    key={`${group.size}:${group.hash}`}
-                    group={group}
-                    writable={d.writable}
-                    busy={busy}
-                    onKeep={d.applyKeepRule}
-                    onOpen={onOpen}
-                  />
-                ))}
-              </ul>
-              {d.remainingGroups > 0 && (
-                <div className="dupes-show-more">
-                  <button type="button" className="btn" onClick={d.showMore}>
-                    {strings.dupesShowMore(formatInt(d.nextBatchSize), formatInt(d.remainingGroups))}
-                  </button>
-                </div>
-              )}
-            </>
-          )}
-        </div>
+        <DuplicateList key={d.key} scanId={scanId} groups={groups} loading={d.loading} chosen={d.chosen}
+          menuOf={menu?.key ?? null} onMenu={openMenu} onOpen={onOpen} />
 
-        {d.writable && <SelectionFooter />}
+        <SelectionFooter />
       </section>
+      {menu && (
+        <ContextMenu {...menu.at} label={strings.dupesKeepMenu} entries={KEEP_ENTRIES}
+          onSelect={(keep) => {
+            setMenu(null);
+            d.keep(keep, menu.groups);
+          }}
+          onClose={() => setMenu(null)} />
+      )}
     </main>
   );
 }

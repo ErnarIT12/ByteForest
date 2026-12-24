@@ -1,5 +1,50 @@
-/** Pure helpers behind the Discard Pile: the queue of node ids and the selection after a batch. */
-import { MAX_DISCARD_IDS } from './api';
+/** Pure helpers behind the Discard Pile: the queue of node ids and what a batch did with it. */
+import { MAX_DISCARD_IDS, type FailedItem, type Unseen } from './api';
+import type { QueueLoss } from './discardMemory';
+import { formatBytes, formatInt } from './format';
+import { strings } from './strings';
+
+/** How the last batch move ended. */
+export interface DiscardOutcome {
+  moved: number;
+  bytes: number;
+  failed: readonly FailedItem[];
+  /** The batch ended early; items that had no turn are still queued. */
+  stopped: boolean;
+  /** Set when the whole batch could not run. */
+  error: string | null;
+}
+
+/** What a batch did, in a few sentences. */
+export function outcomeText({ moved, bytes, failed, stopped, error }: DiscardOutcome, isMac: boolean): string {
+  if (error !== null) return strings.discardBatchFailed(error);
+  const parts = [
+    stopped && strings.discardStopped,
+    moved > 0
+      ? strings.discardMoved(moved, formatBytes(bytes), strings.trashBinName(isMac))
+      : strings.discardNothingMoved,
+    failed.length > 0 && strings.discardNotMoved(formatInt(failed.length)),
+    stopped && strings.discardRestQueued,
+  ];
+  return parts.filter(Boolean).join(' ');
+}
+
+/** What a new scan cost the queue, in a sentence or two. */
+export function lossText({ missing, copies }: QueueLoss): string {
+  const parts = [
+    missing > 0 && strings.discardMissing(missing),
+    copies > 0 && strings.discardCopiesLeft(copies),
+  ];
+  return parts.filter(Boolean).join(' ');
+}
+
+/** Whether moving `item` affects more than the scan shows of it. */
+export const affectsMore = (item: Unseen): boolean => item.incomplete || item.in_cloud;
+
+/** The `count` largest of `items`, the largest first. */
+export function largest<T extends { size: number }>(items: readonly T[], count: number): T[] {
+  return [...items].sort((a, b) => b.size - a.size).slice(0, count);
+}
 
 /**
  * `ids` plus the new `add` ids, without duplicates and without `rootId` (the scanned root
@@ -21,9 +66,14 @@ export function addIds(
   return next.length === ids.length ? ids : next;
 }
 
-/** `ids` without `id`; returns `ids` itself when it is not queued. */
-export function removeId(ids: readonly number[], id: number): readonly number[] {
-  return ids.includes(id) ? ids.filter((queued) => queued !== id) : ids;
+/** How many of the `wanted` ids found no room in `next`, which `addIds` made out of them. */
+export function leftOut(
+  next: readonly number[],
+  wanted: readonly number[],
+  rootId: number | null,
+): number {
+  const queued = new Set(next);
+  return new Set(wanted.filter((id) => id !== rootId && !queued.has(id))).size;
 }
 
 /** `ids` without `gone`; returns `ids` itself when none of them is queued. */
@@ -41,18 +91,4 @@ export function pruneIds(
 ): readonly number[] {
   const alive = new Set(summary.items.map((item) => item.id));
   return ids.every((id) => alive.has(id)) ? ids : ids.filter((id) => alive.has(id));
-}
-
-/**
- * The selection after removing `removed` nodes. `chain` is the path root..selection taken
- * before the removal: the node just above the first removed link survives. Null when the
- * selection is unaffected or unknown.
- */
-export function survivingSelection(
-  chain: readonly number[] | null,
-  removed: ReadonlySet<number>,
-): number | null {
-  if (!chain) return null;
-  const hit = chain.findIndex((id) => removed.has(id));
-  return hit > 0 ? chain[hit - 1] : null;
 }

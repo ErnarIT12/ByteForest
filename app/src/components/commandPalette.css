@@ -1,0 +1,112 @@
+/* The command palette: a field, and what it finds */
+
+.palette[open] {
+  display: flex;
+  flex-direction: column;
+  width: min(calc(640px * var(--scale)), calc(100vw - 32px));
+  /* The same height whatever is found, so that nothing jumps while something is typed. */
+  height: min(calc(460px * var(--scale)), calc(90vh - 16px));
+  margin-top: 10vh;
+  padding: 0;
+  overflow: hidden;
+}
+
+.palette-field {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: var(--space-2);
+  padding: 0 var(--space-4);
+  border-bottom: 1px solid var(--border);
+  color: var(--text-2);
+}
+
+.palette-field input {
+  flex: 1;
+  min-width: 0;
+  height: calc(52px * var(--scale));
+  padding: 0;
+  border: 0;
+  /* It has the focus as long as the palette is open; the caret shows it. */
+  outline: 0;
+  background: transparent;
+  color: var(--text);
+  font: 400 1rem var(--font);
+}
+
+.palette-field input::placeholder { color: var(--text-3); }
+
+.palette-list {
+  flex: 1;
+  min-height: 0;
+  padding: 0 var(--space-2) var(--space-2);
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+
+.palette-group {
+  padding: var(--space-3) var(--space-2) var(--space-1);
+  overflow: hidden;
+  color: var(--text-2);
+  font-size: 0.75rem;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.palette-row {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-height: var(--sidebar-item-h);
+  padding: 0 var(--space-2);
+  border-radius: var(--radius);
+  font-size: 0.875rem;
+  white-space: nowrap;
+  cursor: default;
+  user-select: none;
+  /* Room for the title of a group above its first row. */
+  scroll-margin: calc(36px * var(--scale)) 0 var(--space-2);
+}
+.palette-row[aria-selected="true"] { background: var(--surface-raised); }
+.palette-row > svg { flex: none; color: var(--text-2); }
+.palette-row.danger > .palette-label { color: var(--danger-text); }
+
+.palette-label {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* Where something lies has to stay readable beside a long name. */
+.palette-detail {
+  flex: 1 1 0;
+  min-width: 25%;
+  overflow: hidden;
+  color: var(--text-2);
+  font-size: 0.75rem;
+  text-overflow: ellipsis;
+}
+.palette-detail .path-text { font-family: var(--mono); }
+
+.palette-size,
+.palette-row kbd {
+  flex: none;
+  color: var(--text-2);
+  font: 400 0.75rem var(--mono);
+  font-variant-numeric: tabular-nums;
+}
+
+.palette .palette-note {
+  flex: none;
+  margin: 0;
+  padding: var(--space-3) var(--space-4);
+  border-top: 1px solid var(--border);
+  font-size: 0.875rem;
+}
+/* In place of the list */
+.palette .palette-note.alone {
+  position: absolute;
+  inset: calc(56px * var(--scale)) 0 auto;
+  border: 0;
+  text-align: center;
+}

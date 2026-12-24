@@ -6,6 +6,7 @@ import {
   type TimedSample,
 } from '../overviewModel';
 import { strings } from '../strings';
+import { ChartPoint } from './ChartPoint';
 
 const Y_LABELS = [100, 50, 0];
 
@@ -22,6 +23,7 @@ export function OverviewLoadChart({
   memPct: number | null;
 }) {
   const model = loadChartModel(cpuHistory, memHistory);
+  const now = model.cpu.lastPoint;
   const topPct = (y: number) => `${(100 * y) / LOAD_CHART_H}%`;
 
   return (
@@ -52,43 +54,38 @@ export function OverviewLoadChart({
               </span>
             ))}
         </div>
-        <svg
-          className="load-plot"
-          viewBox={`0 0 ${LOAD_CHART_W} ${LOAD_CHART_H}`}
-          preserveAspectRatio="none"
-        >
-          <g className="load-grid">
-            {model.grid.map((g) => (
-              <line
-                key={g.pct}
-                x1="0"
-                x2={LOAD_CHART_W}
-                y1={g.y}
-                y2={g.y}
+        <div className="load-plot">
+          <svg viewBox={`0 0 ${LOAD_CHART_W} ${LOAD_CHART_H}`} preserveAspectRatio="none">
+            <g className="load-grid">
+              {model.grid.map((g) => (
+                <line
+                  key={g.pct}
+                  x1="0"
+                  x2={LOAD_CHART_W}
+                  y1={g.y}
+                  y2={g.y}
+                  vectorEffect="non-scaling-stroke"
+                />
+              ))}
+            </g>
+            {model.cpu.area && <path className="load-area" d={model.cpu.area} />}
+            {model.mem.path && (
+              <path
+                className="load-line series-mem"
+                d={model.mem.path}
                 vectorEffect="non-scaling-stroke"
               />
-            ))}
-          </g>
-          {model.cpu.area && <path className="load-area" d={model.cpu.area} />}
-          {model.mem.path && (
-            <path
-              className="load-line series-mem"
-              d={model.mem.path}
-              vectorEffect="non-scaling-stroke"
-            />
-          )}
-          {model.cpu.path && (
-            <path
-              className="load-line series-cpu"
-              d={model.cpu.path}
-              vectorEffect="non-scaling-stroke"
-            />
-          )}
-          {model.cpu.lastPoint && (
-            <path className="load-node" d={`M ${model.cpu.lastPoint.x} ${model.cpu.lastPoint.y} h 0`}
-              vectorEffect="non-scaling-stroke" />
-          )}
-        </svg>
+            )}
+            {model.cpu.path && (
+              <path
+                className="load-line series-cpu"
+                d={model.cpu.path}
+                vectorEffect="non-scaling-stroke"
+              />
+            )}
+          </svg>
+          {now && <ChartPoint x={(100 * now.x) / LOAD_CHART_W} y={(100 * now.y) / LOAD_CHART_H} />}
+        </div>
         <div className="load-axis-x">
           <span>{strings.overviewHistoryStart}</span>
           <span>{strings.overviewHistoryNow}</span>

@@ -5,9 +5,9 @@ Single source of rules for human contributors and AI agents. `CLAUDE.md` imports
 ## 1. Project map
 
 - `crates/bf-ntfs/` — pure NTFS volume and MFT record parser (no Windows APIs); integration tests in `tests/`.
-- `crates/bf-core/` — file tree, aggregates, treemap/sunburst layout, snapshots, diff, duplicates model, and reports (no Windows APIs); integration tests in `tests/`.
+- `crates/bf-core/` — file tree, aggregates, treemap/sunburst layout, snapshots, diff, duplicates model, cleanup suggestions, and reports (no Windows APIs); integration tests in `tests/`.
 - `crates/bf-scan/` — Windows NTFS MFT scanner (raw blocks + record fallback), parallel directory walker, and BLAKE3 duplicate verification.
-- `crates/bf-cli/` — `byteforest` command-line binary (`drives`, `scan`, `dupes`, `bench`).
+- `crates/bf-cli/` — `byteforest` command-line binary (`drives`, `scan`, `dupes`, `suggest`, `bench`).
 - `app/src/` — React 19 + TypeScript UI, Zustand store, hooks (`hooks/`), CSS tokens, and colocated Vitest tests (`*.test.ts`).
 - `app/src-tauri/` — Tauri 2 desktop shell, IPC commands, `sysinfo` overview sampler, Trash integration, and app icons (`icons/`).
 - `scripts/` — `readme-capture/capture.mjs` (fictional-data README screenshots) and `check-privacy.mjs` (tracked-file personal-data check).
@@ -67,11 +67,14 @@ Theme tokens live in `app/src/styles.css`, data-visualization colors in `app/src
   - `pewter` → `codebuild`
   - `slate` → `system`
   - `gunmetal` → `other`
+- **Age of files**: the map colored by age uses five steps of copper (`AGE_COPPER`, for every map palette and theme), the older the further from the background. Folders and files without a date stay neutral.
 - **Typography**: locally bundled Geist (`--font`: `'Geist Variable'`) and Geist Mono (`--mono`: `'Geist Mono Variable'`) with `font-variant-numeric: tabular-nums`. Use `--mono` for figures, sizes, percentages, timestamps, and paths.
 - **Scale & geometry**: font weights `400` and `500` only; sentence case for labels and headings; 4px spacing grid; radii `--radius` (`8px`), `--radius-lg` (`12px`), and `--radius-panel` (`14px`) (plus `--radius-sm` `4px` for small badges/bars).
 - **Icons**: Lucide icons inherit the text-role color (`--text`, `--text-2`, `--text-3`).
 - **Platter ring**: the dashed `.platter-ring` (`app/src/components/PlatterRing.tsx`) is used ONLY for drive capacity (switching to `--warning` at `>= 90%`).
-- **Motion & restraint**: use the single easing curve `--ease-curve: cubic-bezier(0.22, 1, 0.36, 1)` (`--ease-ui: 150ms var(--ease-curve)`), respect `prefers-reduced-motion`, and never add glows or hue gradients.
+- **Motion & restraint**: use the single easing curve `--ease-curve: cubic-bezier(0.22, 1, 0.36, 1)`, and never add glows or hue gradients. `app/src/motion.test.ts` checks the tokens and keyframes in all styles.
+  - `--ease-ui` is for what moves or changes color, `--ease-fade` for opacity alone, `--press` for a pressed button. With reduced motion only opacity changes, and what the keyboard asks for is there at once (`:root[data-keyboard]`, set in `app/src/motion.ts`).
+  - Views, lists, rows and charts do not animate; the way into a folder on the map does (250 ms, the longest there is). A menu or dialog comes in by a transition from `@starting-style`, so it can turn around half way, and goes with `leaveFading`. Keyframes are for the spinner only.
 
 ## 5. Privacy and data-leak rules
 
