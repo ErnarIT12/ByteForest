@@ -588,7 +588,9 @@ export const strings = {
   /** How much of the drive is free, and how much will be. */
   freeNow: (drive: string) => `Free on ${drive}`,
   freeLater: (isMac: boolean) => (isMac ? 'Once the Trash is emptied' : 'Once the bin is emptied'),
-  freeAbout: 'about',
+  /** Not all of it may come back: a file with a second name elsewhere, a clone or a snapshot of
+      the system keeps its share of the disk. */
+  freeUpTo: 'up to',
   freeMore: 'more',
   freeNothingMore: 'nothing more',
   discardConfirmTitle: (count: number, bin: string) => `Move ${counted(count, 'item')} to the ${bin}?`,
