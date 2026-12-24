@@ -111,6 +111,8 @@ pub struct AppState {
     /// Cancel token of the batch that is being moved to the trash. No other lock is taken
     /// while this one is held.
     pub trash_job: Mutex<Option<CancelToken>>,
+    /// Every command that moves something to the trash holds a clone while it runs.
+    pub moves: Arc<()>,
     /// Folder or drive from the `--scan` startup argument, until the front end takes it.
     pub startup_scan: Mutex<Option<String>>,
     /// Reusable `sysinfo::System` sampler for the on-demand Overview dashboard.

@@ -10,7 +10,7 @@ use std::time::{Duration, Instant};
 use bf_core::{NodeFlags, NodeId, Protection, Removed, SortKey, Tree, diff, sort_duplicate_groups};
 use bf_scan::{CancelToken, DuplicateOutcome};
 use serde::Serialize;
-use tauri::{AppHandle, Emitter, State};
+use tauri::{AppHandle, Emitter, Manager, State, Window, WindowEvent};
 
 use crate::commands::{
     case_insensitive_names, current_tree, display_path, native_path, node_id_checked,
@@ -348,6 +348,22 @@ fn apply_removals(state: &AppState, scan_id: u64, ids: &[u32]) -> Option<Applied
     })
 }
 
+/// Whether anything is on its way to the trash.
+fn is_moving(state: &AppState) -> bool {
+    Arc::strong_count(&state.moves) > 1
+}
+
+/// Keeps the window open while something is being moved. The front end asks whether that is to
+/// be stopped, and quits then.
+pub fn hold_window(window: &Window, event: &WindowEvent) {
+    if let WindowEvent::CloseRequested { api, .. } = event
+        && is_moving(&window.state::<AppState>())
+        && window.emit("close-held", ()).is_ok()
+    {
+        api.prevent_close();
+    }
+}
+
 /// Moves a node to the Recycle Bin / Trash and removes it from the in-memory tree.
 #[tauri::command]
 pub async fn move_node_to_trash(
@@ -355,6 +371,7 @@ pub async fn move_node_to_trash(
     scan_id: u64,
     node: u32,
 ) -> Result<TrashResult, String> {
+    let _moving = Arc::clone(&state.moves);
     let path = trash_target_live(&state, scan_id, node)?;
     trash_path(path).await?;
 
@@ -480,6 +497,7 @@ pub async fn move_nodes_to_trash(
     nodes: Vec<u32>,
 ) -> Result<BatchTrashResult, String> {
     checked_batch(&nodes)?;
+    let _moving = Arc::clone(&state.moves);
     let batch = RunningBatch::begin(&state)?;
     let plan = plan_batch_live(&state, scan_id, &nodes)?;
     let total = plan.len();
@@ -817,6 +835,17 @@ mod tests {
         assert!(RunningBatch::begin(&state).is_err());
         drop(first);
         assert!(RunningBatch::begin(&state).is_ok());
+    }
+
+    #[test]
+    fn moves_count_until_the_last_one_has_ended() {
+        let state = AppState::default();
+        assert!(!is_moving(&state));
+        let (first, second) = (Arc::clone(&state.moves), Arc::clone(&state.moves));
+        drop(first);
+        assert!(is_moving(&state));
+        drop(second);
+        assert!(!is_moving(&state));
     }
 
     #[test]

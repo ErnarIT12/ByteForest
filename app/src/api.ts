@@ -492,6 +492,8 @@ export const getTreemap = (node: number, width: number, height: number, header =
 export const getSunburst = (scanId: number, node: number, maxDepth?: number) =>
   invoke<SunburstArc[]>('get_sunburst', { scanId, node, maxDepth });
 export const quitApp = () => invoke<void>('quit_app');
+/** Fires when the window was to be closed and stayed open, because items are being moved. */
+export const onCloseHeld = (cb: () => void): Promise<UnlistenFn> => listen('close-held', () => cb());
 export const isElevated = () => invoke<boolean>('is_elevated');
 
 export type ThemePreference = 'dark' | 'light' | 'system';
