@@ -177,6 +177,59 @@ fn removing_many_gives_the_same_tree_as_removing_one_by_one() {
 }
 
 #[test]
+fn a_folder_loses_its_cloud_mark_with_the_last_file_that_is_only_there() {
+    // Ids: 1 docs, 2 plan (cloud), 3 letters, 4 one (cloud), 5 two, 6 other, 7 far (cloud).
+    let tree = |incomplete: &[u64]| {
+        let mut b = TreeBuilder::new(1, "C:");
+        for (key, parent, name, dir, cloud) in [
+            (2, 1, "docs", true, false),
+            (3, 2, "plan", false, true),
+            (4, 2, "letters", true, false),
+            (5, 4, "one", false, true),
+            (6, 4, "two", false, false),
+            (7, 1, "other", true, false),
+            (8, 7, "far", false, true),
+        ] {
+            let mut entry = rec(key, parent, name, 10, dir);
+            entry.flags.set(NodeFlags::CLOUD, cloud);
+            b.push(entry);
+        }
+        for &key in incomplete {
+            b.mark_incomplete(key);
+        }
+        b.finish()
+    };
+    let marked_folders = |t: &Tree| -> Vec<u32> {
+        (0..8)
+            .filter(|&id| {
+                t.flags(NodeId(id))
+                    .contains(NodeFlags::DIR | NodeFlags::CLOUD)
+            })
+            .collect()
+    };
+    let mut t = tree(&[]);
+    assert_eq!(marked_folders(&t), [0, 1, 3, 6]);
+    t.remove_subtree(NodeId(4)).unwrap();
+    assert_eq!(
+        marked_folders(&t),
+        [0, 1, 6],
+        "the plan is still in the documents"
+    );
+    t.remove_subtree(NodeId(2)).unwrap();
+    assert_eq!(marked_folders(&t), [0, 6]);
+    t.remove_subtree(NodeId(7)).unwrap();
+    assert_eq!(marked_folders(&t), []);
+
+    let mut t = tree(&[]);
+    t.remove_subtrees(&ids(&[2, 4, 7]));
+    assert_eq!(marked_folders(&t), []);
+    // What the tree does not show may be in the cloud, or the folder itself.
+    let mut t = tree(&[4]);
+    t.remove_subtrees(&ids(&[2, 4, 7]));
+    assert_eq!(marked_folders(&t), [0, 1, 3]);
+}
+
+#[test]
 fn removing_a_folder_after_something_in_it_counts_each_byte_once() {
     let mut t = sample();
     let before = t.total(t.root()).size;
