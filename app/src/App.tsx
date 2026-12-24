@@ -76,9 +76,7 @@ export default function App() {
       <HistoryView />
     ) : view === 'overview' || !root || scanId === null ? (
       <OverviewView />
-    ) : (
-      <Explorer key={scanId} root={root} scanId={scanId} split={split} onSplitChange={setSplit} />
-    );
+    ) : null;
 
   return (
     <div className="app">
@@ -87,6 +85,9 @@ export default function App() {
       <ElevationBar />
       <Sidebar />
       {main}
+      {root && scanId !== null && (
+        <Explorer key={scanId} root={root} scanId={scanId} split={split} onSplitChange={setSplit} />
+      )}
       <StatusBar />
       <FileActionsHost />
       <ShortcutsDialog />

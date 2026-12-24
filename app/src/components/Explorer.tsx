@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { locateNode, type ChangeEntry, type LocationStep, type NodeView } from '../api';
+import { createFolderTree } from '../folderTree';
 import { useResultName } from '../hooks/useResultName';
 import { messageOf } from '../problems';
 import { focusTree } from '../showNode';
@@ -34,13 +35,18 @@ function DiskMapCanvas() {
   return mapView === 'sunburst' ? <SunburstCanvas /> : <TreemapCanvas />;
 }
 
-/** The Explorer screen: disk map and file browser. */
+/**
+ * The views of one result: disk map with the folder tree, and the lists. It stays while the
+ * Overview or the settings are open, and shows nothing then, so that they change nothing here.
+ */
 export function Explorer({ root, scanId, split, onSplitChange }: {
   root: NodeView;
   scanId: number;
   split: number;
   onSplitChange: (value: number) => void;
 }) {
+  const [tree] = useState(() => createFolderTree(root, scanId));
+  useEffect(() => tree.follow(), [tree]);
   const [treeShare, setTreeShare] = useState(0.43);
   const view = useAppStore((s) => s.resultView);
   const comparing = useAppStore((s) => s.baseline !== null);
@@ -113,6 +119,7 @@ export function Explorer({ root, scanId, split, onSplitChange }: {
     change.status === 'removed' ? useAppStore.getState().showFolder : undefined,
   );
 
+  if (view === 'overview' || view === 'settings') return null;
   if (view === 'files') return (
     <FilesView scanId={scanId} root={root} opening={opening} navigationError={error}
       onOpen={(id) => void openResult(id)} />
@@ -123,7 +130,7 @@ export function Explorer({ root, scanId, split, onSplitChange }: {
   );
   if (view === 'history') return (
     <HistoryView changes={
-      <ChangesList scanId={scanId} active first={FIRST_CHANGES} opening={opening} navigationError={error}
+      <ChangesList scanId={scanId} first={FIRST_CHANGES} opening={opening} navigationError={error}
         onOpen={openChange} />
     } />
   );
@@ -162,19 +169,17 @@ export function Explorer({ root, scanId, split, onSplitChange }: {
         {mapOnly && <SelectionBar scanId={scanId} scanSize={root.size} />}
       </section>
       {!mapOnly && <Splitter value={split} min={0.45} max={0.82} onChange={onSplitChange} />}
-      <section hidden={mapOnly} className="explorer-sidebar" aria-label={strings.resultLabel}>
-        <SnapshotBanner />
-        <CompareBanner changes={changes} onShow={showPane} />
-        <div className="explorer-view" hidden={changes}>
-          <TreePanel root={root} scanId={scanId} />
-        </div>
-        {changes && (
+      {!mapOnly && (
+        <section className="explorer-sidebar" aria-label={strings.resultLabel}>
+          <SnapshotBanner />
+          <CompareBanner changes={changes} onShow={showPane} />
           <div className="explorer-view">
-            <ChangesList scanId={scanId} active={changes} opening={opening} navigationError={error}
-              onOpen={openChange} />
+            {changes
+              ? <ChangesList scanId={scanId} opening={opening} navigationError={error} onOpen={openChange} />
+              : <TreePanel tree={tree} scanId={scanId} />}
           </div>
-        )}
-      </section>
+        </section>
+      )}
       {inspecting && <Splitter horizontal value={treeShare} min={0.25} max={0.8} onChange={setTreeShare} />}
       {inspecting && <NodeDetailsPanel scanId={scanId} scanSize={root.size} />}
     </main>

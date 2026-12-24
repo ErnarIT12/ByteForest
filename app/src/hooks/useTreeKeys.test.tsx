@@ -34,8 +34,7 @@ function keysOf(model: TreeModel, loadEnd: (cancelled: () => boolean) => Promise
   const rows = model.rows();
   const rowOf = new Map(rows.flatMap((row, i) => (row.kind === 'node' ? [[row.id, i] as const] : [])));
   function Probe() {
-    const others = { loadMore: vi.fn(), requestMore: vi.fn(), revealPath: vi.fn(), crumbsOf: vi.fn() };
-    handler = useTreeKeys({ tree: { model, rows, setExpanded, loadEnd, ...others }, scanId: 7, rowOf, onMove, onActivate });
+    handler = useTreeKeys({ tree: { model, setExpanded, loadEnd }, rows, scanId: 7, rowOf, onMove, onActivate });
     return null;
   }
   renderToStaticMarkup(<Probe />);

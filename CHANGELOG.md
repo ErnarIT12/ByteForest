@@ -107,6 +107,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - A damaged settings file is kept as `settings.json.bad`, and ByteForest says that it uses the defaults. No snapshot is deleted because of that. A power cut right after a change no longer damages the file.
 - If the interface fails, the window says what happened and can be reloaded. It used to stay empty, on Windows without even a close button.
 - Long names no longer push sizes and buttons out of the Cleanup view, and lists with thousands of items open quickly. A long path no longer pushes the values out of the inspector.
+- The folder tree keeps its open folders and its place while you visit another view. Duplicates, Cleanup, Scan history, Overview and Settings used to close it, and so did moving an item whose folder was not open in it.
 - After a list has shown an item in the folder tree, the arrow keys go on from there. The focus used to get lost.
 - After the context menu has closed, or an item it was opened for has moved, the keyboard goes on from the same place.
 - A menu near the bottom of the window opens above its button instead of on top of it, and a second click on the button closes it.
