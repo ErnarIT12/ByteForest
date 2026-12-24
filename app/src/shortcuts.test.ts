@@ -132,10 +132,8 @@ describe('a shortcut', () => {
     for (const more of [inField, { isComposing: true }, { defaultPrevented: true }]) {
       press({ key: '1', ctrlKey: true, ...more });
       press({ key: 'Backspace', ...more });
-      press({ key: 'q', ctrlKey: true, ...more });
     }
     expect([app().resultView, app().focusId]).toEqual(['map', 2]);
-    expect(api.quitApp).not.toHaveBeenCalled();
   });
 
   it('opens the palette, also from a text field, but not while a word is composed there', () => {
@@ -253,6 +251,14 @@ describe('quitting', () => {
     const uncover = coverWindow();
     expect(press({ key: 'q', code: 'KeyQ', ctrlKey: !isMac, metaKey: isMac })).toBe(true);
     uncover();
+    expect(api.quitApp).toHaveBeenCalledOnce();
+  });
+
+  // The menu of a Mac would quit at once if the key were left to it.
+  it('works while something is typed as well, but not in the middle of a composed word', () => {
+    press({ key: 'q', ctrlKey: true, isComposing: true, ...inField });
+    expect(api.quitApp).not.toHaveBeenCalled();
+    expect(press({ key: 'q', ctrlKey: true, ...inField })).toBe(true);
     expect(api.quitApp).toHaveBeenCalledOnce();
   });
 
