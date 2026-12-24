@@ -1,5 +1,32 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { menuBeside, menuClosedOn } from './menuButton';
+import { closeOutside, menuBeside, menuClosedOn } from './menuButton';
+
+describe('closeOutside', () => {
+  const entry = {} as Node;
+  const menu = { contains: (node: Node) => node === entry } as unknown as Node;
+  /** How often the menu is closed by an event of `type` at `target`. */
+  const closes = (type: string, target?: Node) => {
+    vi.stubGlobal('window', new EventTarget());
+    const close = vi.fn();
+    const stop = closeOutside(() => menu, close);
+    const event = new Event(type);
+    if (target) Object.defineProperty(event, 'target', { value: target });
+    window.dispatchEvent(event);
+    stop();
+    window.dispatchEvent(new Event(type));
+    return close.mock.calls.length;
+  };
+  afterEach(() => vi.unstubAllGlobals());
+
+  it('ends with whatever the user does elsewhere, but not with a press on an entry', () => {
+    expect(['pointerdown', 'wheel', 'resize', 'blur'].map((type) => closes(type))).toEqual([1, 1, 1, 1]);
+    expect(closes('pointerdown', entry)).toBe(0);
+  });
+
+  it('stays when a list scrolls by itself, as the tree does to an item just selected on the map', () => {
+    expect(closes('scroll')).toBe(0);
+  });
+});
 
 describe('menuBeside', () => {
   const icon = {} as Node;

@@ -1,4 +1,4 @@
-/** Buttons that open a menu: where it goes, and which press closes it again. */
+/** Menus: where the one of a button goes, and what closes it again. */
 
 const GAP = 4;
 
@@ -14,6 +14,25 @@ export function menuClosedOn(target: Node): void {
   });
   window.addEventListener('pointerup', over, { once: true });
   window.addEventListener('pointercancel', over, { once: true });
+}
+
+/**
+ * Calls `close` for what the user does outside of `menu`, until the returned function is called.
+ * A list that scrolls is no reason: the tree goes to an item that a right click on the map has
+ * just selected, and that may take until after the menu is open.
+ */
+export function closeOutside(menu: () => Node | null, close: () => void): () => void {
+  const over = new AbortController();
+  const { signal } = over;
+  window.addEventListener('pointerdown', ({ target }) => {
+    if (menu()?.contains(target as Node)) return;
+    menuClosedOn(target as Node);
+    close();
+  }, { capture: true, signal });
+  window.addEventListener('wheel', close, { capture: true, passive: true, signal });
+  window.addEventListener('resize', close, { signal });
+  window.addEventListener('blur', close, { signal });
+  return () => over.abort();
 }
 
 /** Where the menu of `button` opens, or null when this click ends the press that closed it. */

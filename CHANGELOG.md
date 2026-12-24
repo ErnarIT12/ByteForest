@@ -113,6 +113,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - A scan without administrator rights shows what OneDrive and other cloud folders hold. They used to look empty.
 - On macOS the point at the end of the Load chart is round. It was stretched along with the drawing.
 - On macOS the lists for the size and age of files have the look of the other controls.
+- The menu of an item on the map no longer closes by itself when the folder tree scrolls to that item.
 
 ### Security
 
