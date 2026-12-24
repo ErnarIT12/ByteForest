@@ -69,6 +69,9 @@ describe('the time for a movement', () => {
     vi.stubGlobal('document', { documentElement: {} });
     vi.stubGlobal('getComputedStyle', () => ({ getPropertyValue: () => value }));
     expect(motionMs('--ease-ui')).toBe(150);
+    // The build shortens it.
+    value = '.15s cubic-bezier(0.22, 1, 0.36, 1)';
+    expect(motionMs('--ease-ui')).toBe(150);
     value = '0s';
     expect(motionMs('--ease-ui')).toBe(0);
     value = '';
