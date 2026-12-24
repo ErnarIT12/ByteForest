@@ -65,7 +65,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - Largest files leaves more room for the list. Its filters take one row and the types of files, now with how much there is of each, another. **Files / Folders** switches between the two lists; the quick searches for caches and build folders are filters of the second one. They no longer include `.git`: such a folder holds the history of a project, not something to clean up.
 - A type, a size or an age that is set in Largest files or Duplicates stands out from the other filters. It could hardly be told from them, least of all in the dark theme.
 - The rows in Largest files are one press of Tab away and are walked through with the arrow keys. It used to take hundreds of presses to get past them. Filters, order and place in the list stay when you look at something else, and the filters also after a new scan.
-- Quitting or closing the window while items are being moved has to be asked for twice. It used to break off the move without a word.
+- Quitting with the keyboard or closing the window while items are being moved has to be asked for twice. It used to break off the move without a word.
 - The sidebar shows every view from the start. Those that need a scan are dimmed until the first one is there, so nothing moves when it finishes.
 - Scan history opens before anything has been scanned, so an earlier scan can be looked at right after the start. It took the place of the list in the sidebar, which cut off its dates.
 - Automatic snapshots are kept for every location on its own: the newest 10 of each, or as many as Settings say. The number used to hold for all locations together, so scanning one folder often deleted the history of the others.
