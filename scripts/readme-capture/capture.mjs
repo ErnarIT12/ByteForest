@@ -2,6 +2,10 @@
 // a temporary isolated profile, and mocked machine-specific IPC commands.
 //
 // Usage: node scripts/readme-capture/capture.mjs <path-to-byteforest-exe> [--extra <dir>]
+//        node scripts/readme-capture/capture.mjs --attach <port> [--extra <dir>]
+//
+// The first form starts the app. The second one drives a page that shows ByteForest already,
+// in a WebView2 or Chromium with a DevTools port.
 import { execFile, execFileSync, spawn } from 'node:child_process';
 import {
   closeSync,
@@ -20,7 +24,7 @@ import net from 'node:net';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { promisify } from 'node:util';
+import { parseArgs, promisify } from 'node:util';
 
 const execFileAsync = promisify(execFile);
 
@@ -34,20 +38,23 @@ const KB = 1024;
 const MB = 1024 ** 2;
 const GB = 1024 ** 3;
 
-const [exeArg, flag, extraArg, ...rest] = process.argv.slice(2);
-if (!exeArg || rest.length || (flag !== undefined && (flag !== '--extra' || !extraArg))) {
-  console.error('Usage: node scripts/readme-capture/capture.mjs <path-to-exe> [--extra <dir>]');
+const { values: options, positionals } = parseArgs({
+  allowPositionals: true,
+  options: { attach: { type: 'string' }, extra: { type: 'string' } },
+});
+if (positionals.length !== (options.attach ? 0 : 1)) {
+  console.error('Usage: node scripts/readme-capture/capture.mjs <path-to-exe> | --attach <port> [--extra <dir>]');
   process.exit(1);
 }
-const extraDir = extraArg ? path.resolve(extraArg) : null;
+const extraDir = options.extra ? path.resolve(options.extra) : null;
 if (extraDir) {
   const relative = path.relative(path.join(REPO_ROOT, 'docs'), extraDir);
   if (!path.isAbsolute(relative) && relative !== '..' && !relative.startsWith('..' + path.sep)) {
     throw new Error('--extra must point outside docs/');
   }
 }
-const exePath = path.resolve(exeArg);
-if (!existsSync(exePath)) {
+const exePath = options.attach ? null : path.resolve(positionals[0]);
+if (exePath && !existsSync(exePath)) {
   console.error(`Executable not found: ${exePath}`);
   process.exit(1);
 }
@@ -92,10 +99,31 @@ function seededBuffer(seed, size) {
   return buf;
 }
 
-/** Sets a deterministic mtime (UTC) so folder/file dates look realistic and consistent. */
-function setMtime(filePath, isoDate) {
-  const dt = new Date(isoDate);
-  utimesSync(filePath, dt, dt);
+const DAY = 24 * 60 * 60 * 1000;
+/** The day the dates of the demo files are written for. It becomes the day of the run. */
+const DEMO_TODAY = Date.parse('2026-01-26T12:00:00Z');
+/** How many days longer the files of a folder rest; the first folder that fits counts. */
+const RESTING_DAYS = [
+  ['Projects/Motion Study', 260],
+  ['Projects/Arcade', 480],
+  ['Media/Short Film', 400],
+  ['Media/Recordings', 900],
+  ['Media/Clips', 120],
+  ['Archives/Personal', 2100],
+  ['Archives', 1200],
+  ['Downloads/Installers', 230],
+  ['Audio', 640],
+  ['Photos/RAW Library', 1000],
+  ['Photos', 420],
+  ['Documents/Contracts', 2200],
+  ['Documents', 45],
+];
+
+/** Dates a demo file, so that its age is the same on whatever day the pictures are taken. */
+function setMtime(root, relPath, isoDate) {
+  const resting = RESTING_DAYS.find(([folder]) => relPath.startsWith(`${folder}/`))?.[1] ?? 0;
+  const date = new Date(Date.now() - (DEMO_TODAY - Date.parse(isoDate)) - resting * DAY);
+  utimesSync(path.join(root, relPath), date, date);
 }
 
 /** Runs async tasks with bounded concurrency. */
@@ -113,7 +141,7 @@ async function runPool(items, concurrency, worker) {
 /**
  * Builds the deterministic demo folder tree at `DEMO_ROOT`.
  * - Top-level folders: Projects, Media, Archives, Downloads, Photos, Documents, Audio
- * - ~180-220 files totaling ~165 GB (mostly NTFS sparse files using ~0 bytes on disk)
+ * - 209 files totaling ~187 GB (mostly NTFS sparse files using ~0 bytes on disk)
  * - 5 real non-zero duplicate groups (~396 MB written on disk) for BLAKE3 verification
  * - Every sparse file has a unique byte size so zero sparse files collide as false duplicates
  */
@@ -130,7 +158,7 @@ async function createDemoTree(root) {
     sparseSpecs.push({ relPath, size, isoDate });
   };
 
-  // --- Projects (~58 GB) ---
+  // --- Projects (~74 GB) ---
   addSparse('Projects/Motion Study/scene-cache.bin', 21.8 * GB, '2026-01-22T14:20:00Z');
   addSparse('Projects/Motion Study/textures-4k.bundle', 11.4 * GB, '2026-01-21T16:10:00Z');
   addSparse('Projects/Motion Study/render-passes.exr', 2.4 * GB, '2026-01-20T11:30:00Z');
@@ -144,6 +172,10 @@ async function createDemoTree(root) {
     );
   }
 
+  // What the tools of a project make can be suggested for cleanup only beside its own files.
+  addSparse('Projects/Web App/package.json', 4 * KB, '2026-01-22T15:05:00Z');
+  addSparse('Projects/Web App/package-lock.json', 640 * KB, '2026-01-22T15:05:00Z');
+  addSparse('Projects/Web App/.next/cache/webpack.pack', 1.4 * GB, '2026-01-22T15:12:00Z');
   addSparse('Projects/Web App/source-assets.zip', 4.6 * GB, '2026-01-18T18:45:00Z');
   addSparse('Projects/Web App/node_modules/chromium-bundle/chrome-shell.bin', 4.4 * GB, '2026-01-17T10:00:00Z');
   addSparse('Projects/Web App/node_modules/esbuild-win64/esbuild.exe', 740 * MB, '2026-01-16T10:00:00Z');
@@ -165,6 +197,7 @@ async function createDemoTree(root) {
     );
   }
 
+  addSparse('Projects/Engine/Cargo.toml', 4 * KB, '2026-01-21T14:00:00Z');
   addSparse('Projects/Engine/target/debug/debug-symbols.rlib', 5.1 * GB, '2026-01-22T13:15:00Z');
   addSparse('Projects/Engine/target/release/engine-core.rlib', 2.2 * GB, '2026-01-21T17:40:00Z');
   addSparse('Projects/Engine/target/incremental/session-01.bin', 920 * MB, '2026-01-22T13:20:00Z');
@@ -179,6 +212,8 @@ async function createDemoTree(root) {
     );
   }
 
+  addSparse('Projects/ML Lab/requirements.txt', 4 * KB, '2026-01-19T12:00:00Z');
+  addSparse('Projects/ML Lab/.venv/pyvenv.cfg', 4 * KB, '2026-01-19T12:05:00Z');
   addSparse('Projects/ML Lab/.venv/Lib/site-packages/torch/torch-wheels.bin', 3.4 * GB, '2026-01-19T12:10:00Z');
   addSparse('Projects/ML Lab/.venv/Lib/site-packages/scipy/linalg.pyd', 540 * MB, '2026-01-19T12:12:00Z');
   addSparse('Projects/ML Lab/.cache/huggingface/tokenizer-index.bin', 1.9 * GB, '2026-01-21T08:00:00Z');
@@ -190,6 +225,10 @@ async function createDemoTree(root) {
       '2026-01-20T16:30:00Z',
     );
   }
+
+  addSparse('Projects/Arcade/ProjectSettings/ProjectVersion.txt', 4 * KB, '2026-01-12T10:00:00Z');
+  addSparse('Projects/Arcade/Assets/levels.unity', 860 * MB, '2026-01-13T10:00:00Z');
+  addSparse('Projects/Arcade/Library/Artifacts/imported-assets.bin', 3.7 * GB, '2026-01-13T10:20:00Z');
 
   // --- Media (~41 GB) ---
   addSparse('Media/Short Film/master-reel-4k.mov', 18.2 * GB, '2026-01-21T20:15:00Z');
@@ -209,8 +248,8 @@ async function createDemoTree(root) {
   // --- Archives (~31 GB) ---
   addSparse('Archives/Work Backups/work-backup.zip', 12.2 * GB, '2026-01-22T07:00:00Z');
   addSparse('Archives/Work Backups/design-system-v4.tar.gz', 5.8 * GB, '2026-01-18T12:00:00Z');
-  addSparse('Archives/Work Backups/client-handoff-2026.zip', 3.9 * GB, '2026-01-15T16:00:00Z');
-  addSparse('Archives/Personal/photos-2025-archive.7z', 9.1 * GB, '2026-01-11T09:30:00Z');
+  addSparse('Archives/Work Backups/client-handoff.zip', 3.9 * GB, '2026-01-15T16:00:00Z');
+  addSparse('Archives/Personal/photos-archive.7z', 9.1 * GB, '2026-01-11T09:30:00Z');
 
   // --- Downloads (~16 GB) ---
   addSparse('Downloads/Installers/workstation-dev-vm.vhdx', 6.4 * GB, '2026-01-19T21:00:00Z');
@@ -242,7 +281,7 @@ async function createDemoTree(root) {
   // --- Photos (~9 GB) ---
   addSparse('Photos/RAW Library/kyoto-autumn-collection.dng', 2.6 * GB, '2026-01-19T10:25:00Z');
   addSparse('Photos/RAW Library/alpine-ridge-pano.tif', 1.8 * GB, '2026-01-17T08:40:00Z');
-  addSparse('Photos/RAW Library/contact-sheets-2026.psd', 1.4 * GB, '2026-01-16T13:15:00Z');
+  addSparse('Photos/RAW Library/contact-sheets.psd', 1.4 * GB, '2026-01-16T13:15:00Z');
   for (let i = 1; i <= 24; i++) {
     const pad = String(i).padStart(4, '0');
     addSparse(
@@ -261,7 +300,7 @@ async function createDemoTree(root) {
   }
 
   // --- Documents (~4.5 GB) ---
-  addSparse('Documents/Reports/annual-deck-2026.key', 2.6 * GB, '2026-01-22T10:05:00Z');
+  addSparse('Documents/Reports/annual-deck.key', 2.6 * GB, '2026-01-22T10:05:00Z');
   addSparse('Documents/Reports/brand-guidelines-v5.pdf', 1.2 * GB, '2026-01-18T11:30:00Z');
   for (let i = 1; i <= 18; i++) {
     const pad = String(i).padStart(2, '0');
@@ -298,7 +337,7 @@ async function createDemoTree(root) {
       await execFileAsync('fsutil', ['sparse', 'setflag', full], { windowsHide: true });
     }
     truncateSync(full, spec.size);
-    setMtime(full, spec.isoDate);
+    setMtime(root, spec.relPath, spec.isoDate);
   });
 
   // --- Real non-zero duplicate groups (5 groups, 12 files, ~396 MB written on disk) ---
@@ -341,8 +380,8 @@ async function createDemoTree(root) {
       seed: 0x55d0e1f2,
       size: 11 * MB,
       copies: [
-        { relPath: 'Documents/Reports/quarterly-brief-2026.pdf', isoDate: '2026-01-12T15:00:00Z' },
-        { relPath: 'Downloads/quarterly-brief-2026.pdf', isoDate: '2026-01-20T10:30:00Z' },
+        { relPath: 'Documents/Reports/quarterly-brief.pdf', isoDate: '2026-01-12T15:00:00Z' },
+        { relPath: 'Downloads/quarterly-brief.pdf', isoDate: '2026-01-20T10:30:00Z' },
       ],
     },
   ];
@@ -360,11 +399,21 @@ async function createDemoTree(root) {
       } finally {
         closeSync(fd);
       }
-      setMtime(full, copy.isoDate);
+      setMtime(root, copy.relPath, copy.isoDate);
       realDupBytes += group.size;
       dupFiles += 1;
     }
   }
+
+  // A folder is as old as the newest file in it. Writing the files gave it the date of the run.
+  const newest = new Map();
+  for (const { relPath } of [...sparseSpecs, ...duplicateGroups.flatMap((group) => group.copies)]) {
+    const { mtimeMs } = statSync(path.join(root, relPath));
+    for (let dir = path.posix.dirname(relPath); dir !== '.'; dir = path.posix.dirname(dir)) {
+      newest.set(dir, Math.max(newest.get(dir) ?? 0, mtimeMs));
+    }
+  }
+  for (const [dir, time] of newest) utimesSync(path.join(root, dir), time / 1000, time / 1000);
 
   const totalLogicalBytes =
     sparseSpecs.reduce((sum, s) => sum + s.size, 0) + realDupBytes;
@@ -386,6 +435,9 @@ function buildIpcMockScript(demoRoot) {
     const GB = ${GB};
     const MB = ${MB};
     const TB = ${1024 ** 4};
+    const DAY = ${DAY};
+    const NOW = Date.now();
+    const DEMO_DRIVE = DEMO_ROOT.slice(0, 2);
 
     const MOCK_DRIVES = [
       {
@@ -396,7 +448,7 @@ function buildIpcMockScript(demoRoot) {
         free: Math.round(0.38 * TB),
       },
       {
-        letter: 'D',
+        letter: DEMO_DRIVE[0],
         label: 'Studio SSD',
         fs: 'NTFS',
         total: 2 * TB,
@@ -405,9 +457,26 @@ function buildIpcMockScript(demoRoot) {
     ];
 
     const MOCK_USER_FOLDERS = [
-      { kind: 'desktop', name: 'Desktop', path: 'D:\\\\Desktop' },
+      { kind: 'desktop', name: 'Desktop', path: DEMO_DRIVE + '\\\\Desktop' },
       { kind: 'downloads', name: 'Downloads', path: DEMO_ROOT + '\\\\Downloads' },
       { kind: 'documents', name: 'Documents', path: DEMO_ROOT + '\\\\Documents' },
+    ];
+
+    /** Earlier scans of one location, the newest first: how many days ago and the size in GB. */
+    const pastScans = (target, method, scans) =>
+      scans.map(([days, size]) => ({
+        target,
+        finished_unix_ms: new Date(NOW - days * DAY).setHours(18, (days * 13) % 60),
+        bytes: Math.round(size * GB),
+        method,
+        snapshot: target + ' ' + days,
+      }));
+    const MOCK_PAST_SCANS = [
+      ...pastScans(DEMO_ROOT, 'Walk', [
+        [7, 181.4], [14, 174.9], [21, 179.6], [28, 166.3], [35, 158.8], [42, 160.1], [49, 151.7], [56, 147.4],
+      ]),
+      ...pastScans('C:', 'Mft', [[1, 634.9], [8, 628.2], [15, 641.7], [30, 612.4]]),
+      ...pastScans(DEMO_DRIVE, 'Mft', [[1, 819.2], [15, 806.5]]),
     ];
 
     const BASE_APPS = [
@@ -596,8 +665,10 @@ function buildIpcMockScript(demoRoot) {
       if (cmd === 'list_drives') return MOCK_DRIVES.map((d) => ({ ...d }));
       if (cmd === 'is_elevated') return true;
       if (cmd === 'user_folders') return MOCK_USER_FOLDERS.map((f) => ({ ...f }));
-      if (cmd === 'list_auto_snapshots') return [];
-      if (cmd === 'get_settings') return { ...mockSettings, exclusions: [...mockSettings.exclusions] };
+      if (cmd === 'list_past_scans') return MOCK_PAST_SCANS;
+      if (cmd === 'get_settings') {
+        return { settings: { ...mockSettings, exclusions: [...mockSettings.exclusions] }, damaged: false };
+      }
       if (cmd === 'set_settings') {
         if (args && args.settings) {
           mockSettings = {
@@ -794,6 +865,21 @@ function killProcessTree(proc) {
   }
 }
 
+/** Waits until the DevTools port knows the page of ByteForest. */
+async function findPage(port) {
+  for (let i = 0; i < 150; i++) {
+    try {
+      const targets = await (await fetch(`http://127.0.0.1:${port}/json/list`)).json();
+      const page = targets.find((t) => t.type === 'page' && (!exePath || /tauri\.localhost/i.test(t.url)));
+      if (page) return page;
+    } catch {
+      // The DevTools server is not ready yet.
+    }
+    await pause(200);
+  }
+  throw new Error('Timed out waiting for the page of ByteForest');
+}
+
 async function openSettingsPage(cdp) {
   await cdp.waitFor(`document.querySelector('button[aria-label="Settings"]')`, {
     label: 'Settings button',
@@ -833,10 +919,14 @@ async function setThemeViaSettings(cdp, targetTheme) {
 }
 
 async function clickSidebarView(cdp, title) {
-  const sel = `button.sidebar-item[title=${JSON.stringify(title)}]`;
+  // The tooltip goes on with the shortcut.
+  const sel = `button.sidebar-item[title^=${JSON.stringify(title)}]`;
   await cdp.waitFor(`document.querySelector(${JSON.stringify(sel)})`, { label: `sidebar "${title}"` });
   await cdp.evaluate(`document.querySelector(${JSON.stringify(sel)}).click()`);
 }
+
+/** Largest files can be opened as soon as there is a result. */
+const SCANNED = `document.querySelector('button.sidebar-item[title^="Largest files"]:not([disabled])')`;
 
 async function selectTreeRow(cdp, name) {
   await cdp.waitFor(
@@ -851,12 +941,17 @@ async function selectTreeRow(cdp, name) {
   await cdp.waitFor(
     `(() => {
       const panel = document.querySelector('.inspector');
-      if (!panel) return false;
-      const text = panel.textContent || '';
-      return text.includes('Selection details') && text.includes(${JSON.stringify(name)}) && !text.includes('Loading file types');
+      if (!panel || panel.getAttribute('aria-busy') === 'true') return false;
+      return panel.querySelector('h2')?.textContent === ${JSON.stringify(name)} && !panel.textContent.includes('Loading file types');
     })()`,
     { label: `inspector showing "${name}"` },
   );
+}
+
+/** Presses the button called `name` in a group of the map's toolbar. */
+async function pressMapButton(cdp, group, name) {
+  await cdp.evaluate(`[...document.querySelectorAll('.map-toolbar [aria-label=${JSON.stringify(group)}] button')]
+    .find((button) => button.textContent.trim() === ${JSON.stringify(name)}).click()`);
 }
 
 async function captureViewport(cdp, dir, view, width, height, { expectDialog = false } = {}) {
@@ -871,15 +966,15 @@ async function captureViewport(cdp, dir, view, width, height, { expectDialog = f
         const expectDialog = ${JSON.stringify(expectDialog)};
         const mark = document.querySelector('.sidebar-head .bf-logo')?.getBoundingClientRect();
         const wordmark = document.querySelector('.sidebar-head .caption-name');
-        if (mark?.width !== 16 || mark.height !== 16) issues.push('sidebar glyph dimensions');
+        const rail = document.querySelector('.sidebar[data-rail]');
+        if (rail ? mark : mark?.width !== 16 || mark.height !== 16) issues.push('sidebar glyph');
         if (wordmark && Math.abs(parseFloat(getComputedStyle(wordmark).fontSize) - 13 * Number(root.dataset.scale) / 100) > 0.1) issues.push('wordmark size');
         if (document.querySelector('.sidebar[data-rail] .caption-name')) issues.push('rail wordmark');
         if (root.scrollWidth > innerWidth) issues.push('horizontal page overflow');
-        const railEl = document.querySelector('.sidebar[data-rail]');
-        if (railEl) {
-          const headToggle = railEl.querySelector('.sidebar-head .sidebar-toggle')?.getBoundingClientRect();
-          const settingsIcon = railEl.querySelector('.settings .sidebar-item svg')?.getBoundingClientRect();
-          const bodyIcons = [...railEl.querySelectorAll('.sidebar-body .sidebar-item svg')]
+        if (rail) {
+          const headToggle = rail.querySelector('.sidebar-head .sidebar-toggle')?.getBoundingClientRect();
+          const settingsIcon = rail.querySelector('.settings .sidebar-item svg')?.getBoundingClientRect();
+          const bodyIcons = [...rail.querySelectorAll('.sidebar-body .sidebar-item svg')]
             .map((el) => el.getBoundingClientRect())
             .filter((r) => r.width > 0 && r.height > 0);
           const refCenter = headToggle ? headToggle.x + headToggle.width / 2 : null;
@@ -916,7 +1011,7 @@ async function captureViewport(cdp, dir, view, width, height, { expectDialog = f
           }
         }
         for (const el of document.querySelectorAll(
-          '.map-toolbar, .file-toolbar, .preset-strip, .category-strip, .overview-grid, .tree-scroll, .matches-scroll, .dupes-panel, .cleanup-content, .history-content, .settings-page, .settings-content, .files-table .cell-size, .dupe-date-cell'
+          '.map-toolbar, .file-toolbar, .category-strip, .overview-grid, .tree-scroll, .matches-scroll, .dupes-panel, .cleanup-content, .suggestions, .queue-scroll, .details-scroll, .settings-page, .settings-content, .files-table .col-size, .copy-date'
         )) {
           if (el.clientWidth && el.scrollWidth > el.clientWidth + 1) issues.push(el.className);
         }
@@ -992,7 +1087,7 @@ async function captureReviewViews(cdp, dir) {
   };
   await setThemeViaSettings(cdp, 'dark');
   await clickSidebarView(cdp, 'Scan history');
-  await capture('scan-history.png', "document.querySelector('.history-content .sidebar-item')");
+  await capture('scan-history.png', "document.querySelector('.past-scans')");
   await captureViewport(cdp, dir, 'scan-history', 960, 640);
   await captureViewport(cdp, dir, 'scan-history', 1366, 768);
 
@@ -1005,7 +1100,7 @@ async function captureReviewViews(cdp, dir) {
     await cdp.waitFor(`${checkbox}.checked`);
   }
   await clickSidebarView(cdp, 'Cleanup');
-  await capture('cleanup.png', "document.querySelectorAll('.discard-row').length === 2");
+  await capture('cleanup-selected.png', "document.querySelectorAll('.queue-row').length === 2");
   await captureViewport(cdp, dir, 'cleanup', 960, 640);
   await captureViewport(cdp, dir, 'cleanup', 1366, 768);
 
@@ -1088,50 +1183,40 @@ async function main() {
     await createDemoTree(DEMO_ROOT);
     createdDemo = true;
 
-    profileDir = mkdtempSync(path.join(os.tmpdir(), 'bf-capture-'));
-    const appDataDir = path.join(profileDir, 'appdata');
-    const localAppDataDir = path.join(profileDir, 'localappdata');
-    const webviewDir = path.join(profileDir, 'webview');
-    mkdirSync(path.join(appDataDir, 'ByteForest'), { recursive: true });
-    mkdirSync(localAppDataDir, { recursive: true });
-    mkdirSync(webviewDir, { recursive: true });
+    let port = options.attach;
+    if (exePath) {
+      profileDir = mkdtempSync(path.join(os.tmpdir(), 'bf-capture-'));
+      const appDataDir = path.join(profileDir, 'appdata');
+      const localAppDataDir = path.join(profileDir, 'localappdata');
+      const webviewDir = path.join(profileDir, 'webview');
+      mkdirSync(path.join(appDataDir, 'ByteForest'), { recursive: true });
+      mkdirSync(localAppDataDir, { recursive: true });
+      mkdirSync(webviewDir, { recursive: true });
 
-    // Disable automatic snapshots and auto-elevation inside the temp profile so the
-    // app never touches real user app data even through Windows Known Folder APIs.
-    writeFileSync(
-      path.join(appDataDir, 'ByteForest', 'settings.json'),
-      JSON.stringify({ always_elevated: false, exclusions: [], auto_snapshot_keep: 0 }, null, 2),
-    );
+      // Disable automatic snapshots and auto-elevation inside the temp profile so the
+      // app never touches real user app data even through Windows Known Folder APIs.
+      writeFileSync(
+        path.join(appDataDir, 'ByteForest', 'settings.json'),
+        JSON.stringify({ always_elevated: false, exclusions: [], auto_snapshot_keep: 0 }, null, 2),
+      );
 
-    const port = await pickFreePort();
-    console.log(`Launching ${exePath} on CDP port ${port}...`);
-    const launchArgs = extraDir ? ['--elevated-attempt'] : ['--elevated-attempt', '--scan', DEMO_ROOT];
-    proc = spawn(exePath, launchArgs, {
-      windowsHide: false,
-      stdio: 'ignore',
-      env: {
-        ...process.env,
-        APPDATA: appDataDir,
-        LOCALAPPDATA: localAppDataDir,
-        WEBVIEW2_USER_DATA_FOLDER: webviewDir,
-        WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS: `--remote-debugging-port=${port}`,
-      },
-    });
-
-    // Wait for the Tauri WebView2 page target to appear.
-    let page = null;
-    for (let i = 0; i < 150 && !page; i++) {
-      await pause(200);
-      try {
-        const res = await fetch(`http://127.0.0.1:${port}/json/list`);
-        const targets = await res.json();
-        page = targets.find((t) => t.type === 'page' && /tauri\.localhost/i.test(t.url));
-      } catch {
-        // WebView2 debugging server not ready yet.
-      }
+      port = await pickFreePort();
+      console.log(`Launching ${exePath} on CDP port ${port}...`);
+      const launchArgs = extraDir ? ['--elevated-attempt'] : ['--elevated-attempt', '--scan', DEMO_ROOT];
+      proc = spawn(exePath, launchArgs, {
+        windowsHide: false,
+        stdio: 'ignore',
+        env: {
+          ...process.env,
+          APPDATA: appDataDir,
+          LOCALAPPDATA: localAppDataDir,
+          WEBVIEW2_USER_DATA_FOLDER: webviewDir,
+          WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS: `--remote-debugging-port=${port}`,
+        },
+      });
     }
-    if (!page) throw new Error('Timed out waiting for ByteForest WebView2 target');
 
+    const page = await findPage(port);
     const ws = new WebSocket(page.webSocketDebuggerUrl);
     await new Promise((resolve, reject) => {
       ws.onopen = resolve;
@@ -1180,23 +1265,23 @@ async function main() {
     let scanStartMethod = '--scan';
     let hasResult = false;
     for (let i = 0; i < 20; i++) {
-      hasResult = await cdp.evaluate(`Boolean(document.querySelector('button[title="Largest files"]'))`);
+      hasResult = await cdp.evaluate(`Boolean(${SCANNED})`);
       if (hasResult) break;
       await pause(150);
     }
     if (!hasResult) {
       scanStartMethod = 'pick_folder mock via Choose folder…';
-      await cdp.waitFor(`document.querySelector('button[title="Choose folder…"]')`, {
+      await cdp.waitFor(`document.querySelector('button[title^="Choose folder…"]')`, {
         label: 'Choose folder button',
       });
-      await cdp.evaluate(`document.querySelector('button[title="Choose folder…"]').click()`);
+      await cdp.evaluate(`document.querySelector('button[title^="Choose folder…"]').click()`);
     }
     console.log(`Scan started via: ${scanStartMethod}`);
 
     // Wait for scan completion and treemap render.
     try {
       await cdp.waitFor(
-        `Boolean(document.querySelector('button[title="Largest files"]')) && !document.querySelector('button[title="Cancel"]')`,
+        `${SCANNED} && !document.querySelector('button[aria-label="Cancel the running scan"]')`,
         { timeoutMs: 15000, label: 'scan finished' },
       );
     } catch (err) {
@@ -1220,14 +1305,8 @@ async function main() {
     await cdp.waitFor(`document.querySelector('.treemap[data-ready] canvas.treemap-layer')`, {
       label: 'treemap ready',
     });
-    await cdp.evaluate(`(() => {
-      const foldersBtn = [...document.querySelectorAll('[aria-label="Map colors"] button')]
-        .find((b) => b.textContent.trim() === 'Folders');
-      if (foldersBtn && foldersBtn.getAttribute('aria-pressed') !== 'true') foldersBtn.click();
-      const tmBtn = [...document.querySelectorAll('[aria-label="Disk map"] button')]
-        .find((b) => b.textContent.trim() === 'Treemap');
-      if (tmBtn && tmBtn.getAttribute('aria-pressed') !== 'true') tmBtn.click();
-    })()`);
+    await pressMapButton(cdp, 'Map colors', 'Folders');
+    await pressMapButton(cdp, 'Disk map', 'Treemap');
     await cdp.waitFor(
       `document.querySelector('.treemap[aria-label="Treemap of the focused folder"][data-ready]')`,
       { label: 'treemap canvas ready' },
@@ -1242,13 +1321,17 @@ async function main() {
       await captureViewport(cdp, extraDir, 'disk-map', 1366, 768);
     }
 
-    // 2. Disk map — Sunburst (Silver, Media selected)
+    // 2. Disk map — Treemap by age (Graphite, Archives selected)
+    await pressMapButton(cdp, 'Map colors', 'Age');
+    await cdp.waitFor(`document.querySelector('.color-legend ol')`, { label: 'legend of the ages' });
+    await selectTreeRow(cdp, 'Archives');
+    await cdp.settle(900);
+    await cdp.screenshot(path.join(OUT_DIR, 'disk-map-age-graphite.png'));
+    await pressMapButton(cdp, 'Map colors', 'Folders');
+
+    // 3. Disk map — Sunburst (Silver, Media selected)
     await setThemeViaSettings(cdp, 'light');
-    await cdp.evaluate(`(() => {
-      const btn = [...document.querySelectorAll('[aria-label="Disk map"] button')]
-        .find((b) => b.textContent.trim() === 'Sunburst');
-      btn.click();
-    })()`);
+    await pressMapButton(cdp, 'Disk map', 'Sunburst');
     await cdp.waitFor(
       `document.querySelector('.treemap[aria-label="Sunburst chart of the focused folder"][data-ready]')`,
       { label: 'sunburst canvas ready' },
@@ -1258,15 +1341,15 @@ async function main() {
     await cdp.settle(900);
     await cdp.screenshot(path.join(OUT_DIR, 'disk-map-sunburst-silver.png'));
 
-    // 3. Largest files (Graphite, presets row visible)
+    // 4. Largest files (Graphite)
     await setThemeViaSettings(cdp, 'dark');
     await clickSidebarView(cdp, 'Largest files');
     await cdp.waitFor(
       `(() => {
-        const sum = document.querySelector('.file-result-summary')?.textContent || '';
+        const summary = document.querySelector('.file-status')?.textContent || '';
         const rows = document.querySelectorAll('.files-table tbody tr').length;
-        const presets = document.querySelectorAll('.preset-card .preset-size').length;
-        return rows >= 5 && presets >= 7 && !sum.includes('Searching');
+        const types = document.querySelectorAll('.category-strip .chip small').length;
+        return rows >= 5 && types >= 5 && !summary.includes('Searching');
       })()`,
       { timeoutMs: 15000, label: 'largest files loaded' },
     );
@@ -1278,7 +1361,7 @@ async function main() {
       await captureViewport(cdp, extraDir, 'largest-files', 1366, 768);
     }
 
-    // 4. Duplicates (Graphite, verified BLAKE3 groups)
+    // 5. Duplicates (Graphite, verified BLAKE3 groups, the oldest copy of each is kept)
     await clickSidebarView(cdp, 'Duplicates');
     await cdp.waitFor(
       `(() => {
@@ -1297,6 +1380,11 @@ async function main() {
       })()`,
       { timeoutMs: 60000, label: 'BLAKE3 duplicate verification complete' },
     );
+    await cdp.evaluate(`document.querySelector('.dupes-action-buttons .keep-button').click()`);
+    await cdp.waitFor(`document.querySelector('.context-menu')`, { label: 'menu of the copies to keep' });
+    await cdp.evaluate(`[...document.querySelectorAll('.context-menu [role=menuitem]')]
+      .find((item) => item.textContent.trim() === 'Keep oldest').click()`);
+    await cdp.waitFor(`document.querySelector('.selection-bar')`, { label: 'copies selected' });
     await cdp.evaluate('document.activeElement?.blur?.()');
     await cdp.settle(800);
     await cdp.screenshot(path.join(OUT_DIR, 'duplicates-graphite.png'));
@@ -1305,7 +1393,27 @@ async function main() {
       await captureViewport(cdp, extraDir, 'duplicates', 1366, 768);
     }
 
-    // 5. Overview (Graphite, Memory sort, groups collapsed, >= 52s of Load chart history)
+    // 6. Cleanup (Graphite, everything that is safe selected beside the duplicates)
+    await clickSidebarView(cdp, 'Cleanup');
+    const allSafe = '.suggestion-level > header input[type=checkbox]';
+    const queued = "document.querySelectorAll('.queue-row').length";
+    await cdp.waitFor(`document.querySelector('${allSafe}')`, { label: 'suggestions' });
+    const duplicatesQueued = await cdp.evaluate(queued);
+    await cdp.evaluate(`document.querySelector('${allSafe}').click()`);
+    await cdp.waitFor(`document.querySelector('${allSafe}').checked && ${queued} > ${duplicatesQueued}`, {
+      label: 'suggestions selected',
+    });
+    await cdp.evaluate(`document.querySelectorAll('.suggestion-level [aria-expanded=false]')
+      .forEach((group) => group.click())`);
+    await cdp.waitFor(`document.querySelector('.suggestion-row')`, { label: 'suggested items' });
+    await cdp.evaluate('document.activeElement?.blur?.()');
+    await cdp.settle(800);
+    await cdp.screenshot(path.join(OUT_DIR, 'cleanup-graphite.png'));
+    // Nothing is selected in the pictures that follow.
+    await cdp.evaluate(`document.querySelector('.queue > header button').click()`);
+    await cdp.waitFor(`${queued} === 0`, { label: 'selection cleared' });
+
+    // 7. Overview (Graphite, Memory sort, groups collapsed, >= 52s of Load chart history)
     await clickSidebarView(cdp, 'Overview');
     await cdp.waitFor(`document.querySelector('.overview-processes .process-group')`, {
       label: 'Overview processes mounted',
@@ -1364,7 +1472,7 @@ async function main() {
       await captureViewport(cdp, extraDir, 'overview', 1366, 768);
     }
 
-    // 6. Overview CPU (Silver, CPU sort, Docker Desktop ×4 expanded, scrolled so Top apps card is fully visible)
+    // 8. Overview CPU (Silver, CPU sort, Docker Desktop ×4 expanded, scrolled so Top apps card is fully visible)
     await setThemeViaSettings(cdp, 'light');
     await cdp.evaluate(`(() => {
       const cpuBtn = [...document.querySelectorAll('[aria-label="Sort apps by"] button')]
@@ -1402,6 +1510,12 @@ async function main() {
     await cdp.settle(900);
     await cdp.screenshot(path.join(OUT_DIR, 'overview-cpu-silver.png'));
 
+    // 9. Scan history (Silver)
+    await clickSidebarView(cdp, 'Scan history');
+    await cdp.waitFor(`document.querySelector('.past-scans .trend-line')`, { label: 'chart of the scans' });
+    await cdp.settle(800);
+    await cdp.screenshot(path.join(OUT_DIR, 'scan-history-silver.png'));
+
     if (extraDir) await captureReviewViews(cdp, extraDir);
 
     const mockSummary = await cdp.evaluate(`(() => {
@@ -1416,17 +1530,20 @@ async function main() {
     // Quick sanity report on captured PNG sizes.
     for (const file of [
       'disk-map-treemap-graphite.png',
+      'disk-map-age-graphite.png',
       'disk-map-sunburst-silver.png',
       'overview-graphite.png',
       'overview-cpu-silver.png',
       'largest-files-graphite.png',
       'duplicates-graphite.png',
+      'cleanup-graphite.png',
+      'scan-history-silver.png',
     ]) {
       const full = path.join(OUT_DIR, file);
       const bytes = statSync(full).size;
       console.log(`  ${file}: ${bytes} bytes (${(bytes / 1024).toFixed(1)} KB)`);
     }
-    if (extraDir) {
+    if (extraDir && proc) {
       await openSettingsPage(cdp);
       await cdp.waitFor("document.querySelector('.settings-page .quit-row')");
       // Let evaluate return before the WebView goes away.

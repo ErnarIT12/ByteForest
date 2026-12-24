@@ -1,109 +1,36 @@
-/** Pure selection, job-gating, and pagination helpers for the Duplicate Finder view. */
+/** Pure selection and pagination helpers for the Duplicate Finder view. */
 import type { DuplicateCopy, DuplicateGroup, HashProgress } from './api';
+import { formatBytes } from './format';
+import { strings } from './strings';
 
-export type KeepRule = 'oldest' | 'newest' | 'shortestPath';
+/** Which copy of a group stays, in the order they are offered. */
+export const KEEP_RULES = ['oldest', 'newest', 'shortestPath'] as const;
+export type KeepRule = (typeof KEEP_RULES)[number];
+/** What can be asked to stay of a group: the copy that a rule picks, or all of them. */
+export type Keep = KeepRule | 'all';
 
 /** Number of duplicate groups rendered per batch before clicking "Show more". */
 export const DUPES_PAGE_SIZE = 50;
 
-/**
- * Tracks the active duplicate-hashing job so out-of-order IPC resolves, cancelled attempts,
- * and stale events from superseded jobs or older tree generations are handled deterministically.
- */
-export interface DupesJobGate {
-  /** Monotonic counter bumped on every start or stop to ignore superseded `startDuplicates` resolves. */
-  attempt: number;
-  /** True between calling `startDuplicates` and receiving its `job_id` (or its completion event). */
-  pending: boolean;
-  jobId: number | null;
-  lastKnown: number;
-  lastFinished: number;
-  filterKey: string;
-  /** Tree `generation` captured before `startDuplicates` was invoked. */
-  startedGeneration: number;
-}
+/** Copies of a group that are listed at first, and how many come with every "Show more". */
+const COPIES_SHOWN = 10;
+export const COPIES_STEP = 100;
 
-export function createDupesJobGate(): DupesJobGate {
-  return {
-    attempt: 0,
-    pending: false,
-    jobId: null,
-    lastKnown: 0,
-    lastFinished: 0,
-    filterKey: '',
-    startedGeneration: 0,
-  };
-}
+export const DEFAULT_MIN_SIZE = 1024 * 1024;
 
-/** Prepares the gate for a new `startDuplicates` call, capturing `generation` before hashing starts. */
-export function beginDupesJob(
-  gate: DupesJobGate,
-  filterKey: string,
-  generation: number,
-): DupesJobGate {
-  return {
-    attempt: gate.attempt + 1,
-    pending: true,
-    jobId: null,
-    lastKnown: gate.lastKnown,
-    lastFinished: gate.lastFinished,
-    filterKey,
-    startedGeneration: generation,
-  };
-}
+export const MIN_SIZES = [
+  { label: '100 KB+', value: 100 * 1024 },
+  { label: '1 MB+', value: DEFAULT_MIN_SIZE },
+  { label: '10 MB+', value: 10 * 1024 * 1024 },
+  { label: '100 MB+', value: 100 * 1024 * 1024 },
+  { label: '1 GB+', value: 1024 * 1024 * 1024 },
+  { label: strings.dupesAnySize, value: 1 },
+] as const;
 
-/** Stops tracking the active job (e.g. when filters change), invalidating any in-flight invoke. */
-export function stopDupesJob(gate: DupesJobGate): DupesJobGate {
-  return {
-    ...gate,
-    attempt: gate.attempt + 1,
-    pending: false,
-    jobId: null,
-    filterKey: '',
-  };
-}
-
-/** Whether a backend event tagged with `jobId` belongs to the job the UI is currently waiting for. */
-export function acceptDupesJob(gate: DupesJobGate, jobId: number): boolean {
-  if (gate.pending) return jobId > gate.lastKnown;
-  return gate.jobId !== null && jobId === gate.jobId;
-}
-
-/**
- * Records the `jobId` returned by `startDuplicates`. Returns whether the job is still active
- * (false if the attempt was superseded or its terminal event already arrived).
- */
-export function resolveDupesJob(
-  gate: DupesJobGate,
-  attempt: number,
-  jobId: number,
-): { gate: DupesJobGate; active: boolean; superseded: boolean } {
-  const lastKnown = Math.max(gate.lastKnown, jobId);
-  if (gate.attempt !== attempt) {
-    return { gate: { ...gate, lastKnown }, active: false, superseded: true };
-  }
-  const alreadyFinished = gate.lastFinished === jobId;
-  return {
-    gate: {
-      ...gate,
-      lastKnown,
-      jobId: alreadyFinished ? null : jobId,
-      pending: false,
-    },
-    active: !alreadyFinished,
-    superseded: false,
-  };
-}
-
-/** Marks a terminal event (`done` or `error`) for an accepted `jobId`. */
-export function finishDupesJob(gate: DupesJobGate, jobId: number): DupesJobGate {
-  return {
-    ...gate,
-    pending: false,
-    jobId: null,
-    lastKnown: Math.max(gate.lastKnown, jobId),
-    lastFinished: jobId,
-  };
+/** What a finished search found, in a sentence. */
+export function foundText({ groups, bytes }: { groups: number; bytes: number }): string {
+  if (groups === 0) return strings.dupesFinishedNone;
+  return strings.dupesFinished(groups, formatBytes(bytes));
 }
 
 /** Completion percentage (0..100) for a hashing progress snapshot. */
@@ -191,7 +118,93 @@ export function planAutoSelect(
   return { keepIds, queueIds };
 }
 
-/** Whether every copy in `group` is currently queued for cleanup. */
-export function allCopiesQueued(group: DuplicateGroup, queued: ReadonlySet<number>): boolean {
-  return group.copies.length > 0 && group.copies.every((copy) => queued.has(copy.id));
+/** Tells whether a copy goes: with the selection or with a folder in it. */
+export type Goes = (copy: DuplicateCopy) => boolean;
+
+/** The copies of some groups, and which of them each rule keeps: one of every group. */
+export interface KeepChoices {
+  copies: readonly DuplicateCopy[];
+  kept: Readonly<Record<KeepRule, readonly DuplicateCopy[]>>;
+}
+
+export function keepChoices(groups: readonly DuplicateGroup[]): KeepChoices {
+  const kept = (rule: KeepRule) => groups.flatMap(({ copies }) => pickCopyToKeep(copies, rule) ?? []);
+  return {
+    copies: groups.flatMap(({ copies }) => copies),
+    kept: { oldest: kept('oldest'), newest: kept('newest'), shortestPath: kept('shortestPath') },
+  };
+}
+
+/**
+ * The rule that keeps the very copies that stay, or null when none does. Where several of them
+ * do, it is the one that was `chosen`.
+ */
+export function ruleInForce({ copies, kept }: KeepChoices, goes: Goes, chosen: KeepRule | null): KeepRule | null {
+  const staying = copies.length - copies.filter(goes).length;
+  const fits = (rule: KeepRule) => staying > 0 && kept[rule].length === staying && !kept[rule].some(goes);
+  if (chosen && fits(chosen)) return chosen;
+  return KEEP_RULES.find(fits) ?? null;
+}
+
+/** The only one of `copies` that stays, or null when that is none or several. */
+export function onlyCopyLeft(copies: readonly DuplicateCopy[], goes: Goes): number | null {
+  let left: number | null = null;
+  for (const copy of copies) {
+    if (goes(copy)) continue;
+    if (left !== null) return null;
+    left = copy.id;
+  }
+  return left;
+}
+
+/** What stays of the copies, in words. */
+export function keepText(choices: KeepChoices, goes: Goes, chosen: KeepRule | null): string {
+  const rule = ruleInForce(choices, goes, chosen);
+  if (rule) return strings.dupesKeep[rule];
+  const all = choices.copies.length;
+  const staying = all - choices.copies.filter(goes).length;
+  if (staying === all) return strings.dupesKeep.all;
+  return staying === 0 ? strings.dupesKeep.none : strings.dupesKeepSome(staying, all);
+}
+
+/** The first `count` copies. The one that stays is always among them, if need be as the last. */
+export function shownCopies(copies: readonly DuplicateCopy[], count: number, kept: number | null): DuplicateCopy[] {
+  const shown = copies.slice(0, count);
+  const hidden = kept === null ? undefined : copies.slice(count).find(({ id }) => id === kept);
+  return hidden ? [...shown.slice(0, -1), hidden] : shown;
+}
+
+/** `groups` with the oldest copy of each first and those without a date last. */
+export const oldestFirst = (groups: readonly DuplicateGroup[]): DuplicateGroup[] =>
+  groups.map((group) => ({ ...group, copies: [...group.copies].sort((a, b) => compareByRule(a, b, 'oldest')) }));
+
+/** A group with its place in the list. */
+export interface ListedGroup {
+  key: string;
+  group: DuplicateGroup;
+  /** How many of its copies have a row. */
+  shown: number;
+  /** The number of its first row, the header. */
+  start: number;
+  /** How many rows it takes: the header, the copies and the way to more of them. */
+  rows: number;
+}
+
+/** `groups` in rows that are numbered through. `more` tells how often one was asked for more copies. */
+export function listGroups(
+  groups: readonly DuplicateGroup[],
+  more: Readonly<Record<string, number>>,
+): { listed: ListedGroup[]; rows: number } {
+  let start = 0;
+  const listed = groups.map((group) => {
+    const key = `${group.size}:${group.hash}`;
+    const count = group.copies.length;
+    const limit = COPIES_SHOWN + (more[key] ?? 0) * COPIES_STEP;
+    // The row that offers a single copy would take the room of that copy.
+    const shown = count <= limit + 1 ? count : limit;
+    const one = { key, group, shown, start, rows: 1 + shown + (count > shown ? 1 : 0) };
+    start += one.rows;
+    return one;
+  });
+  return { listed, rows: start };
 }

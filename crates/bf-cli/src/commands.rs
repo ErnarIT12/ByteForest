@@ -1,8 +1,8 @@
-//! The `drives`, `scan`, `dupes` and `bench` commands.
+//! The `drives`, `scan`, `dupes` and `bench` commands, and what `suggest` shares with them.
 
 use std::fs::{File, OpenOptions};
 use std::io::{BufReader, BufWriter, IsTerminal, Read, Write};
-use std::path::{Path, PathBuf};
+use std::path::{MAIN_SEPARATOR, Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
@@ -33,8 +33,8 @@ use bf_core::{
     read_snapshot_with_limits, write_csv, write_snapshot,
 };
 use bf_scan::{
-    CancelToken, DuplicateOutcome, HashOptions, HashPhase, HashProgress, ScanProgress, ScanRoot,
-    ScanStats, VolumeSummary, find_duplicates, is_elevated, list_volumes, native_path_of,
+    CancelToken, DuplicateOutcome, HashOptions, HashPhase, HashProgress, Phase, ScanProgress,
+    ScanRoot, ScanStats, VolumeSummary, find_duplicates, is_elevated, list_volumes, native_path_of,
     scan_auto,
 };
 use serde_json::json;
@@ -45,6 +45,7 @@ use crate::format::{
     signed_size, top_table, utc_minute,
 };
 use crate::mem::peak_working_set;
+use crate::suggest::{SuggestArgs, suggest};
 use crate::target::parse_target;
 
 /// Runs a command; the error string is printed as `error: <message>` by `main`.
@@ -87,11 +88,24 @@ pub fn run(command: Command) -> Result<(), String> {
             include_hidden,
             json,
         }),
+        Command::Suggest {
+            target,
+            min_size,
+            top,
+            exclude,
+            json,
+        } => suggest(&SuggestArgs {
+            target: &target,
+            min_size,
+            top: top.clamp(1, 1000),
+            exclude: &exclude,
+            json,
+        }),
         Command::Bench { target, runs, json } => bench(&target, runs, json),
     }
 }
 
-fn print_json(value: &serde_json::Value) -> Result<(), String> {
+pub(crate) fn print_json(value: &serde_json::Value) -> Result<(), String> {
     let text = serde_json::to_string(value).map_err(|e| e.to_string())?;
     println!("{text}");
     Ok(())
@@ -132,26 +146,34 @@ fn volume_target(volume: &VolumeSummary) -> String {
 }
 
 /// Scans once, drawing a one-line progress display on stderr when `show_progress` is set.
-fn scan_once(root: &ScanRoot, show_progress: bool) -> Result<(Tree, ScanStats), String> {
+pub(crate) fn scan_once(root: &ScanRoot, show_progress: bool) -> Result<(Tree, ScanStats), String> {
     let progress = move |p: ScanProgress| {
         if show_progress {
             let mut err = std::io::stderr();
-            let _ = write!(
-                err,
-                "\r{:?}: {} files, {} dirs, {}   ",
-                p.phase,
-                p.files,
-                p.dirs,
-                human_size(p.bytes)
-            );
+            let _ = write!(err, "\r{:60}", progress_line(&p));
             let _ = err.flush();
         }
     };
-    let result = scan_auto(root, &progress, &CancelToken::new());
+    let result = scan_auto(root, None, &progress, &CancelToken::new());
     if show_progress {
         eprint!("\r{:60}\r", "");
     }
     result.map_err(|e| e.to_string())
+}
+
+/// What a running scan has come to, such as `Walking 43%: 1200 files, 90 dirs, 3.1 GiB`.
+fn progress_line(p: &ScanProgress) -> String {
+    // Once everything has been read, the share says nothing about what is left to do.
+    let share = match (p.phase, p.share) {
+        (Phase::Reading | Phase::Walking, Some(share)) => format!(" {}%", (share * 100.0) as u8),
+        _ => String::new(),
+    };
+    // The MFT is read before any file in it is known.
+    let found = match (p.files, p.dirs) {
+        (0, 0) => String::new(),
+        (files, dirs) => format!("{files} files, {dirs} dirs, "),
+    };
+    format!("{:?}{share}: {found}{}", p.phase, human_size(p.bytes))
 }
 
 fn top_children(tree: &Tree, n: usize) -> Vec<NodeView> {
@@ -198,7 +220,7 @@ fn root_path(root: &ScanRoot) -> String {
 }
 
 /// Cuts the excluded names and paths out of the tree and takes them out of the stats too.
-fn apply_exclusions(
+pub(crate) fn apply_exclusions(
     tree: &mut Tree,
     stats: &mut ScanStats,
     root: &ScanRoot,
@@ -303,6 +325,7 @@ fn status_name(status: DiffStatus) -> &'static str {
         DiffStatus::Grown => "grown",
         DiffStatus::Shrunk => "shrunk",
         DiffStatus::Unchanged => "unchanged",
+        DiffStatus::Removed => "removed",
     }
 }
 
@@ -311,13 +334,13 @@ fn diff_json(snap: &Snapshot, d: &SnapshotDiff, tree: &Tree, limit: usize) -> se
     let changes: Vec<_> = d
         .top_changes(tree, limit)
         .into_iter()
-        .map(|(id, e)| {
+        .map(|change| {
             json!({
-                "path": tree.path_of(id),
-                "status": status_name(e.status),
-                "base": e.base,
-                "current": e.current,
-                "delta": e.delta,
+                "path": change.path(&snap.tree, tree, MAIN_SEPARATOR),
+                "status": status_name(change.entry.status),
+                "base": change.entry.base,
+                "current": change.entry.current,
+                "delta": change.entry.delta,
             })
         })
         .collect();
@@ -349,19 +372,15 @@ fn diff_text(snap: &Snapshot, d: &SnapshotDiff, tree: &Tree, limit: usize) -> St
 ",
         "CHANGE", "NOW"
     ));
-    for (id, e) in d.top_changes(tree, limit) {
-        let change = if e.status == DiffStatus::Added {
-            "new".to_string()
-        } else {
-            signed_size(e.delta)
+    for change in d.top_changes(tree, limit) {
+        let entry = change.entry;
+        let (delta, now) = match entry.status {
+            DiffStatus::Added => ("new".to_string(), human_size(entry.current)),
+            DiffStatus::Removed => (signed_size(entry.delta), "gone".to_string()),
+            _ => (signed_size(entry.delta), human_size(entry.current)),
         };
-        out.push_str(&format!(
-            "{:>10}  {:>10}  {}
-",
-            change,
-            human_size(e.current),
-            tree.path_of(id)
-        ));
+        let path = change.path(&snap.tree, tree, MAIN_SEPARATOR);
+        out.push_str(&format!("{delta:>10}  {now:>10}  {path}\n"));
     }
     out
 }
@@ -410,7 +429,7 @@ fn scan(args: &ScanArgs) -> Result<(), String> {
         let opts = ReportOptions {
             max_depth: args.export_depth,
             max_rows: args.export_rows,
-            path_separator: std::path::MAIN_SEPARATOR,
+            path_separator: MAIN_SEPARATOR,
         };
         let report = export_report_file(&tree, path, export_format(path), opts)?;
         if !args.json {
@@ -429,7 +448,7 @@ fn scan(args: &ScanArgs) -> Result<(), String> {
     Ok(())
 }
 
-fn scan_header(stats: &ScanStats) -> String {
+pub(crate) fn scan_header(stats: &ScanStats) -> String {
     let mut out = format!(
         "method: {:?}  files: {}  dirs: {}  size: {}  elapsed: {:.2} s  skipped_records: {}  errors: {}\n",
         stats.method,
@@ -491,10 +510,10 @@ fn hash_candidates(
     result.map_err(|e| e.to_string())
 }
 
-fn display_path(tree: &Tree, id: NodeId) -> String {
+pub(crate) fn display_path(tree: &Tree, id: NodeId) -> String {
     native_path_of(tree, id)
         .map(|p| p.to_string_lossy().into_owned())
-        .unwrap_or_else(|| tree.path_of(id))
+        .unwrap_or_else(|| tree.path_of(id, MAIN_SEPARATOR))
 }
 
 fn dupes(args: &DupesArgs) -> Result<(), String> {
@@ -654,5 +673,23 @@ mod tests {
         assert_eq!(median(&[5, 1, 3]), 3);
         assert_eq!(median(&[4, 2]), 3);
         assert_eq!(median(&[7]), 7);
+    }
+
+    #[test]
+    fn progress_shows_the_share_of_what_is_still_being_read() {
+        let mut now = ScanProgress {
+            bytes: 3 << 20,
+            share: Some(0.439),
+            ..ScanProgress::default()
+        };
+        assert_eq!(progress_line(&now), "Reading 43%: 3.0 MB");
+        (now.phase, now.files, now.dirs) = (Phase::Walking, 12, 0);
+        assert_eq!(progress_line(&now), "Walking 43%: 12 files, 0 dirs, 3.0 MB");
+        now.share = None;
+        assert_eq!(progress_line(&now), "Walking: 12 files, 0 dirs, 3.0 MB");
+        (now.phase, now.share) = (Phase::Building, Some(1.0));
+        assert_eq!(progress_line(&now), "Building: 12 files, 0 dirs, 3.0 MB");
+        now.phase = Phase::Parsing;
+        assert_eq!(progress_line(&now), "Parsing: 12 files, 0 dirs, 3.0 MB");
     }
 }

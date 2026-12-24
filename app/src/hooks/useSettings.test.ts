@@ -1,9 +1,14 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { getSettings, setSettings, type Settings } from '../api';
+import { getSettings, setSettings, type LoadedSettings, type Settings } from '../api';
 import { DEFAULT_SETTINGS, LEGACY_APPEARANCE_KEY } from '../settingsModel';
+import { useAppStore } from '../store';
+import { strings } from '../strings';
 import { initializeSettings, resetSettingsStore, useSettingsStore } from './useSettings';
 
 vi.mock('../api', () => ({ getSettings: vi.fn(), setSettings: vi.fn() }));
+
+const stored = (settings: Partial<Settings> = {}): LoadedSettings =>
+  ({ settings: { ...DEFAULT_SETTINGS, ...settings }, damaged: false });
 
 beforeEach(() => {
   vi.resetAllMocks();
@@ -14,13 +19,13 @@ afterEach(() => vi.unstubAllGlobals());
 describe('settings persistence', () => {
   it('merges edits made during startup with stored preferences', async () => {
     useSettingsStore.setState({ loaded: false });
-    let resolveRead!: (settings: Settings) => void;
-    const read = new Promise<Settings>((resolve) => { resolveRead = resolve; });
+    let resolveRead!: (loaded: LoadedSettings) => void;
+    const read = new Promise<LoadedSettings>((resolve) => { resolveRead = resolve; });
     vi.mocked(getSettings).mockReturnValue(read);
     const startup = initializeSettings();
     const edit = useSettingsStore.getState().update({ accent: 'brass' });
     expect(setSettings).not.toHaveBeenCalled();
-    resolveRead({ ...DEFAULT_SETTINGS, exclusions: ['*.tmp'] });
+    resolveRead(stored({ exclusions: ['*.tmp'] }));
     await Promise.all([startup, edit]);
     expect(getSettings).toHaveBeenCalledTimes(1);
     expect(setSettings).toHaveBeenCalledWith({ ...DEFAULT_SETTINGS, exclusions: ['*.tmp'], accent: 'brass' });
@@ -50,7 +55,7 @@ describe('settings persistence', () => {
       removeItem: (key: string) => values.delete(key),
     });
     useSettingsStore.setState({ loaded: false });
-    vi.mocked(getSettings).mockResolvedValue(DEFAULT_SETTINGS);
+    vi.mocked(getSettings).mockResolvedValue(stored());
     vi.mocked(setSettings).mockRejectedValueOnce('disk full');
     await initializeSettings();
     expect(values.size).toBe(1);
@@ -66,6 +71,31 @@ describe('settings persistence', () => {
     vi.mocked(getSettings).mockRejectedValue('unavailable');
     await useSettingsStore.getState().update({ theme: 'light' });
     expect(setSettings).not.toHaveBeenCalled();
-    expect(useSettingsStore.getState().loadError).toBeTruthy();
+    expect(useSettingsStore.getState().loadError).toContain('unavailable');
+    // The next look at Settings tries again.
+    vi.mocked(getSettings).mockResolvedValue(stored({ legacy_preferences_migrated: true, theme: 'light' }));
+    await initializeSettings();
+    expect(useSettingsStore.getState()).toMatchObject({ loaded: true, loadError: null, settings: { theme: 'light' } });
+  });
+
+  it('replaces a damaged file and says where the old one is', async () => {
+    useSettingsStore.setState({ loaded: false });
+    useAppStore.getState().reset();
+    vi.mocked(getSettings).mockResolvedValue(
+      { settings: { ...DEFAULT_SETTINGS, legacy_preferences_migrated: true }, damaged: true });
+    await initializeSettings();
+    expect(setSettings).toHaveBeenCalledTimes(1);
+    expect(useAppStore.getState().problem).toMatchObject({
+      title: strings.settingsDamagedTitle, text: expect.stringContaining('settings.json.bad'),
+    });
+  });
+
+  it('does not claim to have kept a damaged file that is still in place', async () => {
+    useSettingsStore.setState({ loaded: false });
+    vi.mocked(getSettings).mockResolvedValue({ settings: DEFAULT_SETTINGS, damaged: true });
+    vi.mocked(setSettings).mockRejectedValue('disk full');
+    await initializeSettings();
+    expect(useAppStore.getState().problem?.text).not.toContain('settings.json.bad');
+    expect(useSettingsStore.getState().saveError).toContain('disk full');
   });
 });

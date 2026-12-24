@@ -4,6 +4,7 @@ use std::time::Instant;
 use serde::Serialize;
 
 use crate::ProgressFn;
+use crate::share::ratio;
 
 /// Minimum time between two throttled progress callbacks (10 calls per second).
 const MIN_INTERVAL_MS: u64 = 100;
@@ -31,8 +32,22 @@ pub struct ScanProgress {
     pub dirs: u64,
     /// Total logical size of the files seen so far.
     pub bytes: u64,
+    /// Space that those files take on the disk. The front end is told the share instead.
+    #[serde(skip)]
+    pub alloc: u64,
     /// Current stage.
     pub phase: Phase,
+    /// How much of the scan is done, from 0 to 1. `None` when nothing tells.
+    pub share: Option<f32>,
+}
+
+/// What was seen since the last report.
+#[derive(Clone, Copy, Debug, Default)]
+pub(crate) struct Counts {
+    pub files: u64,
+    pub dirs: u64,
+    pub bytes: u64,
+    pub alloc: u64,
 }
 
 /// Shared counters plus a time gate, so many worker threads can report progress cheaply.
@@ -47,6 +62,11 @@ pub struct ProgressReporter<'a> {
     files: AtomicU64,
     dirs: AtomicU64,
     bytes: AtomicU64,
+    alloc: AtomicU64,
+    /// Bytes that the current reading comes to; 0 while that is not known.
+    whole: AtomicU64,
+    /// Value of `bytes` when it began.
+    before: AtomicU64,
 }
 
 impl<'a> ProgressReporter<'a> {
@@ -59,14 +79,27 @@ impl<'a> ProgressReporter<'a> {
             files: AtomicU64::new(0),
             dirs: AtomicU64::new(0),
             bytes: AtomicU64::new(0),
+            alloc: AtomicU64::new(0),
+            whole: AtomicU64::new(0),
+            before: AtomicU64::new(0),
         }
     }
 
+    /// Says that the bytes counted from now on will come to `whole`, so that the share that is
+    /// done is known.
+    #[cfg_attr(not(windows), allow(dead_code))]
+    pub fn begin(&self, whole: u64) {
+        self.before
+            .store(self.bytes.load(Ordering::Relaxed), Ordering::Relaxed);
+        self.whole.store(whole, Ordering::Relaxed);
+    }
+
     /// Adds to the counters and calls back if enough time has passed since the last call.
-    pub fn tick(&self, files: u64, dirs: u64, bytes: u64, phase: Phase) {
-        self.files.fetch_add(files, Ordering::Relaxed);
-        self.dirs.fetch_add(dirs, Ordering::Relaxed);
-        self.bytes.fetch_add(bytes, Ordering::Relaxed);
+    pub fn tick(&self, new: Counts, phase: Phase) {
+        self.files.fetch_add(new.files, Ordering::Relaxed);
+        self.dirs.fetch_add(new.dirs, Ordering::Relaxed);
+        self.bytes.fetch_add(new.bytes, Ordering::Relaxed);
+        self.alloc.fetch_add(new.alloc, Ordering::Relaxed);
 
         let now_ms = self.start.elapsed().as_millis() as u64;
         let last = self.last_emit_ms.load(Ordering::Relaxed);
@@ -88,11 +121,16 @@ impl<'a> ProgressReporter<'a> {
     }
 
     fn snapshot(&self, phase: Phase) -> ScanProgress {
+        let bytes = self.bytes.load(Ordering::Relaxed);
+        let whole = self.whole.load(Ordering::Relaxed);
+        let read = bytes.saturating_sub(self.before.load(Ordering::Relaxed));
         ScanProgress {
             files: self.files.load(Ordering::Relaxed),
             dirs: self.dirs.load(Ordering::Relaxed),
-            bytes: self.bytes.load(Ordering::Relaxed),
+            bytes,
+            alloc: self.alloc.load(Ordering::Relaxed),
             phase,
+            share: (whole > 0).then(|| ratio(read, whole)),
         }
     }
 }
@@ -103,6 +141,15 @@ mod tests {
 
     use super::*;
 
+    fn counts(files: u64, dirs: u64, bytes: u64) -> Counts {
+        Counts {
+            files,
+            dirs,
+            bytes,
+            alloc: bytes * 2,
+        }
+    }
+
     #[test]
     fn tick_is_throttled_and_finish_always_reports() {
         let calls = AtomicUsize::new(0);
@@ -111,7 +158,7 @@ mod tests {
         };
         let reporter = ProgressReporter::new(&cb);
         for _ in 0..1000 {
-            reporter.tick(1, 0, 10, Phase::Walking);
+            reporter.tick(counts(1, 0, 10), Phase::Walking);
         }
         // The first tick reports; the rest fall inside the 100 ms window (the loop is fast).
         let after_ticks = calls.load(Ordering::Relaxed);
@@ -126,11 +173,29 @@ mod tests {
         let last = std::sync::Mutex::new(ScanProgress::default());
         let cb = |p: ScanProgress| *last.lock().unwrap() = p;
         let reporter = ProgressReporter::new(&cb);
-        reporter.tick(2, 1, 30, Phase::Walking);
-        reporter.tick(1, 0, 5, Phase::Walking);
+        reporter.tick(counts(2, 1, 30), Phase::Walking);
+        reporter.tick(counts(1, 0, 5), Phase::Walking);
         reporter.finish(Phase::Building);
         let p = *last.lock().unwrap();
-        assert_eq!((p.files, p.dirs, p.bytes), (3, 1, 35));
-        assert_eq!(p.phase, Phase::Building);
+        assert_eq!((p.files, p.dirs, p.bytes, p.alloc), (3, 1, 35, 70));
+        assert_eq!((p.phase, p.share), (Phase::Building, None));
+    }
+
+    #[test]
+    fn a_reading_of_known_length_tells_its_share_and_can_start_over() {
+        let last = std::sync::Mutex::new(ScanProgress::default());
+        let cb = |p: ScanProgress| *last.lock().unwrap() = p;
+        let reporter = ProgressReporter::new(&cb);
+        let share_after = |bytes| {
+            reporter.tick(counts(0, 0, bytes), Phase::Reading);
+            reporter.finish(Phase::Reading);
+            last.lock().unwrap().share
+        };
+        assert_eq!(share_after(50), None);
+        reporter.begin(200);
+        assert_eq!(share_after(50), Some(0.25));
+        assert_eq!(share_after(150), Some(1.0));
+        reporter.begin(1000);
+        assert_eq!(share_after(100), Some(0.1));
     }
 }

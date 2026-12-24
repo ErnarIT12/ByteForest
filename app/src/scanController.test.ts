@@ -1,6 +1,7 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-vi.mock('./api', () => ({
+vi.mock('./api', async (importOriginal) => ({
+  ...(await importOriginal<object>()),
   restartElevated: vi.fn(),
   takeStartupScan: vi.fn(),
   listDrives: vi.fn(),
@@ -12,12 +13,22 @@ vi.mock('./api', () => ({
   onScanProgress: vi.fn(),
   onScanDone: vi.fn(),
   onScanError: vi.fn(),
-  SCAN_CANCELLED: 'cancelled',
 }));
 
 import * as api from './api';
-import { chooseFolderAndScan, listenToScanEvents, loadEnvironment, requestElevation } from './scanController';
+import { useDiscardPile } from './discardPile';
+import { useFileActions } from './fileActions';
+import {
+  chooseFolderAndScan,
+  listenToScanEvents,
+  loadEnvironment,
+  openLocation,
+  requestElevation,
+  runScan,
+  scanFolder,
+} from './scanController';
 import { useAppStore } from './store';
+import { strings } from './strings';
 
 const drive = { letter: 'C', label: '', fs: 'NTFS', total: 100, free: 50 };
 
@@ -48,6 +59,105 @@ describe('chooseFolderAndScan', () => {
     expect(api.startScan).toHaveBeenCalledExactlyOnceWith('C:/Demo');
     expect(useAppStore.getState().target).toBe('C:/Demo');
   });
+
+  it('opens one dialog at a time', async () => {
+    let choose: (folder: string | null) => void = () => {};
+    vi.mocked(api.pickFolder).mockReset()
+      .mockImplementation(() => new Promise((resolve) => { choose = resolve; }));
+    const first = chooseFolderAndScan();
+    await chooseFolderAndScan();
+    expect(api.pickFolder).toHaveBeenCalledTimes(1);
+    choose(null);
+    await first;
+    void chooseFolderAndScan();
+    expect(api.pickFolder).toHaveBeenCalledTimes(2);
+    choose(null);
+  });
+
+  it('can be used again after the dialog failed', async () => {
+    vi.mocked(api.pickFolder).mockReset().mockRejectedValue('no dialog');
+    await chooseFolderAndScan();
+    await chooseFolderAndScan();
+    expect(api.pickFolder).toHaveBeenCalledTimes(2);
+    expect(useAppStore.getState().problem?.text).toBe('No dialog.');
+  });
+
+  it('scans a chosen drive as the drive it is', async () => {
+    vi.mocked(api.pickFolder).mockReset().mockResolvedValue('D:\\');
+    await chooseFolderAndScan();
+    expect(api.startScan).toHaveBeenCalledExactlyOnceWith('D:');
+    expect(useAppStore.getState().target).toBe('D');
+  });
+});
+
+describe('while items are being moved', () => {
+  beforeEach(() => {
+    useAppStore.setState({ target: 'C', resultTarget: 'C:', resultScanId: 1 });
+    useDiscardPile.setState({ busy: true });
+    useFileActions.setState({ notice: '' });
+  });
+  afterEach(() => useDiscardPile.setState({ busy: false }));
+
+  it.each([
+    ['another location', () => openLocation('D')],
+    ['the shown one', () => runScan('C:')],
+    ['a chosen folder', chooseFolderAndScan],
+    ['a dropped folder', () => scanFolder('C:\\Demo')],
+    ['a drive as administrator', () => requestElevation('C')],
+  ])('no scan of %s ends that, and it is said why', async (_what, start) => {
+    await start();
+    expect([api.startScan, api.pickFolder, api.restartElevated].map((f) => vi.mocked(f).mock.calls.length))
+      .toEqual([0, 0, 0]);
+    expect(useAppStore.getState()).toMatchObject({ target: 'C', scanning: false, elevating: false });
+    expect(useFileActions.getState().notice).toBe(strings.moveRunning);
+  });
+});
+
+describe('openLocation', () => {
+  /** The app after a scan of `target` has finished. */
+  const showing = (target: string) => {
+    const s = useAppStore.getState();
+    s.beginScan(target);
+    s.scanResolved(1);
+    useAppStore.setState({
+      scanning: false, resultTarget: target, resultScanId: 1, resultSource: { kind: 'live' },
+      resultView: 'files',
+    });
+  };
+
+  it('scans a location that is not on screen', () => {
+    showing('C:');
+    openLocation('D');
+    expect(api.startScan).toHaveBeenCalledExactlyOnceWith('D:');
+    expect(useAppStore.getState()).toMatchObject({ target: 'D', scanTarget: 'D:' });
+  });
+
+  it('opens the map of the one on screen, also while another is scanned', () => {
+    showing('C:');
+    openLocation('C');
+    expect(useAppStore.getState()).toMatchObject({ target: 'C', resultView: 'map', scanning: false });
+    openLocation('D');
+    useAppStore.setState({ resultView: 'files' });
+    openLocation('C');
+    expect(useAppStore.getState()).toMatchObject({ target: 'C', resultView: 'map', scanTarget: 'D:' });
+    expect(api.startScan).toHaveBeenCalledExactlyOnceWith('D:');
+  });
+
+  it('leads to what is being scanned instead of starting it over', () => {
+    showing('C:');
+    openLocation('D');
+    useAppStore.setState({ resultView: 'overview' });
+    openLocation('D');
+    expect(api.startScan).toHaveBeenCalledTimes(1);
+    expect(useAppStore.getState().resultView).toBe('map');
+  });
+
+  it('scans the location that is only shown as a snapshot', () => {
+    showing('C:');
+    useAppStore.setState({ resultSource: { kind: 'snapshot', created_unix_ms: 1 } });
+    openLocation('C');
+    expect(api.startScan).toHaveBeenCalledExactlyOnceWith('C:');
+  });
 });
 
 describe('requestElevation', () => {
@@ -58,16 +168,15 @@ describe('requestElevation', () => {
     await pending;
     expect(api.restartElevated).toHaveBeenCalledWith('C:');
     expect(useAppStore.getState().elevating).toBe(false);
-    expect(useAppStore.getState().error).toBeNull();
+    expect(useAppStore.getState().problem).toBeNull();
   });
 
-  it('shows a toast for other failures', async () => {
+  it('tells about any other failure', async () => {
     vi.mocked(api.restartElevated).mockRejectedValue('spawn failed');
     await requestElevation('C');
     const s = useAppStore.getState();
     expect(s.elevating).toBe(false);
-    expect(s.error).toBe('spawn failed');
-    expect(s.errorTitle).toBe('Could not restart as administrator');
+    expect(s.problem).toEqual({ title: 'Could not restart as administrator', text: 'Spawn failed.' });
   });
 
   it('accepts a full drive root and passes it on unchanged', async () => {
@@ -134,7 +243,7 @@ describe('listenToScanEvents', () => {
     const ready = listenToScanEvents(signal);
     signal.cancelled = true;
     useAppStore.getState().beginScan('C:');
-    progressCb?.({ scan_id: 1, files: 10, dirs: 1, bytes: 100, phase: 'Walking' });
+    progressCb?.({ scan_id: 1, files: 10, dirs: 1, bytes: 100, phase: 'Walking', share: 0.1 });
     expect(useAppStore.getState().progress).toBeNull();
 
     release(unlisten[1]);
@@ -171,6 +280,7 @@ describe('listenToScanEvents', () => {
 
     doneCb?.({
       scan_id: 1,
+      finished_unix_ms: 0,
       stats: { files: 1, dirs: 0, bytes: 10, elapsed_ms: 1, method: 'Walk', fallback_reason: null, skipped_records: 0, errors: 0 },
       root: { id: 0, name: 'C:', size: 10, alloc: 10, files: 1, dirs: 0, is_dir: true, has_children: false, mtime: 0, percent_of_parent: 0 },
     });

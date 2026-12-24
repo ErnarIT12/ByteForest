@@ -4,12 +4,17 @@ import { deltaCell } from '../diffView';
 import { formatBytes, formatCount, formatFiletime, formatPercent } from '../format';
 import { strings } from '../strings';
 import type { NodeView } from '../api';
-import { ChevronRight, Icon, Trash2 } from './Icon';
+import { Chevron } from './Chevron';
+import { FileName } from './FileName';
+import { Icon, Trash2 } from './Icon';
 
-const INDENT_PX = 16;
+/** However deep an item is, more than half of the column is left for its name. */
+const indent = (level: number) => ({ paddingLeft: `min(${(level - 1) * 14 + 2}px, 40%)` });
 
 interface Props {
   node: NodeView;
+  /** What the node is called here; that of the scanned location is its whole path. */
+  name: string;
   /** Passed separately: the model mutates entries in place, so memo needs plain values. */
   expanded: boolean;
   isRoot: boolean;
@@ -29,13 +34,10 @@ interface Props {
   onContextMenu(id: number, x: number, y: number): void;
 }
 
-function Chevron({ open }: { open: boolean }) {
-  return <Icon icon={ChevronRight} className={`chevron${open ? ' open' : ''}`} />;
-}
-
 /** One line of the folder tree: name with indent and chevron, size, share, files, date. */
 export const TreeRow = memo(function TreeRow({
   node,
+  name,
   expanded,
   isRoot,
   level,
@@ -70,7 +72,7 @@ export const TreeRow = memo(function TreeRow({
         onContextMenu(node.id, e.clientX, e.clientY);
       }}
     >
-      <div className="cell name" style={{ paddingLeft: (level - 1) * INDENT_PX + 4 }}>
+      <div className="cell name" style={indent(level)}>
         {expandable ? (
           <button
             type="button"
@@ -89,11 +91,11 @@ export const TreeRow = memo(function TreeRow({
         )}
         <FileKindIcon node={node.id} name={node.name} directory={node.is_dir} />
         <span className="name-text" title={node.name}>
-          {node.name}
+          <FileName text={name} />
         </span>
         {queued && <Icon icon={Trash2} className="queued-mark" label={strings.inDiscardPile} />}
       </div>
-      <div className="cell num">{formatBytes(node.size)}</div>
+      <div className="cell num col-size">{formatBytes(node.size)}</div>
       {showDelta && (
         <div className="cell num col-delta">
           {change && <span className={`delta ${change.tone}`}>{change.text}</span>}
@@ -115,7 +117,7 @@ export const TreeRow = memo(function TreeRow({
   );
 });
 
-/** Placeholder line under a directory whose next page is loading. */
+/** The line where more entries of a folder will be: they are loading, or `onLoad` asks for them. */
 export function MoreRow({ level, failed, top, onLoad }: {
   level: number;
   failed: boolean;
@@ -128,9 +130,13 @@ export function MoreRow({ level, failed, top, onLoad }: {
       style={{ transform: `translateY(${top}px)` }}
       aria-hidden={onLoad ? undefined : true}
     >
-      <div className="cell name" style={{ paddingLeft: (level - 1) * INDENT_PX + 26 }}>
-        {failed ? strings.loadFailed : onLoad ? (
-          <button className="tree-gap" type="button" onClick={onLoad}>Load more entries</button>
+      <div className="cell name" style={indent(level)}>
+        <span className="disclosure-spacer" />
+        {onLoad ? (
+          // Enter is for this button here, not for the selected item.
+          <button className="tree-gap" type="button" onKeyDown={(e) => e.key === 'Enter' && e.stopPropagation()} onClick={onLoad}>
+            {failed ? strings.loadFailed : strings.loadMore}
+          </button>
         ) : strings.loadingMore}
       </div>
     </div>

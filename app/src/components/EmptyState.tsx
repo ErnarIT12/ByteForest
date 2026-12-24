@@ -1,13 +1,14 @@
 import { drivePercent } from '../overviewModel';
 import { PlatterRing } from './PlatterRing';
-import { FolderOpen, HardDrive } from 'lucide-react';
-import { Icon } from './Icon';
+import { FolderOpen, FolderPlus, HardDrive, Icon } from './Icon';
 import type { VolumeSummary } from '../api';
+import { useScanName } from '../hooks/useResultName';
 import { useAppStore } from '../store';
 import { chooseFolderAndScan } from '../scanController';
 import { formatBytes } from '../format';
 import { scanTargetFor } from '../scanTargets';
 import { strings } from '../strings';
+import { ProgressBar } from './ProgressBar';
 import { ScanButton } from './ScanButton';
 import { ScanProgressText } from './ScanProgressText';
 import { TreeGlyph } from './TreeGlyph';
@@ -23,8 +24,18 @@ export function VolumeUsage({ drive }: { drive: VolumeSummary }) {
       <div className="volume-figures">
         <span>{strings.volumeAvailable}</span>
         <strong>{formatBytes(free)}</strong>
-        <small>{formatBytes(used)} used of {formatBytes(drive.total)}</small>
+        <small>{strings.used(formatBytes(used), formatBytes(drive.total))}</small>
       </div>
+    </div>
+  );
+}
+
+/** The space for the bar is always there, so that the button below stays in place. */
+function ScanShare() {
+  const share = useAppStore((s) => s.progress?.share ?? null);
+  return (
+    <div className="scan-share">
+      {share !== null && <ProgressBar label={strings.scanProgressLabel} value={share} />}
     </div>
   );
 }
@@ -33,19 +44,23 @@ export function VolumeUsage({ drive }: { drive: VolumeSummary }) {
 export function EmptyState() {
   const scanning = useAppStore((s) => s.scanning);
   const scanTarget = useAppStore((s) => s.scanTarget);
+  const scanName = useScanName();
   const target = useAppStore((s) => s.target);
+  // Windows keeps other programs from dropping anything on an elevated window.
+  const canDrop = useAppStore((s) => s.isMac || s.elevated === false);
   const shownTarget = target === null ? null : scanTargetFor(target);
 
   const drive = useAppStore((s) => s.drives?.find((d) => (d.path ?? d.letter) === s.target));
-  const heading = drive?.label || (drive?.letter ? `Drive ${shownTarget}` : shownTarget);
+  const heading = drive?.label || (drive?.letter && shownTarget ? strings.driveNamed(shownTarget) : shownTarget);
   return (
     <section className="empty">
       <div className="empty-card" key={scanning ? 'scanning' : 'ready'}>
         {scanning ? (
           <>
             <TreeGlyph size={100} />
-            <h1>{strings.scanningTitle(scanTarget ?? '')}</h1>
+            <h1 title={scanTarget ?? undefined}>{strings.scanningTitle(scanName)}</h1>
             <ScanProgressText />
+            <ScanShare />
             <div className="empty-actions">
               <ScanButton />
             </div>
@@ -54,17 +69,18 @@ export function EmptyState() {
           <>
             <div className="scan-location">
               <Icon icon={drive?.total ? HardDrive : FolderOpen} />
-              <h1 title={shownTarget ?? undefined}>{heading ?? strings.emptyTitle}</h1>
+              <h2 title={shownTarget ?? undefined}>{heading ?? strings.emptyTitle}</h2>
             </div>
             {drive && drive.total > 0 ? <VolumeUsage drive={drive} /> :
               <p>{shownTarget ? strings.emptyBody : strings.emptyChooseLocation}</p>}
             {drive?.label && shownTarget !== drive.label && <p className="location-path">{shownTarget}</p>}
             <div className="empty-actions">
-              {shownTarget !== null && <ScanButton label={drive?.total ? 'Scan drive' : 'Scan folder'} />}
+              {shownTarget !== null && <ScanButton label={drive?.total ? strings.scanDrive : strings.scanFolder} />}
               <button type="button" className={shownTarget === null ? 'btn primary' : 'btn'} onClick={chooseFolderAndScan}>
-                <Icon icon={FolderOpen} />{strings.chooseFolder}
+                <Icon icon={FolderPlus} />{strings.chooseFolder}
               </button>
             </div>
+            {canDrop && <p className="drop-hint">{strings.dropHint}</p>}
             <FastScanButton subtle />
           </>
         )}

@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it } from 'vitest';
-import { SCAN_CANCELLED, type NodeView, type OpenedSnapshot, type ScanDone } from './api';
-import { acceptEvent, useAppStore } from './store';
+import type { NodeView, OpenedSnapshot, ScanDone } from './api';
+import { acceptEvent, useAppStore, type AppStore } from './store';
 
 const node = (id: number, name: string): NodeView => ({
   id,
@@ -17,6 +17,7 @@ const node = (id: number, name: string): NodeView => ({
 
 const done = (scanId: number): ScanDone => ({
   scan_id: scanId,
+  finished_unix_ms: 1_700_000_000_000,
   root: node(0, 'C:'),
   stats: {
     files: 1,
@@ -91,9 +92,9 @@ describe('store navigation', () => {
     scanned();
     useAppStore.getState().beginScan('C');
     // Starting scan 2 cancels scan 1, which reports "cancelled" before startScan resolves.
-    useAppStore.getState().handleError({ scan_id: 1, message: 'cancelled' });
+    useAppStore.getState().handleError({ scan_id: 1, cause: 'cancelled', message: 'cancelled' });
     expect(useAppStore.getState().scanning).toBe(true);
-    useAppStore.getState().handleProgress({ scan_id: 2, files: 5, dirs: 1, bytes: 9, phase: 'Parsing' });
+    useAppStore.getState().handleProgress({ scan_id: 2, files: 5, dirs: 1, bytes: 9, phase: 'Parsing', share: null });
     expect(useAppStore.getState().progress?.files).toBe(5);
     useAppStore.getState().scanResolved(2);
     useAppStore.getState().handleDone(done(2));
@@ -104,11 +105,37 @@ describe('store navigation', () => {
   it('a cancelled scan returns to idle without an error', () => {
     useAppStore.getState().beginScan('C');
     useAppStore.getState().scanResolved(1);
-    useAppStore.getState().handleError({ scan_id: 1, message: SCAN_CANCELLED });
+    useAppStore.getState().handleError({ scan_id: 1, cause: 'cancelled', message: 'cancelled' });
     const s = useAppStore.getState();
     expect(s.scanning).toBe(false);
-    expect(s.error).toBeNull();
+    expect(s.problem).toBeNull();
     expect(s.lastOutcome).toBe('cancelled');
+  });
+
+  it('points at the shown location again when a scan of another one ends early', () => {
+    const { beginScan, scanResolved, handleDone, handleError, scanFailedToStart, setTarget } =
+      useAppStore.getState();
+    beginScan('C:');
+    scanResolved(1);
+    handleDone(done(1));
+    setTarget('D');
+    beginScan('D:');
+    scanResolved(2);
+    handleError({ scan_id: 2, cause: 'cancelled', message: 'cancelled' });
+    expect(useAppStore.getState().target).toBe('C');
+    setTarget('D');
+    beginScan('D:');
+    scanFailedToStart('not ready');
+    expect(useAppStore.getState().target).toBe('C');
+  });
+
+  it('keeps the chosen location while no result is on screen', () => {
+    const { beginScan, scanResolved, handleError, setTarget } = useAppStore.getState();
+    setTarget('D');
+    beginScan('D:');
+    scanResolved(1);
+    handleError({ scan_id: 1, cause: 'cancelled', message: 'cancelled' });
+    expect(useAppStore.getState().target).toBe('D');
   });
 });
 
@@ -141,36 +168,222 @@ describe('scan target', () => {
     expect(useAppStore.getState().resultTarget).toBe('C:\\Users\\me');
   });
 
-  it('clears a stale error title when a scan error replaces it', () => {
+  it('says which location could not be scanned, and what helps', () => {
     const s = useAppStore.getState();
-    s.elevationFailed('spawn failed');
-    expect(useAppStore.getState().errorTitle).not.toBeNull();
-    s.beginScan('C:');
+    s.setElevated(false);
+    s.reportProblem('Could not close', new Error('spawn failed'));
+    expect(useAppStore.getState().problem).toEqual({ title: 'Could not close', text: 'Spawn failed.' });
+    s.beginScan('C:\\Users\\me\\Private');
+    expect(useAppStore.getState().problem).toBeNull();
     s.scanResolved(1);
-    useAppStore.getState().handleError({ scan_id: 1, message: 'boom' });
-    expect(useAppStore.getState().errorTitle).toBeNull();
-    expect(useAppStore.getState().error).toBe('boom');
+    s.handleError({ scan_id: 1, cause: 'denied', message: 'access denied' });
+    expect(useAppStore.getState().problem).toMatchObject({
+      title: 'Could not scan Private', restart: 'C:\\Users\\me\\Private',
+    });
+    s.beginScan('D:');
+    s.scanFailedToStart({ cause: 'missing', message: 'os error 3' });
+    expect(useAppStore.getState().problem?.title).toBe('Could not scan D:');
+    s.dismissProblem();
+    expect(useAppStore.getState().problem).toBeNull();
+  });
+});
+
+describe('a scan that runs while another one is asked for', () => {
+  const store = () => useAppStore.getState();
+  const progress = (scan_id: number, files: number) =>
+    ({ scan_id, files, dirs: 1, bytes: 9, phase: 'Walking', share: null }) as const;
+  /** C: runs as scan 1 and has come across five files, when D: is asked for. */
+  beforeEach(() => {
+    store().reset();
+    store().setTarget('C');
+    store().beginScan('C:');
+    store().scanResolved(1);
+    store().handleProgress(progress(1, 5));
+    store().setTarget('D');
+    store().beginScan('D:');
+  });
+
+  it('goes on under its own name if that one cannot start', () => {
+    const { scanStartedAt } = store();
+    store().scanFailedToStart({ cause: 'missing', message: 'os error 3' });
+    expect(store()).toMatchObject({ scanning: true, scanTarget: 'C:', target: 'C', progress: { files: 5 } });
+    expect(store().scanStartedAt).toBeLessThanOrEqual(scanStartedAt!);
+    expect(store().problem?.title).toBe('Could not scan D:');
+    store().handleProgress(progress(1, 6));
+    expect(store().progress?.files).toBe(6);
+    store().handleDone(done(1));
+    expect(store()).toMatchObject({ scanning: false, resultTarget: 'C:', target: 'C' });
+    expect(store().recentScans.map(({ target }) => target)).toEqual(['C:']);
+  });
+
+  it('goes on as well when a third one was asked for in between', () => {
+    store().beginScan('E:');
+    store().scanFailedToStart('not ready');
+    expect(store()).toMatchObject({ scanning: true, scanTarget: 'C:' });
+  });
+
+  it('is over once that one has started', () => {
+    store().scanResolved(2);
+    store().handleError({ scan_id: 2, cause: 'cancelled', message: 'cancelled' });
+    expect(store()).toMatchObject({ scanning: false, lastOutcome: 'cancelled' });
+    store().beginScan('E:');
+    store().scanFailedToStart('not ready');
+    expect(store().scanning).toBe(false);
+  });
+
+  it('shows what it found if it ends before that one has started', () => {
+    store().handleDone(done(1));
+    expect(store()).toMatchObject({ resultTarget: 'C:', resultScanId: 1, scanning: true, scanTarget: 'D:', target: 'D' });
+    store().scanResolved(2);
+    expect(store()).toMatchObject({ scanning: true, scanTarget: 'D:' });
+    store().handleDone(done(2));
+    expect(store()).toMatchObject({ scanning: false, resultTarget: 'D:', resultScanId: 2 });
+    expect(store().recentScans.map(({ target }) => target)).toEqual(['D:', 'C:']);
+  });
+
+  it('is not waited for when it has ended and that one cannot start', () => {
+    store().handleError({ scan_id: 1, cause: 'cancelled', message: 'cancelled' });
+    expect(store().scanning).toBe(true);
+    store().scanFailedToStart('not ready');
+    expect(store().scanning).toBe(false);
+  });
+
+  it('does not come back either when that one has failed before its number is known', () => {
+    store().handleError({ scan_id: 2, cause: 'denied', message: 'access denied' });
+    store().beginScan('E:');
+    store().scanFailedToStart('not ready');
+    expect(store().scanning).toBe(false);
+  });
+
+  it('is the one that started last, although a newer one was asked for by then', () => {
+    store().beginScan('E:');
+    store().noteScanId(2, 'D:');
+    store().scanFailedToStart('not ready');
+    expect(store()).toMatchObject({ scanning: true, scanTarget: 'D:', target: 'D', progress: null });
+    store().handleDone(done(2));
+    expect(store()).toMatchObject({ scanning: false, resultTarget: 'D:' });
+  });
+
+  it('does not come back when its number becomes known late', () => {
+    store().beginScan('E:');
+    store().scanResolved(3);
+    store().noteScanId(2, 'D:');
+    store().handleDone(done(3));
+    expect(store()).toMatchObject({ scanning: false, resultTarget: 'E:' });
+  });
+});
+
+describe('the view after a scan', () => {
+  beforeEach(() => useAppStore.getState().reset());
+
+  /** Scans "C" (shown afterwards), goes to `view` and scans `target`. */
+  const viewAfter = (view: AppStore['resultView'], target: string) => {
+    scanned();
+    useAppStore.setState({ resultView: view });
+    useAppStore.getState().beginScan(target);
+    useAppStore.getState().scanResolved(2);
+    useAppStore.getState().handleDone(done(2));
+    const after = useAppStore.getState().resultView;
+    useAppStore.getState().reset();
+    return after;
+  };
+
+  it('stays where the user works when the same location is scanned again', () => {
+    for (const view of ['map', 'files', 'dupes', 'history', 'cleanup'] as const) {
+      expect(viewAfter(view, 'C')).toBe(view);
+    }
+  });
+
+  it('opens the map for another location, and always from Overview', () => {
+    for (const view of ['map', 'files', 'dupes', 'cleanup', 'overview', 'history'] as const) {
+      expect(viewAfter(view, 'D')).toBe('map');
+    }
+    expect(viewAfter('overview', 'C')).toBe('map');
+  });
+
+  it('leaves Settings for a scan started there, but never when one finishes', () => {
+    scanned();
+    useAppStore.setState({ resultView: 'settings' });
+    useAppStore.getState().beginScan('C');
+    expect(useAppStore.getState().resultView).toBe('map');
+    useAppStore.setState({ resultView: 'settings' });
+    useAppStore.getState().scanResolved(2);
+    useAppStore.getState().handleDone(done(2));
+    expect(useAppStore.getState().resultView).toBe('settings');
+  });
+
+  it('shows the first scan on the map, from wherever it is started', () => {
+    for (const view of ['overview', 'history', 'settings'] as const) {
+      useAppStore.setState({ resultView: view });
+      useAppStore.getState().beginScan('C');
+      expect(useAppStore.getState().resultView).toBe('map');
+      useAppStore.getState().reset();
+    }
+  });
+
+  it('does not call back whoever went to another view while it ran', () => {
+    for (const view of ['overview', 'history'] as const) {
+      for (const target of ['C', 'D']) {
+        scanned();
+        useAppStore.setState({ resultView: 'map' });
+        useAppStore.getState().beginScan(target);
+        useAppStore.getState().scanResolved(2);
+        useAppStore.setState({ resultView: view });
+        useAppStore.getState().handleDone(done(2));
+        expect(useAppStore.getState().resultView).toBe(view);
+        useAppStore.getState().reset();
+      }
+    }
+  });
+
+  it('selects the location of the new result', () => {
+    scanned();
+    useAppStore.getState().beginScan('D:');
+    useAppStore.getState().scanResolved(2);
+    useAppStore.getState().setTarget('C');
+    useAppStore.getState().handleDone(done(2));
+    expect(useAppStore.getState().target).toBe('D');
   });
 });
 
 describe('store applyRemoval', () => {
   beforeEach(() => useAppStore.getState().reset());
 
-  it('subtracts the totals, selects the parent and asks views to refresh', () => {
+  it('subtracts the totals, selects the neighbour and asks views to refresh', () => {
     scanned();
+    useAppStore.getState().select(5);
     const before = useAppStore.getState();
-    before.applyRemoval(5, { bytes: 40, files: 1, dirs: 0, parent: 3 });
+    before.applyRemoval(5, { bytes: 40, files: 1, dirs: 0, parent: 3, next: 8 }, true);
     const s = useAppStore.getState();
     expect(s.root).toMatchObject({ size: 60, files: 0, dirs: 0 });
     expect(s.stats).toMatchObject({ bytes: 60, files: 0 });
-    expect(s.selectedId).toBe(3);
+    expect(s.selectedId).toBe(8);
     expect(s.generation).toBe(before.generation + 1);
     expect(s.invalidation).toEqual({ seq: 1, nodeId: 5, parentId: 3 });
   });
 
+  it('selects nothing after the last item of a folder, never the folder itself', () => {
+    scanned();
+    useAppStore.getState().select(5);
+    useAppStore.getState().applyRemoval(5, { bytes: 1, files: 1, dirs: 0, parent: 3, next: null }, true);
+    expect(useAppStore.getState().selectedId).toBeNull();
+  });
+
+  it('leaves another selection alone, unless that went along', () => {
+    for (const [selected, gone] of [[6, 6], [null, null]] as const) {
+      scanned();
+      useAppStore.getState().select(selected);
+      useAppStore.getState().applyRemoval(5, { bytes: 1, files: 1, dirs: 0, parent: 3, next: 8 }, false);
+      expect(useAppStore.getState().selectedId).toBe(gone);
+    }
+    useAppStore.getState().select(6);
+    useAppStore.getState().applyRemoval(3, { bytes: 1, files: 1, dirs: 0, parent: 0, next: 8 }, true);
+    expect(useAppStore.getState().selectedId).toBeNull();
+  });
+
   it('never lets a total go below zero', () => {
     scanned();
-    useAppStore.getState().applyRemoval(5, { bytes: 1e9, files: 9, dirs: 9, parent: 0 });
+    useAppStore.getState().applyRemoval(5, { bytes: 1e9, files: 9, dirs: 9, parent: 0, next: null }, false);
     expect(useAppStore.getState().root).toMatchObject({ size: 0, files: 0, dirs: 0 });
   });
 
@@ -180,7 +393,7 @@ describe('store applyRemoval', () => {
       { id: 0, name: 'C:' },
       { id: 3, name: 'Users' },
     ]);
-    useAppStore.getState().applyRemoval(3, { bytes: 10, files: 1, dirs: 1, parent: 0 });
+    useAppStore.getState().applyRemoval(3, { bytes: 10, files: 1, dirs: 1, parent: 0, next: null }, false);
     const s = useAppStore.getState();
     expect(s.focusId).toBe(0);
     expect(s.focusPath.map((c) => c.id)).toEqual([0]);
@@ -189,7 +402,7 @@ describe('store applyRemoval', () => {
 
   it('keeps the focus when something inside it is removed', () => {
     scanned();
-    useAppStore.getState().applyRemoval(5, { bytes: 1, files: 1, dirs: 0, parent: 0 });
+    useAppStore.getState().applyRemoval(5, { bytes: 1, files: 1, dirs: 0, parent: 0, next: null }, false);
     expect(useAppStore.getState().focusId).toBe(0);
   });
 });
@@ -198,7 +411,7 @@ describe('store applyBatchRemoval', () => {
   beforeEach(() => useAppStore.getState().reset());
   const batch = (moved: { id: number; parent: number; bytes: number }[]) => ({
     moved: moved.map((m) => ({ ...m, files: 1, dirs: 0 })),
-    failed: [],
+    failed: [], stopped: false,
     bytes: moved.reduce((n, m) => n + m.bytes, 0),
     files: moved.length,
     dirs: 0,
@@ -210,7 +423,7 @@ describe('store applyBatchRemoval', () => {
     before.applyBatchRemoval(batch([
       { id: 5, parent: 0, bytes: 30 },
       { id: 6, parent: 3, bytes: 20 },
-    ]));
+    ]), false);
     const s = useAppStore.getState();
     expect(s.root).toMatchObject({ size: 50, files: 0 });
     expect(s.stats).toMatchObject({ bytes: 50 });
@@ -218,18 +431,11 @@ describe('store applyBatchRemoval', () => {
     expect(s.invalidation).toMatchObject({ seq: 1, all: true });
   });
 
-  it('selects the parent of a removed selection', () => {
-    scanned();
-    useAppStore.getState().select(6);
-    useAppStore.getState().applyBatchRemoval(batch([{ id: 6, parent: 3, bytes: 1 }]));
-    expect(useAppStore.getState().selectedId).toBe(3);
-  });
-
-  it('selects the surviving ancestor of a selection inside a removed folder', () => {
+  it('drops a selection that went along', () => {
     scanned();
     useAppStore.getState().select(9);
-    useAppStore.getState().applyBatchRemoval(batch([{ id: 6, parent: 3, bytes: 1 }]), [0, 3, 6, 9]);
-    expect(useAppStore.getState().selectedId).toBe(3);
+    useAppStore.getState().applyBatchRemoval(batch([{ id: 6, parent: 3, bytes: 1 }]), true);
+    expect(useAppStore.getState().selectedId).toBeNull();
   });
 
   it('keeps an unaffected selection and moves the focus out of a removed folder', () => {
@@ -239,7 +445,7 @@ describe('store applyBatchRemoval', () => {
       { id: 3, name: 'Users' },
     ]);
     useAppStore.getState().select(7);
-    useAppStore.getState().applyBatchRemoval(batch([{ id: 3, parent: 0, bytes: 1 }]), [0, 7]);
+    useAppStore.getState().applyBatchRemoval(batch([{ id: 3, parent: 0, bytes: 1 }]), false);
     const s = useAppStore.getState();
     expect(s.selectedId).toBe(7);
     expect(s.focusId).toBe(0);
@@ -248,20 +454,40 @@ describe('store applyBatchRemoval', () => {
   it('ignores an empty batch', () => {
     scanned();
     const before = useAppStore.getState().generation;
-    useAppStore.getState().applyBatchRemoval(batch([]));
+    useAppStore.getState().applyBatchRemoval(batch([]), false);
     expect(useAppStore.getState().generation).toBe(before);
   });
 });
 
-describe('search preset', () => {
-  beforeEach(() => useAppStore.getState().reset());
+describe('showFolder', () => {
+  const step = (id: number, name: string) => ({ id, name, position: 0 });
+  beforeEach(() => {
+    useAppStore.getState().reset();
+    scanned();
+    useAppStore.setState({ resultView: 'history', selectedId: 7 });
+  });
 
-  it('numbers every request so an identical preset is applied again', () => {
-    const preset = { category: 'video' as const, under: { id: 3, name: 'Movies' } };
-    useAppStore.getState().openSearch(preset);
-    useAppStore.getState().openSearch(preset);
-    expect(useAppStore.getState().resultView).toBe('files');
-    expect(useAppStore.getState().searchPreset).toEqual({ ...preset, seq: 2 });
+  it('opens the folder on the map and leaves nothing selected that could be deleted', () => {
+    const scanId = useAppStore.getState().resultScanId!;
+    useAppStore.getState().showFolder(scanId, [step(0, 'C:'), step(4, 'Downloads')]);
+    const s = useAppStore.getState();
+    expect(s.resultView).toBe('map');
+    expect(s.selectedId).toBeNull();
+    expect(s.focusId).toBe(4);
+    expect(s.focusPath).toEqual([{ id: 0, name: 'C:' }, { id: 4, name: 'Downloads' }]);
+    expect(s.reveal?.path).toEqual([0, 4]);
+  });
+
+  it('opens the scanned folder itself', () => {
+    useAppStore.getState().showFolder(useAppStore.getState().resultScanId!, [step(0, 'C:')]);
+    expect(useAppStore.getState().focusPath).toEqual([{ id: 0, name: 'C:' }]);
+  });
+
+  it('ignores an answer about another result', () => {
+    const before = useAppStore.getState();
+    before.showFolder(before.resultScanId! + 1, [step(0, 'C:'), step(4, 'Downloads')]);
+    expect(useAppStore.getState().resultView).toBe('history');
+    expect(useAppStore.getState().selectedId).toBe(7);
   });
 });
 
@@ -305,15 +531,21 @@ describe('snapshot comparison', () => {
   it('a removal lowers the net change by the removed bytes', () => {
     scanned();
     useAppStore.getState().setBaseline(info);
-    useAppStore.getState().applyRemoval(5, { bytes: 40, files: 1, dirs: 0, parent: 0 });
+    useAppStore.getState().applyRemoval(5, { bytes: 40, files: 1, dirs: 0, parent: 0, next: null }, false);
     expect(useAppStore.getState().baseline?.total_delta).toBe(460);
   });
 
-  it('a new scan stops the comparison', () => {
-    scanned();
-    useAppStore.getState().setBaseline(info);
-    useAppStore.getState().beginScan('C');
-    expect(useAppStore.getState().baseline).toBeNull();
+  it('an interrupted scan leaves the comparison of the shown result alone', () => {
+    for (const cause of ['cancelled', 'other'] as const) {
+      scanned();
+      useAppStore.getState().setBaseline(info);
+      useAppStore.getState().beginScan('C');
+      expect(useAppStore.getState().baseline).toEqual(info);
+      useAppStore.getState().scanResolved(2);
+      useAppStore.getState().handleError({ scan_id: 2, cause, message: 'boom' });
+      expect(useAppStore.getState()).toMatchObject({ scanning: false, baseline: info, resultScanId: 1 });
+      useAppStore.getState().reset();
+    }
   });
 
   it('a new result never keeps the previous comparison', () => {
@@ -369,7 +601,7 @@ describe('recent scans', () => {
     const s = useAppStore.getState();
     s.beginScan('C:');
     s.scanResolved(1);
-    s.handleError({ scan_id: 1, message: 'boom' });
+    s.handleError({ scan_id: 1, cause: 'other', message: 'boom' });
     expect(useAppStore.getState().recentScans).toEqual([]);
   });
 });
@@ -414,51 +646,6 @@ describe('opened snapshots', () => {
     s.beginScan('C:');
     s.scanResolved(8);
     useAppStore.getState().handleDone(done(8));
-    expect(useAppStore.getState().resultSource).toEqual({ kind: 'live' });
-  });
-});
-
-describe('openDupes', () => {
-  beforeEach(() => useAppStore.getState().reset());
-
-  it('switches to dupes view with bumped preset or clears preset when omitted', () => {
-    scanned();
-    useAppStore.getState().openDupes({ id: 5, name: 'Downloads' });
-    expect(useAppStore.getState().resultView).toBe('dupes');
-    expect(useAppStore.getState().dupesPreset).toEqual({
-      seq: 1,
-      under: { id: 5, name: 'Downloads' },
-    });
-
-    useAppStore.getState().openDupes({ id: 5, name: 'Downloads' });
-    expect(useAppStore.getState().dupesPreset?.seq).toBe(2);
-
-    useAppStore.getState().openDupes();
-    expect(useAppStore.getState().resultView).toBe('dupes');
-    expect(useAppStore.getState().dupesPreset).toBeNull();
-  });
-
-  it('clears dupesPreset on handleDone and handleOpened', () => {
-    scanned();
-    useAppStore.getState().openDupes({ id: 5, name: 'Downloads' });
-    const s = useAppStore.getState();
-    s.beginScan('C:');
-    s.scanResolved(2);
-    s.handleDone(done(2));
-    expect(useAppStore.getState().dupesPreset).toBeNull();
-    expect(useAppStore.getState().resultView).toBe('map');
-
-    useAppStore.getState().openDupes({ id: 9, name: 'Docs' });
-    useAppStore.getState().handleOpened({
-      scan_id: 3,
-      target: 'C:',
-      files: 1,
-      dirs: 0,
-      bytes: 10,
-      root: node(0, 'C:'),
-      source: { kind: 'snapshot', created_unix_ms: 100 },
-    });
-    expect(useAppStore.getState().dupesPreset).toBeNull();
-    expect(useAppStore.getState().resultView).toBe('map');
+    expect(useAppStore.getState().resultSource).toEqual({ kind: 'live', finished_unix_ms: 1_700_000_000_000 });
   });
 });

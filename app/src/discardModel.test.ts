@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { addIds, pruneIds, removeId, removeIds, survivingSelection } from './discardModel';
+import { addIds, largest, leftOut, outcomeText, pruneIds, removeIds } from './discardModel';
 
 describe('addIds', () => {
   it('appends new ids once and keeps the order', () => {
@@ -21,16 +21,32 @@ describe('addIds', () => {
   });
 });
 
-describe('removeId', () => {
-  it('drops one id', () => {
-    expect(removeId([1, 2, 3], 2)).toEqual([1, 3]);
+describe('largest', () => {
+  it('names the largest first and leaves the list as it is', () => {
+    const items = [{ id: 1, size: 5 }, { id: 2, size: 9 }, { id: 3, size: 7 }];
+    expect(largest(items, 2).map((item) => item.id)).toEqual([2, 3]);
+    expect(largest(items, 5).map((item) => item.id)).toEqual([2, 3, 1]);
+    expect(items.map((item) => item.id)).toEqual([1, 2, 3]);
+  });
+});
+
+describe('leftOut', () => {
+  it('counts every id once that found no room', () => {
+    const next = addIds([1], [2, 3, 4, 4, 1], null, 3);
+    expect(leftOut(next, [2, 3, 4, 4, 1], null)).toBe(1);
+    expect(leftOut(next, [2, 3], null)).toBe(0);
   });
 
-  it('keeps the array when the id is not queued', () => {
-    const ids = [1, 2];
-    expect(removeId(ids, 9)).toBe(ids);
+  it('does not count the root, which can never be selected', () => {
+    expect(leftOut([1], [0, 1], 0)).toBe(0);
+  });
+});
+
+describe('removeIds', () => {
+  it('drops ids and keeps the array when none of them is queued', () => {
+    const ids = [1, 2, 3];
+    expect(removeIds(ids, new Set([2, 9]))).toEqual([1, 3]);
     expect(removeIds(ids, new Set([9]))).toBe(ids);
-    expect(removeIds(ids, new Set([1, 9]))).toEqual([2]);
   });
 });
 
@@ -50,14 +66,27 @@ describe('pruneIds', () => {
   });
 });
 
-describe('survivingSelection', () => {
-  it('picks the node above the first removed link', () => {
-    expect(survivingSelection([0, 4, 8, 12], new Set([8]))).toBe(4);
-    expect(survivingSelection([0, 4, 8, 12], new Set([12, 4]))).toBe(0);
+describe('outcomeText', () => {
+  const outcome = { moved: 0, bytes: 0, failed: [], stopped: false, error: null };
+  const failed = [{ id: 6, name: 'n6', error: 'in use' }];
+
+  it('says what was moved and what was not', () => {
+    expect(outcomeText({ ...outcome, moved: 1, bytes: 1024 }, false))
+      .toBe('Moved 1 item (1.0 KB) to the Recycle Bin. The space is free once it is emptied.');
+    expect(outcomeText({ ...outcome, moved: 2, bytes: 1024, failed }, true))
+      .toBe("Moved 2 items (1.0 KB) to the Trash. The space is free once it is emptied. 1 couldn't be moved.");
+    expect(outcomeText({ ...outcome, failed }, false)).toBe("Nothing was moved. 1 couldn't be moved.");
   });
 
-  it('is null when nothing on the chain was removed or the chain is unknown', () => {
-    expect(survivingSelection([0, 4], new Set([9]))).toBeNull();
-    expect(survivingSelection(null, new Set([4]))).toBeNull();
+  it('says that a stopped batch left the rest selected', () => {
+    expect(outcomeText({ ...outcome, moved: 1, bytes: 1024, stopped: true }, true))
+      .toBe('Stopped. Moved 1 item (1.0 KB) to the Trash. The space is free once it is emptied. The rest is still selected.');
+    expect(outcomeText({ ...outcome, stopped: true }, true))
+      .toBe('Stopped. Nothing was moved. The rest is still selected.');
+  });
+
+  it('gives the reason when nothing could start', () => {
+    expect(outcomeText({ ...outcome, error: 'no scan yet' }, false))
+      .toBe('Could not move the items: no scan yet');
   });
 });

@@ -1,8 +1,7 @@
-/** Pure rules behind the automatic snapshots UI: grouping, relative dates and what is allowed. */
-import type { AutoSnapshot, ResultSource } from './api';
+/** Pure rules behind the saved scans: how their dates are said and what can be done with them. */
+import type { PastScan, ResultSource } from './api';
 import { formatUnixMs } from './format';
-import type { RecentScan } from './recentScans';
-import { folderLabel } from './scanTargets';
+import { strings } from './strings';
 
 const MINUTE = 60_000;
 const HOUR = 60 * MINUTE;
@@ -12,10 +11,10 @@ const DAY = 24 * HOUR;
 export function formatRelativeTime(ms: number, now: number): string {
   if (!Number.isFinite(ms) || !Number.isFinite(now)) return '';
   const age = now - ms;
-  if (age < MINUTE) return 'just now';
-  if (age < HOUR) return `${Math.floor(age / MINUTE)} min ago`;
-  if (age < DAY) return `${Math.floor(age / HOUR)} h ago`;
-  if (age < 30 * DAY) return `${Math.floor(age / DAY)} d ago`;
+  if (age < MINUTE) return strings.justNow;
+  if (age < HOUR) return strings.minutesAgo(Math.floor(age / MINUTE));
+  if (age < DAY) return strings.hoursAgo(Math.floor(age / HOUR));
+  if (age < 30 * DAY) return strings.daysAgo(Math.floor(age / DAY));
   return formatUnixMs(ms);
 }
 
@@ -34,75 +33,19 @@ export function formatUnixMsFull(ms: number): string {
   return Number.isNaN(d.getTime()) ? '' : fullFormat.format(d);
 }
 
+const timeFormat = new Intl.DateTimeFormat('en-US', { hour: '2-digit', minute: '2-digit' });
+
+/** Unix milliseconds → "02:05 PM". */
+export const formatTime = (ms: number): string => timeFormat.format(new Date(ms));
+
+/** When something was, in few words: the time if it was on the day of `now`, else the date. */
+export function formatSince(ms: number, now: number): string {
+  const date = new Date(ms);
+  return date.toDateString() === new Date(now).toDateString() ? formatTime(ms) : formatUnixMs(ms);
+}
+
 /** Targets are drive roots and paths; they compare without regard to case. */
 export const sameScanTarget = (a: string, b: string): boolean => a.toLowerCase() === b.toLowerCase();
-
-/** A scan target with the snapshots saved for it, newest first. */
-export interface SnapshotGroup {
-  target: string;
-  /** Short name: "C:" or the folder's name. */
-  label: string;
-  /** The recent scan of this target, if there is one (it can be rescanned in one click). */
-  recent: RecentScan | null;
-  snapshots: AutoSnapshot[];
-}
-
-const shortName = (target: string): string =>
-  /^[A-Za-z]:$/.test(target) ? target : folderLabel(target);
-
-/**
- * Recent scans and saved snapshots merged by target. Targets of recent scans come first in
- * their order (newest scan first), then targets that only have snapshots, the one with the
- * newest snapshot first. Within a group the snapshots are newest first.
- */
-export function groupSnapshots(
-  recent: readonly RecentScan[],
-  snapshots: readonly AutoSnapshot[],
-): SnapshotGroup[] {
-  const groups: SnapshotGroup[] = [];
-  const find = (target: string) => groups.find((g) => sameScanTarget(g.target, target));
-  for (const scan of recent) {
-    if (!find(scan.target)) {
-      groups.push({
-        target: scan.target,
-        label: scan.label || shortName(scan.target),
-        recent: scan,
-        snapshots: [],
-      });
-    }
-  }
-  const newestFirst = [...snapshots].sort(
-    (a, b) => b.created_unix_ms - a.created_unix_ms || (a.id < b.id ? 1 : a.id > b.id ? -1 : 0),
-  );
-  for (const snap of newestFirst) {
-    let group = find(snap.label);
-    if (!group) {
-      group = { target: snap.label, label: shortName(snap.label), recent: null, snapshots: [] };
-      groups.push(group);
-    }
-    group.snapshots.push(snap);
-  }
-  return groups;
-}
-
-/** Number of snapshot rows in `groups`. */
-export const countSnapshots = (groups: readonly SnapshotGroup[]): number =>
-  groups.reduce((n, g) => n + g.snapshots.length, 0);
-
-/**
- * The groups cut to at most `max` snapshot rows overall. Groups keep their order; one left
- * without snapshots stays when it has a recent scan and goes otherwise.
- */
-export function limitSnapshotRows(groups: readonly SnapshotGroup[], max: number): SnapshotGroup[] {
-  let left = max;
-  const out: SnapshotGroup[] = [];
-  for (const group of groups) {
-    const snapshots = group.snapshots.slice(0, Math.max(0, left));
-    left -= snapshots.length;
-    if (snapshots.length > 0 || group.recent) out.push({ ...group, snapshots });
-  }
-  return out;
-}
 
 /** The pieces of app state the rules below depend on. */
 export interface ResultContext {
@@ -115,16 +58,37 @@ export interface ResultContext {
 /** A snapshot can be opened while no scan is running. */
 export const canOpenSnapshot = (ctx: Pick<ResultContext, 'scanning'>): boolean => !ctx.scanning;
 
-/** Why "Compare with Current" is unavailable, or null when it is available. */
-export function compareDisabledReason(ctx: ResultContext, snapshotLabel: string): string | null {
-  if (ctx.scanning) return 'A scan is running.';
-  if (ctx.resultScanId === null || ctx.resultTarget === null) return 'Scan something first.';
-  if (ctx.resultSource.kind !== 'live') return 'Rescan to compare.';
-  if (!sameScanTarget(ctx.resultTarget, snapshotLabel)) {
-    return 'The current result is a different location.';
-  }
-  return null;
+type SavedScan = Pick<PastScan, 'target' | 'finished_unix_ms'>;
+
+/** Whether `scan` is the one of `target` that finished at `time`. */
+export const isScan = (scan: SavedScan, target: string, time: number | undefined): boolean =>
+  time === scan.finished_unix_ms && sameScanTarget(target, scan.target);
+
+/** Whether the result on the screen is this very scan, live or from its snapshot. */
+export function isOnScreen(
+  { resultSource: source, resultTarget }: Pick<ResultContext, 'resultSource' | 'resultTarget'>,
+  scan: SavedScan,
+): boolean {
+  const time = source.kind === 'live' ? source.finished_unix_ms : source.created_unix_ms;
+  return resultTarget !== null && isScan(scan, resultTarget, time);
 }
 
-/** Whether items of the shown result may be moved to the trash or queued for it. */
+/** Why the result on the screen cannot be compared with `scan`, or null when it can. */
+export function compareDisabledReason(ctx: ResultContext, scan: SavedScan): string | null {
+  if (ctx.scanning) return strings.scanRunning;
+  if (ctx.resultScanId === null || ctx.resultTarget === null) return strings.compareNeedsScan;
+  if (ctx.resultSource.kind !== 'live') return strings.compareNeedsLive;
+  if (!sameScanTarget(ctx.resultTarget, scan.target)) return strings.compareOtherPlace;
+  return isOnScreen(ctx, scan) ? strings.snapshotIsOnScreen : null;
+}
+
+/** Whether items of the shown result may be queued for the trash, and moved while no scan runs. */
 export const canChangeDisk = (source: ResultSource): boolean => source.kind === 'live';
+
+/** Why nothing of the shown result can be moved to the trash right now, or null when it can. */
+export function moveBlockedReason(
+  ctx: Pick<ResultContext, 'scanning' | 'resultSource'>,
+): string | null {
+  if (!canChangeDisk(ctx.resultSource)) return strings.snapshotReadOnly;
+  return ctx.scanning ? strings.scanRunning : null;
+}

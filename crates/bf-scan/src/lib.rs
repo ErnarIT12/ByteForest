@@ -6,12 +6,14 @@
 //! the machine.
 #![deny(unsafe_code)]
 
+mod attributes;
 #[cfg(windows)]
 mod auto;
 mod cancel;
 mod dupes;
 #[cfg(windows)]
 mod elevation;
+mod file_id;
 #[cfg(windows)]
 mod mft;
 #[cfg(windows)]
@@ -23,6 +25,7 @@ mod mft_merge;
 #[cfg(windows)]
 mod mft_probe;
 mod progress;
+mod share;
 #[cfg(windows)]
 mod volume_io;
 #[cfg(windows)]
@@ -47,22 +50,28 @@ mod volumes {
     pub fn list_volumes() -> Vec<VolumeSummary> {
         Vec::new()
     }
+
+    pub(crate) fn used_space(_root: &crate::ScanRoot) -> Option<u64> {
+        None
+    }
 }
 mod walk;
 
 use std::path::PathBuf;
 
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 
 #[cfg(windows)]
 pub use auto::scan_auto;
 pub use cancel::CancelToken;
 pub use dupes::{
-    DuplicateOutcome, HashOptions, HashPhase, HashProgress, HashProgressFn, MAX_HASH_THREADS,
-    MIN_HASH_THREADS, PARTIAL_CHUNK, default_hash_threads, find_duplicates, native_path_of,
+    DuplicateOutcome, FileStamp, HashOptions, HashPhase, HashProgress, HashProgressFn,
+    MAX_HASH_THREADS, MIN_HASH_THREADS, PARTIAL_CHUNK, default_hash_threads, find_duplicates,
+    native_path_of,
 };
 #[cfg(windows)]
 pub use elevation::is_elevated;
+pub use file_id::FileId;
 #[cfg(windows)]
 pub use mft::MftScanner;
 #[doc(hidden)]
@@ -78,20 +87,24 @@ pub fn is_elevated() -> bool {
     false
 }
 
+/// Scans `root` with [`WalkScanner`]. `expected` is the number of files and folders that an
+/// earlier scan came across there; [`ScanProgress::share`] is measured by it.
 #[cfg(unix)]
 pub fn scan_auto(
     root: &ScanRoot,
+    expected: Option<u64>,
     progress: ProgressFn<'_>,
     cancel: &CancelToken,
 ) -> Result<(bf_core::Tree, ScanStats), ScanError> {
-    WalkScanner.scan(root, progress, cancel)
+    let gauge = share::Gauge::new(share::Goal::of(root, expected));
+    WalkScanner.scan(root, &|now| progress(gauge.complete(now)), cancel)
 }
 
 /// Callback that receives progress updates; it may be called from several threads.
 pub type ProgressFn<'a> = &'a (dyn Fn(ScanProgress) + Sync);
 
 /// How a tree was produced.
-#[derive(Serialize, Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ScanMethod {
     /// Direct MFT read.
     Mft,

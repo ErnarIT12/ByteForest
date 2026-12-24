@@ -23,7 +23,7 @@ export function FastScanButton({ subtle = false }: { subtle?: boolean }) {
       onClick={() => void requestElevation(`${target}:`)}
     >
       {subtle && <Icon icon={ShieldCheck} />}
-      {elevating ? strings.waitingForPermission : subtle ? 'Fast scan as administrator' : strings.fastScan}
+      {elevating ? strings.waitingForPermission : subtle ? strings.fastScanLong : strings.fastScan}
     </button>
   );
 }

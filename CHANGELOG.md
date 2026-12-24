@@ -6,12 +6,143 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Added
+
+- **Cleanup** suggests what could go: caches, build output, unfinished downloads, old installers, AI models and more, with sizes and paths, sorted by how much thought it needs. What is safe can be selected all at once, the rest one by one. For what only the system or its own program can remove, such as a hibernation file or a virtual disk, it says how. Nothing is selected in advance, and a selection with suggestions always asks before it moves.
+- The lists in Cleanup can be used with the arrow keys, Page Up and Page Down, Home and End, and the focus stays in the list when an item is taken out.
+- **Largest files** can show only what has not changed for six months, one, two or five years, and sorts by name, last change or size, over everything that matches and not only the rows on screen. For folders the newest change of anything inside counts, so an old project is found wherever it lies.
+- The map can color files by **Age**: the longer a file has not changed, the more it stands out, in five steps from under six months to over five years. A legend explains them, and the steps are those of the filter in Largest files, where the same files can be listed. In a saved scan the age counts from the day of the scan.
+- Click a type or an age in the legend of the map to single it out: only those files keep their colors and names, on both maps, and several can be chosen. The legend also says how much of the open folder each type or age takes.
+- Pointing at a file on the map also shows when it last changed.
+- The map shows which folder is opened: on the treemap its rectangle grows to the whole map, on the sunburst its arc opens like a fan to the full circle. When you go up, it returns to its place. There is no need to wait for the end of it.
+- Select a range in Largest files and in the suggestions of Cleanup: tick one row, then another with Shift held. A checkbox above the files selects all rows that are shown.
+- **Scan history** lists every scan by location: when it was, how large everything was and what changed since the one before. The size stays when the snapshot of a scan had to make room. **Scan again** stays on the screen and shows what is new. Any scan can be deleted from the list, and **Delete history…** forgets everything about a location.
+- A chart in Scan history shows the size of a location over time, once it was scanned three times and something changed. Pointing at it, or the arrow keys, tell the size and date of every scan.
+- **Back** and **Forward** above every view lead through the views and folders that were shown, also with Alt+← and Alt+→ (⌘[ and ⌘]) and, on Windows, with the side buttons of the mouse. Folders that are gone by then are left out, and nothing is selected on arrival.
+- Shortcuts for every view (Ctrl+1 to Ctrl+6, ⌘1 to ⌘6 on a Mac), for Settings (Ctrl+,), **Choose folder…** (Ctrl+O) and the search in Largest files (Ctrl+F). Tooltips name them.
+- F1 lists all keyboard shortcuts; the list is in Settings › About as well.
+- **Search** in the top bar, or Ctrl+K (⌘K), finds views, settings, actions, locations and the files and folders of the scan from one field. A file that is found opens in the folder tree. For the item that is selected on the map it offers what its menu does; moving it from there always asks first.
+- ⌘⌫ asks to move the selected item to the Trash, as in the Finder. Many Macs have no Delete key.
+- In the folder tree Page Up and Page Down move ten items, End goes to the very last item, loading what is missing on the way, and typing how a name begins leads to it.
+- A running scan says how far it is, in percent. It goes by the last scan of the same place or, for a whole drive, by the space in use. The first scan of a folder has nothing to go by and shows only how much it has found.
+- `byteforest suggest` lists what could go in a folder or on a drive: caches, build output, crash dumps, old installers and more, with sizes and paths, also as JSON. It only reads.
+- `byteforest scan` and `byteforest suggest` say how far they are, in percent, while they read a whole drive.
+- Drop a folder anywhere on the window to scan it. While it hovers, ByteForest says what will happen; files, several items and network folders are refused with a reason. (Windows does not let anything be dropped while ByteForest runs as administrator.)
+- Cleanup shows how much of the drive is free now, and up to how much will be once the Recycle Bin / Trash is emptied. It counts the space on the disk: compressed files free less than their size, and files that are only in the cloud nothing. What shares its data with files elsewhere, such as hard links, may free less.
+- After a move ByteForest says that the space is free once the Recycle Bin / Trash is emptied, and Cleanup has a button that opens it.
+- Moving many items to the Recycle Bin / Trash shows how far it is and can be stopped between two items. The rest stays selected.
+- Cleanup in the sidebar shows how many items are selected, and the bar below Largest files and Duplicates also says how large they are.
+- A duplicate search goes on while you use another view. The status bar shows how far it is and leads back to it, and a notice says what it found. Filters and results are still there when you return, and the filters also after a new scan.
+
 ### Changed
 
 - Updated Tauri to 2.13 (Rust crates and npm packages together).
+- Overview, Scan history and Settings can be opened while the first scan runs. Its progress and **Cancel** are at the top of every view, the status bar says what is being scanned and what was found so far instead of "Ready", and a message tells when it is done.
+- A location that cannot be scanned is named, with the reason and what helps: a restart as administrator, Full Disk Access on a Mac, or a look at whether it is still there. Such messages have a bar of their own at the top of the window and no longer lie across the buttons.
+- When something else goes wrong, such as moving, showing or exporting an item, the reason stays in the same bar until it is dismissed. It used to go after six seconds.
+- On a small screen the window opens wide enough for the names in the sidebar. It used to start with only icons there.
+- In the narrow sidebar every drive has its letter beside the icon and **Choose folder…** an icon of its own, and a thin scroll bar tells when there is more below. The location that is shown no longer looks like a second open view.
+- Duplicates has one button per group that says which copy stays and lets you choose another: the oldest, the newest, the one with the shortest path, or all of them. The copy that stays is marked **Kept**. The list has room for three times as many copies in a small window, shows where their paths differ and can be used with the arrow keys; of a large group it lists ten copies at first.
+- A finished duplicate search has the answer for everything within it: another name, type, larger size or a folder shows its copies at once. Every change of a filter used to ask for a new search, which read the files from the disk again.
+- Every drive on the Overview has a **Scan** button. Before, a click anywhere on its tile started a scan without a word. No tile stands alone beside an empty space.
+- The inspector keeps what can be done with the selected item in sight, however low the window is: **Add to cleanup**, **Move to Recycle Bin…** and a menu with everything else at the bottom, name, size, path and share at the top. It also says how many files and folders a folder contains, lists its file types by size and does not go blank while the next item loads.
+- Below the expanded map a bar shows the selected item with the same actions.
+- The folder tree has more room: the switch above it is there only while two scans are compared, in one row with what changed and the button that ends the comparison. The note about a snapshot takes one line, too. Messages about what was done appear at the lower edge of the window, where they cover no buttons.
+- However deep a folder is and however narrow the panel, its name has room in the folder tree. The other columns step back for it one after the other; while comparing, the change stays the longest. The arrows that open a folder are larger and so easier to hit, and so are the buttons that empty a field.
+- A long path above the map no longer shrinks to unreadable stubs: it shows the scanned location, a menu with the folders in between, and the last two. The button that expands the map stands beside it, so the controls take one row less in a small window.
+- The scanned location goes by its short name, such as `C: System` or `Downloads`, in the heading, above the map and in the folder tree. The full path is in the tooltip.
+- The menu of a folder has **Export report…** as well.
+- After moving the selected item to the Recycle Bin / Trash, its neighbour in the list is selected, so several items can be removed in a row from the keyboard. Moving something else leaves the selection as it is.
+- The treemap also shows the sizes of folders, at the end of their name strips, and never cuts a size: it leaves it out where it does not fit. In the middle of the sunburst the scanned location has its short name. The hatching of items chosen for cleanup leaves their names readable.
+- The box beside the pointer on the map tells everything at once and keeps its size. The path used to arrive a moment later and made it jump, and the edge of the map could cut it off. In the sunburst it leaves the middle in sight, and the small items that are drawn as one have a name.
+- Turn the mouse wheel up over the map, or double-click a file, to come one folder closer to what is under the pointer. Only the narrow name strips of folders used to open them.
+- On the treemap an arrow key goes on beside a folder where nothing is left in it. It used to stop there.
+- On the map a folder keeps its color: it goes by the name, not by the place among the others, so it is the same in both maps, after something was removed and in the next scan. Files that lie in the open folder itself are gray instead of taking turns with the colors of the folders.
+- Photos as cameras write them (ARW, CR3, DNG, ORF, RAF, RW2 and more) and HEIF, AVIF and JPEG XL pictures count as media, MXF, OGV and VOB files as video. All of them used to be "Other", which could be most of a folder of photos.
+- Views, the map and the rows of lists and of the folder tree are there at once, and so is everything that the keyboard asks for. They used to fade in at every visit and at every press of an arrow key. A menu grows from where it was asked for, and menus and dialogs fade out instead of vanishing. Buttons give way a little when they are pressed. With **Reduce motion** they still fade, but nothing moves.
+- An item opened from a list that is too small for the map is named in a corner of it, on the sunburst as well. The text used to lie across the tiles, hard to read. A folder with nothing but small or empty files no longer claims to be empty.
+- F5 and Ctrl+R (⌘R) scan the shown location again; on Overview they read the drives again. They never interrupt a scan, a cleanup or a duplicate search.
+- Largest files leaves more room for the list. Its filters take one row and the types of files, now with how much there is of each, another. **Files / Folders** switches between the two lists; the quick searches for caches and build folders are filters of the second one. They no longer include `.git`: such a folder holds the history of a project, not something to clean up.
+- A type, a size or an age that is set in Largest files or Duplicates stands out from the other filters. It could hardly be told from them, least of all in the dark theme.
+- The rows in Largest files are one press of Tab away and are walked through with the arrow keys. It used to take hundreds of presses to get past them. Filters, order and place in the list stay when you look at something else, and the filters also after a new scan.
+- Quitting with the keyboard or closing the window while items are being moved has to be asked for twice. It used to break off the move without a word.
+- The sidebar shows every view from the start. Those that need a scan are dimmed until the first one is there, so nothing moves when it finishes.
+- Scan history opens before anything has been scanned, so an earlier scan can be looked at right after the start. It took the place of the list in the sidebar, which cut off its dates.
+- Automatic snapshots are kept for every location on its own: the newest 10 of each, or as many as Settings say. The number used to hold for all locations together, so scanning one folder often deleted the history of the others.
+- Clicking a location whose scan is on screen opens its map instead of scanning it again; the button next to the location rescans it. A click on the location that is being scanned leads to that scan and no longer starts it over.
+
+### Fixed
+
+- Drives that could not be read are no longer reported as "No drives found". The sidebar and the Overview say what went wrong and can try again. So does the map, which used to write the error across the picture of the folder before.
+- With a contrast theme of Windows it can be seen again which view is open, what is chosen or selected, how full a drive is and how large a share, and the legends of the map keep their colors. All of that was drawn with backgrounds, which such a theme takes away.
+- Bars that show how full a drive is, or how large a share, can be told from the background in the light theme as well.
+- A long location in the top bar keeps its name. Its end used to be cut off, which left the beginning of a path that many share.
+- Figures are no longer cut or torn apart: sizes and shares in the folder tree, the totals above the map and the memory on the Overview, also with larger text.
+- Counts agree with what they count: "1 file", not "1 files". Duplicates speaks of groups of the same size instead of "candidate files", and the status bar no longer names the way a scan was read.
+- The selected item stays in sight in a folder with many entries. What was loaded above it used to push it away. A folder that could not be read can be tried again.
+- When two items are moved one right after the other, both leave the folder tree. The first one could stay there.
+- With the trash confirmation turned off, pressing or holding Shift+Delete again no longer moves the parent folder: a held key does nothing, a second request waits for the first move to finish, and a folder is never selected in place of its last item.
+- Cleanup moves exactly the items its confirmation lists. An item taken out of the list right before is no longer moved, and a change of the list closes an open confirmation.
+- A new scan or a restart as administrator no longer breaks off a cleanup that is moving items. ByteForest asks to wait for its end or to stop it first, and so does everything that would change the list meanwhile.
+- **Choose folder…** works on Windows, where it only showed an error. File dialogs belong to the window now: they stay in front of it, and there is never a second one.
+- F5, Ctrl+R and the browser menu under the right mouse button no longer reload the window, which lost the result, the cleanup list and the progress of everything that ran. The menu remains where text can be edited or copied.
+- Backspace goes up only while the map is open. In other views it moved the hidden map, and on the sunburst it went up two folders at once.
+- **Changes** lists what shrank and what is gone, not only what grew, the biggest change first. After freeing space it used to say that nothing had changed. A click on something that is gone opens the folder it was in. `byteforest scan --diff` prints the same list.
+- A comparison started in Scan history appears at the top of that screen. It used to be added below the list of scans, out of sight. On the map, **Changes** takes the whole column; in a small window not one row had room.
+- The window no longer stands still while details of an item are looked up on a slow drive or during the end of a scan, nor while the sunburst of a folder with thousands of files of one type is drawn.
+- The free space of the drives is up to date after a move to the Recycle Bin or Trash and when you come back to the window, for example after emptying the bin.
+- Scan history marks the scan that is on the screen. It used to offer to compare it with itself, which found nothing.
+- Scan history shows how large every scan was. The number beside a saved scan used to be the size of its file.
+- The command line writes paths the way the system does. On macOS and Linux it joined them with `\`.
+- After a cancelled or failed scan the previous result stays usable: its items can be moved, compared and checked for duplicates again, and a snapshot comparison stays open. Cancelling at the last moment no longer replaces the result after all, and the shown location is selected again.
+- When a scan cannot start, for example because its folder is gone, the one that runs goes on under its own name. Its result used to appear, and to be kept, under the name of the other location.
+- A double click on **Scan** or **Find duplicates** no longer cancels what its first click started: the two buttons turn into **Cancel** under the pointer.
+- While a scan runs, the shown items can still be collected for cleanup. Moving them waits for the end of the scan, and the menu, the inspector and Cleanup say so.
+- Scanning the shown location again keeps Largest files, Duplicates or Cleanup open, and a scan that finishes never leaves Settings.
+- When more than 10,000 items are selected for cleanup, ByteForest says how many had no room. They used to be left out silently.
+- The cleanup list survives a new scan of the same location: its items are found again by path, and ByteForest says how many are gone. Files listed as duplicates have to be compared again first.
+- A duplicate search that a new scan interrupts ends right away and says why, instead of showing its progress forever.
+- The shortcut for quitting works on keyboards without Latin letters, such as Russian, and while a text field has the focus.
+- Shortcuts work while a checkbox has the focus. They do nothing under an open menu or dialog, and a held key counts once.
+- After a change of view or a new scan the keyboard and screen readers go on from the heading of the view. The focus used to fall out of it.
+- A settings file that cannot be read no longer counts as missing. Nothing is saved over it, and a scan does not start without knowing which folders to leave out.
+- A damaged settings file is kept as `settings.json.bad`, and ByteForest says that it uses the defaults. No snapshot is deleted because of that. A power cut right after a change no longer damages the file.
+- If the interface fails, the window says what happened and can be reloaded. It used to stay empty, on Windows without even a close button.
+- Long names no longer push sizes and buttons out of the Cleanup view, and lists with thousands of items open quickly. A long path no longer pushes the values out of the inspector.
+- The folder tree keeps its open folders and its place while you visit another view. Duplicates, Cleanup, Scan history, Overview and Settings used to close it, and so did moving an item whose folder was not open in it.
+- After a list has shown an item in the folder tree, the arrow keys go on from there. The focus used to get lost.
+- After the context menu has closed, or an item it was opened for has moved, the keyboard goes on from the same place.
+- A menu near the bottom of the window opens above its button instead of on top of it, and a second click on the button closes it.
+- In the Largest files of one folder, the search for folders lists what is inside it, not the folder itself.
+- A scan without administrator rights shows what OneDrive and other cloud folders hold. They used to look empty.
+- A scan of Windows without administrator rights counts compressed and sparse files with the space they take up on the disk, as one with these rights does. It used to count their full length.
+- On Windows, Duplicates compares what is in OneDrive and other cloud folders as well. It used to pass over all of it without saying so.
+- On macOS the point at the end of the Load chart is round. It was stretched along with the drawing.
+- On macOS the lists for the size and age of files have the look of the other controls.
+- The menu of an item on the map no longer closes by itself when the folder tree scrolls to that item.
+- The tooltip of the map never shows behind an open menu.
+- A swipe to the side on a trackpad no longer leads out of the open folder on the map.
+- On macOS a scan of the whole disk (`/`) lists the files of its users once. They showed up again below `/System/Volumes/Data` and counted twice.
+- Searches, name filters and excluded names find letters with marks, such as "й", "ё" or "é", also where a Mac stores the mark apart from the letter.
+- A folder that its program makes again right after it was moved, as many do with their cache, no longer counts as not moved.
+- Icons, the rings of the drives and the Load chart take the colors of a contrast theme. They kept those of the theme chosen in ByteForest and could hardly be seen when one of the two is light and the other dark.
 
 ### Security
 
+- Right before a move to the Recycle Bin / Trash, ByteForest checks that the item is still what the scan saw: a file that became a folder or a link, or a scanned folder that now leads elsewhere, stays where it is.
+- A duplicate that is selected for cleanup only moves while it is unchanged since it was compared and an identical copy is still in place, as a file of its own and not as another path to the same one.
+- A copy that is selected for cleanup stays protected when a duplicate search with other filters follows: ByteForest still checks that another copy stays, and says when none would.
+- Duplicates leaves out what is in the Recycle Bin / Trash, also with hidden and system files included. A copy that was deleted already could be the one that stays, while the last real one was moved.
+- A file that shows up at two paths, for example because its folder is mounted twice, is no longer listed as a duplicate of itself.
+- Cleanup says when a selection would leave no copy of a duplicate, also when the last one lies in a selected folder, and then always asks first, even with the confirmation turned off.
+- The confirmation says when more goes than the sizes tell: a folder with something the scan left out or could not read, or files that are only in the cloud. It then always asks, even with the confirmation turned off, and the inspector explains it as well.
+- The confirmation for several items names the largest ones with their paths.
+- Invisible characters that turn a name around or hide how it ends, as in `photo[U+202E]gnp.exe`, are spelled out in the confirmation and the inspector.
+- Names that Windows silently changes (ending in a dot or a space, or reserved for devices) are never used as a path, so a neighbour with a similar name cannot be removed, opened or compared by mistake.
+- On Windows the parent folder is held in place while an item moves.
+- A CSV report stays harmless when a spreadsheet splits it at semicolons, tabs or line breaks: no part of a file name can start a formula there either.
+- **Protected places**: system folders, folders with installed programs, user profiles and the folders programs keep their data in can no longer be queued for cleanup or moved to the Recycle Bin / Trash. The menu and the inspector say why. What is inside those folders, except the operating system itself, can still go.
+- Updated `serde_json` to 1.0.157 and, in dev tooling, `minimatch` to 11.0.21 to fix published advisories.
 - Updated `cross-spawn` to 7.1.2 in dev tooling to fix a command injection on Windows when spawning batch files (GHSA-ghv9-86vm-4v8m).
 
 ## [0.6.0] - 2026-12-01

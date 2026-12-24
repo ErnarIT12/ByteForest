@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import type { Rect } from './api';
 import { contrastRatio } from './contrast';
-import { buildLayout, crumbsTo, headerFits, hatchLines, hitTest, paintTreemapDiff } from './treemapPaint';
+import { buildLayout, crumbsTo, headerFits, hatchLines, hitTest, paintTreemap, paintTreemapDiff } from './treemapPaint';
+import { slotPicker } from './mapColors';
 import { CATEGORIES, categoryColor, labelColors, type Role, type Theme } from './metals';
 
 const rect = (
@@ -13,7 +14,9 @@ const rect = (
   w: number,
   h: number,
   isDir = true,
-): Rect => ({ id, parent, name: `n${id}`, size: w * h, x, y, w, h, depth, is_dir: isDir, category: isDir ? null : 'other' });
+): Rect => ({
+  id, parent, name: `n${id}`, size: w * h, x, y, w, h, depth, is_dir: isDir, category: isDir ? null : 'other', modified: 0,
+});
 
 // Focused folder 10 with two top-level children; folder 11 holds file 13.
 const rects = [
@@ -26,7 +29,11 @@ const rects = [
 describe('treemap layout helpers', () => {
   it('gives every rect the palette slot of its top-level ancestor', () => {
     const layout = buildLayout(rects, 1, 16, 100, 100);
-    expect(Array.from(layout.slot)).toEqual([-1, 0, 1, 0]);
+    const [root, folder, loose, inside] = layout.slot;
+    expect(root).toBe(-1);
+    expect(inside).toBe(folder);
+    expect(loose).toBe(slotPicker()({ name: 'n12', is_dir: false }));
+    expect(loose).not.toBe(folder);
     expect(layout.index.get(13)).toBe(3);
   });
 
@@ -115,25 +122,62 @@ describe('hatchLines', () => {
   });
 });
 
+/** A canvas context that records what is done with it. Every character is 6 pixels wide. */
+const stub = () => {
+  const calls: string[] = [];
+  const ctx = new Proxy(
+    {},
+    {
+      get: (_t, prop: string) => {
+        if (prop === 'measureText') return (t: string) => ({ width: t.length * 6 });
+        return (...args: unknown[]) => calls.push(`${prop}:${args.join(',')}`);
+      },
+      set: (_t, prop: string, value: unknown) => {
+        calls.push(`${prop}=${String(value)}`);
+        return true;
+      },
+    },
+  ) as unknown as CanvasRenderingContext2D;
+  return { ctx, calls };
+};
+
+describe('treemap labels', () => {
+  const MB = 1024 ** 2;
+  /** The texts on a map that is `width` wide: a folder, 40 pixels high above it, and a file. */
+  const texts = (width: number, ...only: string[]) => {
+    const { ctx, calls } = stub();
+    const drawn = [
+      rect(10, null, 0, 0, 0, width, 100),
+      { ...rect(11, 10, 1, 0, 0, width, 60), name: 'photos', size: 290 * MB },
+      { ...rect(12, 10, 1, 0, 60, width, 40, false), name: 'clip.mov', size: 290 * MB, category: 'video' as const },
+    ];
+    const look = { theme: 'dark', palette: 'metals', mode: 'category', taken: 1, only: new Set(only) } as const;
+    paintTreemap(ctx, buildLayout(drawn, 1, 16, width, 100), look, '#000000');
+    return calls.filter((c) => /^fillText:./.test(c)).map((c) => c.slice(9).split(',')).filter(([text]) => text);
+  };
+
+  it('tells names and sizes, that of a folder at the end of its strip', () => {
+    expect(texts(200)).toEqual([
+      ['photos', '4', '9'],
+      ['290.0 MB', String(200 - 4 - 8 * 6), '9'],
+      ['clip.mov', '4', '71.5'],
+      ['290.0 MB', '4', '86.5'],
+    ]);
+  });
+
+  it('leaves out the size of a folder before it cuts its name', () => {
+    expect(texts(90).map(([text]) => text)).toEqual(['photos', 'clip.mov', '290.0 MB']);
+    expect(texts(64).map(([text]) => text)).toEqual(['photos', 'clip.mov', '290.0 MB']);
+  });
+
+  it('names only the files that the legend singles out, and every folder', () => {
+    expect(texts(200, 'video')).toEqual(texts(200));
+    expect(texts(200, 'archive').map(([text]) => text)).toEqual(['photos', '290.0 MB']);
+  });
+});
+
 describe('treemap change marks', () => {
   const colors = { grow: '#9a3412', shrink: '#17663a', halo: '#ffffff' };
-  const stub = () => {
-    const calls: string[] = [];
-    const ctx = new Proxy(
-      {},
-      {
-        get: (_t, prop: string) => {
-          if (prop === 'measureText') return (t: string) => ({ width: t.length * 6 });
-          return (...args: unknown[]) => calls.push(`${prop}:${args.join(',')}`);
-        },
-        set: (_t, prop: string, value: unknown) => {
-          calls.push(`${prop}=${String(value)}`);
-          return true;
-        },
-      },
-    ) as unknown as CanvasRenderingContext2D;
-    return { ctx, calls };
-  };
   const changed = (status: 'added' | 'grown' | 'shrunk', delta: number) => ({
     status,
     base: status === 'added' ? null : 10,

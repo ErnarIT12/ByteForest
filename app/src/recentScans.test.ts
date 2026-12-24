@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { MAX_RECENT_SCANS, addRecentScan, parseRecentScans, type RecentScan } from './recentScans';
+import { MAX_RECENT_SCANS, addRecentScan, parseRecentScans, withoutRecentScan, type RecentScan } from './recentScans';
 
 const scan = (target: string, finishedAt = 1, bytes = 100): RecentScan => ({
   target,
@@ -32,6 +32,21 @@ describe('addRecentScan', () => {
     const input = [scan('C:')];
     addRecentScan(input, scan('D:'));
     expect(input).toHaveLength(1);
+  });
+});
+
+describe('withoutRecentScan', () => {
+  const list = [scan('C:', 5_000_000), scan('/data', 5_000_000)];
+  const left = (target: string, time: number | null) => withoutRecentScan(list, target, time).map((s) => s.target);
+
+  it('drops the last scan of a location that is forgotten', () => {
+    expect(left('c:', null)).toEqual(['/data']);
+    expect(left('D:', null)).toEqual(['C:', '/data']);
+  });
+
+  it('keeps it when another scan of the location is deleted', () => {
+    expect(left('C:', 5_001_000)).toEqual(['/data']);
+    expect(left('C:', 1_000_000)).toEqual(['C:', '/data']);
   });
 });
 

@@ -5,30 +5,30 @@
  * Actions here never call IPC; `scanController.ts` does that and feeds results in.
  */
 import { create } from 'zustand';
-import {
-  SCAN_CANCELLED,
-  type BaselineInfo,
-  type BatchTrashResult,
-  type FileCategory,
-  type LocationStep,
-  type NodeView,
-  type OpenedSnapshot,
-  type ResultSource,
-  type ExcludedInfo,
-  type ScanDone,
-  type ScanErrorEvent,
-  type ScanProgress,
-  type ScanStats,
-  type TrashResult,
-  type UserFolder,
-  type VolumeSummary,
+import type {
+  BaselineInfo,
+  BatchTrashResult,
+  ExcludedInfo,
+  LocationStep,
+  NodeView,
+  OpenedSnapshot,
+  ResultSource,
+  ScanDone,
+  ScanErrorEvent,
+  ScanProgress,
+  ScanStats,
+  TrashResult,
+  UserFolder,
+  VolumeSummary,
 } from './api';
-import { survivingSelection } from './discardModel';
+import { locationScanned } from './locations';
 import { loadMapView, saveMapView, type MapView } from './mapView';
-import { addRecentScan, loadRecentScans, saveRecentScans, type RecentScan } from './recentScans';
+import { problemOf, scanProblem, type Problem } from './problems';
+import {
+  addRecentScan, loadRecentScans, saveRecentScans, withoutRecentScan, type RecentScan,
+} from './recentScans';
 import { locationOf } from './scanTargets';
 import { orderUserFolders } from './sidebarModel';
-import { strings } from './strings';
 
 /** Asks the folder tree to re-read the pages of `parentId` and its ancestors after a removal. */
 export interface TreeInvalidation {
@@ -70,35 +70,26 @@ export interface RevealRequest {
   seq: number;
   positions?: (number | null)[];
   filename?: string;
-  /** Switch the explorer back to the folder tree (the request came from outside it). */
+  /** Brings the folder tree on screen if the map or the list of changes has its place. */
   showTree?: boolean;
 }
 
-/** Pre-filled search (opened from a folder's file-type breakdown). */
-export interface SearchPreset {
-  /** Bumped for every request so the same preset can be applied again. */
-  seq: number;
-  caches?: boolean;
-  category?: FileCategory;
-  extension?: string;
-  /** Folder the search is limited to. */
-  under: { id: number; name: string };
+/** What is known about a scan while it runs. */
+interface RunningScan {
+  /** Its exact target: "C:" or a folder path. */
+  scanTarget: string | null;
+  scanStartedAt: number | null;
+  /** The view that was open when it began. */
+  scanView: AppState['resultView'];
+  progress: ScanProgress | null;
 }
 
-/** Pre-filled duplicate search scoped to a folder. */
-export interface DupesPreset {
-  /** Bumped for every request so the same folder scope can be re-applied. */
-  seq: number;
-  /** Folder the duplicate search is limited to. */
-  under: { id: number; name: string };
-}
-
-interface AppState {
+interface AppState extends RunningScan {
   drives: VolumeSummary[] | null;
   drivesError: string | null;
   /** Desktop, Downloads and Documents of the user, in display order. */
   userFolders: UserFolder[];
-  /** Finished scans, newest first (persisted). */
+  /** The last scan of every location, newest first (persisted). */
   recentScans: RecentScan[];
   /** Active screen in the main workspace (`overview` is the landing dashboard). */
   resultView: 'overview' | 'map' | 'files' | 'dupes' | 'cleanup' | 'history' | 'settings';
@@ -109,11 +100,9 @@ interface AppState {
   isMac: boolean;
 
   scanning: boolean;
-  /** Exact target of the running scan: "C:" or a folder path. */
-  scanTarget: string | null;
-  scanStartedAt: number | null;
-  progress: ScanProgress | null;
   gate: ScanGate;
+  /** The scan `gate.current` as long as another one is only asked for: it ends when that starts. */
+  earlierScan: RunningScan | null;
   /** Id of the last scan that finished (done or error). */
   lastFinished: number;
   /** How the last scan ended, for screen reader announcements. */
@@ -143,13 +132,8 @@ interface AppState {
   reveal: RevealRequest | null;
   /** Last removal; the folder tree refreshes its cached pages when `seq` changes. */
   invalidation: TreeInvalidation | null;
-  /** Latest request to open the search pane with these filters. */
-  searchPreset: SearchPreset | null;
-  /** Latest request to open the duplicate finder scoped to a folder. */
-  dupesPreset: DupesPreset | null;
-  error: string | null;
-  /** Heading of the error toast; null means the default scan failure title. */
-  errorTitle: string | null;
+  /** What went wrong last, until it is dismissed or another scan starts. */
+  problem: Problem | null;
   /** Waiting for the UAC prompt of a restart as administrator. */
   elevating: boolean;
   /** The post-scan elevation hint was closed (reset by the next scan). */
@@ -161,15 +145,18 @@ interface AppActions {
   setDrivesError(message: string): void;
   setTarget(letter: string): void;
   setUserFolders(folders: UserFolder[]): void;
+  /** Drops the last scan of `target`, if it finished at `time` or that does not matter. */
+  forgetRecentScan(target: string, time: number | null): void;
   setMapView(view: MapView): void;
   setElevated(elevated: boolean): void;
 
   /** `target` is exactly what is passed to `startScan` ("C:" or a folder path). */
   beginScan(target: string): void;
   scanResolved(scanId: number): void;
-  /** A `startScan` call that was superseded by a newer one still tells us its id. */
-  noteScanId(scanId: number): void;
-  scanFailedToStart(message: string): void;
+  /** A `startScan` call for `target` that was superseded by a newer one still tells us its id. */
+  noteScanId(scanId: number, target: string): void;
+  /** `error` is what `startScan` rejected with. */
+  scanFailedToStart(error: unknown): void;
   handleProgress(p: ScanProgress): void;
   handleDone(d: ScanDone): void;
   handleError(e: ScanErrorEvent): void;
@@ -182,25 +169,23 @@ interface AppActions {
   goUp(): void;
   /** Selects `path`'s last node and asks the tree to expand the path to it. */
   revealNode(path: number[]): void;
-  revealSearchResult(scanId: number, steps: LocationStep[], opts?: { showTree?: boolean }): void;
-  /** Applies a successful move to the trash: totals, focus, selection and view refresh. */
-  applyRemoval(id: number, result: TrashResult): void;
+  /** Selects the item at the end of `steps` on the map and in the folder tree. */
+  revealSearchResult(scanId: number, steps: LocationStep[]): void;
+  /** Opens the folder at the end of `steps` on the map. Nothing is selected in it. */
+  showFolder(scanId: number, steps: LocationStep[]): void;
   /**
-   * Applies a batch move to the trash in one pass. `selectionChain` is the path root..selection
-   * from before the move; it finds the surviving ancestor when the selection was inside a
-   * removed folder.
+   * Applies a successful move to the trash: totals, focus, selection and view refresh.
+   * `selectionGone` says whether the selected item went along.
    */
-  applyBatchRemoval(result: BatchTrashResult, selectionChain?: number[] | null): void;
+  applyRemoval(id: number, result: TrashResult, selectionGone: boolean): void;
+  /** The same for a batch, in one pass. */
+  applyBatchRemoval(result: BatchTrashResult, selectionGone: boolean): void;
   /** Starts (info) or stops (null) comparing; views refetch to pick up the changes. */
   setBaseline(info: BaselineInfo | null): void;
-  /** Asks the explorer to show the file search with the filters of `preset`. */
-  openSearch(preset: Omit<SearchPreset, 'seq'>): void;
-  /** Opens the Duplicates view, optionally scoped to `under`. */
-  openDupes(under?: { id: number; name: string }): void;
-  dismissError(): void;
+  /** Shows that something else than a scan went wrong: `title` says what, `error` why. */
+  reportProblem(title: string, error: unknown): void;
+  dismissProblem(): void;
   setElevating(elevating: boolean): void;
-  /** Shows a non-scan failure of the restart as administrator in the toast. */
-  elevationFailed(message: string): void;
   dismissElevationBar(): void;
   /** Back to the initial state (tests). */
   reset(): void;
@@ -220,8 +205,10 @@ const initialState: AppState = {
   scanning: false,
   scanTarget: null,
   scanStartedAt: null,
+  scanView: 'overview',
   progress: null,
   gate: { pending: false, current: null, lastKnown: 0 },
+  earlierScan: null,
   lastFinished: 0,
   lastOutcome: null,
   stats: null,
@@ -240,17 +227,38 @@ const initialState: AppState = {
   reveal: null,
   invalidation: null,
   resultView: 'overview',
-  searchPreset: null,
-  dupesPreset: null,
-  error: null,
-  errorTitle: null,
+  problem: null,
   elevating: false,
   elevationBarDismissed: false,
 };
 
+/** Whether an event tagged `scanId` is about the scan that runs until the pending one starts. */
+const isEarlier = ({ gate, earlierScan }: AppState, scanId: number): boolean =>
+  gate.pending && earlierScan !== null && scanId === gate.current;
+
 /** Gate after scan `id` finished: no longer pending on it, and it is the newest known id. */
 function finishedGate(gate: ScanGate, id: number): ScanGate {
   return { ...gate, lastKnown: Math.max(gate.lastKnown, id) };
+}
+
+/** The location a scan that ended early leaves selected: the shown one, if a result is shown. */
+function targetAfterFailure({ resultTarget, target }: AppState): string | null {
+  return resultTarget === null ? target : locationOf(resultTarget);
+}
+
+/** What to say about the scan that was going on when `error` came. */
+function scanFailure({ scanTarget, drives, userFolders, elevated, isMac }: AppState, error: unknown): Problem {
+  const target = scanTarget ?? '';
+  const { name } = locationScanned(target, drives ?? [], userFolders);
+  return scanProblem(error, { target, name, elevated, isMac });
+}
+
+/** A new scan of the shown location goes on where the user works; any other one opens the map. */
+function viewAfterScan({ resultView, scanView, resultTarget, scanTarget }: AppState): AppState['resultView'] {
+  // Whoever went to a view that is not about the result meanwhile is not called back.
+  const left = resultView !== scanView && ['overview', 'history', 'settings'].includes(resultView);
+  const again = resultTarget === scanTarget && resultView !== 'overview';
+  return left || again ? resultView : 'map';
 }
 
 /**
@@ -305,45 +313,69 @@ export const useAppStore = create<AppStore>()((set, get) => ({
   setDrivesError: (message) => set({ drivesError: message, drives: [] }),
   setTarget: (letter) => set({ target: letter }),
   setUserFolders: (folders) => set({ userFolders: orderUserFolders(folders) }),
+  forgetRecentScan: (target, time) => {
+    const recentScans = withoutRecentScan(get().recentScans, target, time);
+    saveRecentScans(recentScans);
+    set({ recentScans });
+  },
   setMapView: (view) => {
     saveMapView(view);
     set({ mapView: view });
   },
   setElevated: (elevated) => set({ elevated }),
 
-  beginScan: (target) =>
+  beginScan: (target) => {
+    const { resultView, root } = get();
+    // Whoever starts a scan in Settings wants to see it. The first one fills the map.
+    const view = resultView === 'settings' || root === null ? 'map' : resultView;
     set((s) => ({
+      earlierScan: s.gate.pending || !s.scanning ? s.earlierScan : {
+        scanTarget: s.scanTarget, scanStartedAt: s.scanStartedAt, scanView: s.scanView, progress: s.progress,
+      },
+      resultView: view,
+      scanView: view,
       scanning: true,
       scanTarget: target,
       scanStartedAt: Date.now(),
       progress: null,
-      error: null,
-      errorTitle: null,
+      problem: null,
       elevationBarDismissed: false,
-      // The back end drops the comparison when a scan starts.
-      baseline: null,
       gate: { ...s.gate, pending: true },
-    })),
+    }));
+  },
 
   scanResolved: (scanId) =>
     set((s) => ({
       gate: { pending: false, current: scanId, lastKnown: Math.max(s.gate.lastKnown, scanId) },
+      earlierScan: null,
       // The outcome may already have arrived while the call was pending.
       scanning: s.scanning && s.lastFinished !== scanId,
     })),
 
-  noteScanId: (scanId) =>
-    set((s) => ({ gate: { ...s.gate, lastKnown: Math.max(s.gate.lastKnown, scanId) } })),
+  noteScanId: (scanId, target) =>
+    set(({ gate, scanView }) => {
+      const lastKnown = Math.max(gate.lastKnown, scanId);
+      if (!gate.pending) return { gate: { ...gate, lastKnown } };
+      return {
+        gate: { ...gate, current: scanId, lastKnown },
+        earlierScan: { scanTarget: target, scanStartedAt: Date.now(), scanView, progress: null },
+      };
+    }),
 
-  scanFailedToStart: (message) =>
-    set((s) => ({
-      scanning: false,
-      progress: null,
-      error: message,
-      errorTitle: null,
-      lastOutcome: 'failed',
-      gate: { ...s.gate, pending: false },
-    })),
+  scanFailedToStart: (error) =>
+    set((s) => {
+      const goesOn = s.earlierScan;
+      return {
+        progress: null,
+        ...goesOn,
+        scanning: goesOn !== null,
+        earlierScan: null,
+        target: goesOn?.scanTarget ? locationOf(goesOn.scanTarget) : targetAfterFailure(s),
+        problem: scanFailure(s, error),
+        lastOutcome: 'failed',
+        gate: { ...s.gate, pending: false },
+      };
+    }),
 
   handleProgress: (p) => {
     const s = get();
@@ -353,20 +385,22 @@ export const useAppStore = create<AppStore>()((set, get) => ({
 
   handleDone: (d) => {
     const s = get();
-    if (!acceptEvent(s.gate, d.scan_id)) return;
-    const recentScans = s.scanTarget
+    const isLast = acceptEvent(s.gate, d.scan_id);
+    if (!isLast && !isEarlier(s, d.scan_id)) return;
+    const { scanTarget, scanView } = isLast ? s : s.earlierScan!;
+    const recentScans = scanTarget
       ? addRecentScan(s.recentScans, {
-          target: s.scanTarget,
+          target: scanTarget,
           label: d.root.name,
-          finishedAt: Date.now(),
+          finishedAt: d.finished_unix_ms,
           bytes: d.root.size,
         })
       : s.recentScans;
     if (recentScans !== s.recentScans) saveRecentScans(recentScans);
     set({
       recentScans,
-      scanning: false,
-      progress: null,
+      ...(isLast && { scanning: false, progress: null }),
+      earlierScan: null,
       gate: finishedGate(s.gate, d.scan_id),
       lastFinished: d.scan_id,
       lastOutcome: 'done',
@@ -374,9 +408,10 @@ export const useAppStore = create<AppStore>()((set, get) => ({
       excluded: d.excluded && d.excluded.items > 0 ? d.excluded : null,
       root: d.root,
       rootId: d.root.id,
-      resultTarget: s.scanTarget,
+      resultTarget: scanTarget,
+      target: !isLast || scanTarget === null ? s.target : locationOf(scanTarget),
       resultScanId: d.scan_id,
-      resultSource: { kind: 'live' },
+      resultSource: { kind: 'live', finished_unix_ms: d.finished_unix_ms },
       generation: s.generation + 1,
       baseline: null,
       baselineSeq: s.baselineSeq + 1,
@@ -385,23 +420,24 @@ export const useAppStore = create<AppStore>()((set, get) => ({
       selectedId: null,
       reveal: null,
       invalidation: null,
-      resultView: 'map',
-      searchPreset: null,
-      dupesPreset: null,
+      resultView: viewAfterScan({ ...s, scanTarget, scanView }),
     });
   },
 
   handleError: (e) => {
     const s = get();
-    if (!acceptEvent(s.gate, e.scan_id)) return;
+    const isLast = acceptEvent(s.gate, e.scan_id);
+    if (isLast || isEarlier(s, e.scan_id)) set({ earlierScan: null });
+    if (!isLast) return;
+    const cancelled = e.cause === 'cancelled';
     set({
       scanning: false,
+      target: targetAfterFailure(s),
       progress: null,
       gate: finishedGate(s.gate, e.scan_id),
       lastFinished: e.scan_id,
-      lastOutcome: e.message === SCAN_CANCELLED ? 'cancelled' : 'failed',
-      error: e.message === SCAN_CANCELLED ? null : e.message,
-      errorTitle: null,
+      lastOutcome: cancelled ? 'cancelled' : 'failed',
+      problem: cancelled ? null : scanFailure(s, e),
     });
   },
 
@@ -410,9 +446,9 @@ export const useAppStore = create<AppStore>()((set, get) => ({
     set({
       scanning: false,
       progress: null,
-      error: null,
-      errorTitle: null,
+      problem: null,
       gate: { pending: false, current: o.scan_id, lastKnown: Math.max(s.gate.lastKnown, o.scan_id) },
+      earlierScan: null,
       lastFinished: o.scan_id,
       lastOutcome: 'done',
       stats: {
@@ -442,8 +478,6 @@ export const useAppStore = create<AppStore>()((set, get) => ({
       reveal: null,
       invalidation: null,
       resultView: 'map',
-      searchPreset: null,
-      dupesPreset: null,
     });
   },
 
@@ -483,7 +517,7 @@ export const useAppStore = create<AppStore>()((set, get) => ({
     }));
   },
 
-  revealSearchResult: (scanId, steps, opts) => {
+  revealSearchResult: (scanId, steps) => {
     const s = get();
     if (s.resultScanId !== scanId || steps.length < 2) return;
     const file = steps[steps.length - 1];
@@ -497,34 +531,50 @@ export const useAppStore = create<AppStore>()((set, get) => ({
         path: steps.map((step) => step.id),
         positions: steps.map((step) => step.position),
         filename: file.name,
-        showTree: opts?.showTree,
+        showTree: true,
         seq: (s.reveal?.seq ?? 0) + 1,
       },
     });
   },
 
-  applyRemoval: (id, result) => {
+  showFolder: (scanId, steps) => {
+    const s = get();
+    if (s.resultScanId !== scanId || steps.length === 0) return;
+    const focusPath = steps.map(({ id, name }) => ({ id, name }));
+    set({
+      resultView: 'map',
+      selectedId: null,
+      focusId: focusPath[focusPath.length - 1].id,
+      focusPath,
+      reveal: {
+        path: steps.map((step) => step.id),
+        positions: steps.map((step) => step.position),
+        seq: (s.reveal?.seq ?? 0) + 1,
+      },
+    });
+  },
+
+  applyRemoval: (id, result, selectionGone) => {
     const s = get();
     if (!s.root) return;
+    const left = selectionGone ? null : s.selectedId;
     set({
       ...shrink(s, result, new Set([id])),
-      selectedId: result.parent,
+      // On to the neighbour, but only from the item itself and never to the parent: the next
+      // Shift+Delete must not take what nobody chose.
+      selectedId: s.selectedId === id ? result.next : left,
       invalidation: { seq: (s.invalidation?.seq ?? 0) + 1, nodeId: id, parentId: result.parent },
     });
   },
 
-  applyBatchRemoval: (result, selectionChain = null) => {
+  applyBatchRemoval: (result, selectionGone) => {
     const s = get();
     if (!s.root || result.moved.length === 0) return;
     const removed = new Set(result.moved.map((m) => m.id));
-    const direct = result.moved.find((m) => m.id === s.selectedId);
-    const selectedId = direct
-      ? direct.parent
-      : (survivingSelection(selectionChain, removed) ?? s.selectedId);
     const first = result.moved[0];
     set({
       ...shrink(s, result, removed),
-      selectedId,
+      selectedId: selectionGone ? null : s.selectedId,
       invalidation: {
         seq: (s.invalidation?.seq ?? 0) + 1,
         nodeId: first.id,
@@ -537,17 +587,9 @@ export const useAppStore = create<AppStore>()((set, get) => ({
   setBaseline: (info) =>
     set((s) => ({ baseline: info, baselineSeq: s.baselineSeq + 1, generation: s.generation + 1 })),
 
-  openSearch: (preset) =>
-    set((s) => ({ resultView: 'files', searchPreset: { ...preset, seq: (s.searchPreset?.seq ?? 0) + 1 } })),
-  openDupes: (under) =>
-    set((s) => ({
-      resultView: 'dupes',
-      dupesPreset: under ? { seq: (s.dupesPreset?.seq ?? 0) + 1, under } : null,
-    })),
-  dismissError: () => set({ error: null, errorTitle: null }),
+  reportProblem: (title, error) => set({ problem: problemOf(title, error) }),
+  dismissProblem: () => set({ problem: null }),
   setElevating: (elevating) => set({ elevating }),
-  elevationFailed: (message) =>
-    set({ error: message, errorTitle: strings.elevateFailed, elevating: false }),
   dismissElevationBar: () => set({ elevationBarDismissed: true }),
   reset: () => set(initialState),
 }));

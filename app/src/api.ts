@@ -11,6 +11,7 @@
  */
 import { invoke } from '@tauri-apps/api/core';
 import { listen, type UnlistenFn } from '@tauri-apps/api/event';
+import { getCurrentWebview, type DragDropEvent } from '@tauri-apps/api/webview';
 
 /** Order of a directory's children (serde names of the Rust enum). */
 export type SortKey = 'SizeDesc' | 'NameAsc' | 'ModifiedDesc';
@@ -101,6 +102,8 @@ export interface Rect {
   is_dir: boolean;
   /** Category of a file; null for folders. */
   category: FileCategory | null;
+  /** Last change of a file as a Windows FILETIME; 0 when it is not known and for folders. */
+  modified: number;
   /** Set only while comparing with a snapshot, and only when something changed. */
   diff?: NodeDiff | null;
 }
@@ -122,6 +125,8 @@ export interface SunburstArc {
   end: number;
   is_dir: boolean;
   category: FileCategory | null;
+  /** As in `Rect`; 0 for the merged arc too. */
+  modified: number;
   diff?: NodeDiff | null;
 }
 
@@ -132,6 +137,8 @@ export interface ScanProgress {
   dirs: number;
   bytes: number;
   phase: Phase;
+  /** How much of the scan is done, from 0 to 1; null when nothing tells. */
+  share: number | null;
 }
 
 export interface ScanStats {
@@ -153,25 +160,38 @@ export interface ExcludedInfo {
 
 export interface ScanDone {
   scan_id: number;
+  /** When the scan finished. Its automatic snapshot carries the same time. */
+  finished_unix_ms: number;
   stats: ScanStats;
   root: NodeView;
   /** Present only when the exclusions removed something. */
   excluded?: ExcludedInfo | null;
 }
 
-export interface ScanErrorEvent {
-  scan_id: number;
+/** Why a scan has no result. `startScan` rejects with this, too. */
+export interface ScanProblem {
+  /** `cancelled` by `cancelScan` or by a newer scan; `denied` and `missing` are about the location. */
+  cause: 'cancelled' | 'denied' | 'missing' | 'other';
   message: string;
 }
 
-/** `scan://error` message of a scan stopped by `cancelScan` or superseded by a newer scan. */
-export const SCAN_CANCELLED = 'cancelled';
+export interface ScanErrorEvent extends ScanProblem {
+  scan_id: number;
+}
+
+/** Message of a search for duplicates that was stopped. */
+export const DUPES_CANCELLED = 'cancelled';
 
 /** Maximum page size of `getChildren`. */
 export const MAX_CHILDREN = 1000;
 
 export const listDrives = () => invoke<VolumeSummary[]>('list_drives');
 export const pickFolder = () => invoke<string | null>('pick_folder');
+/** False for files, for network and device paths and for what is not there. */
+export const isLocalFolder = (path: string) => invoke<boolean>('is_local_folder', { path });
+/** Files and folders that are dragged over the window or dropped on it. */
+export const onFileDrag = async (cb: (e: DragDropEvent) => void): Promise<UnlistenFn> =>
+  getCurrentWebview().onDragDropEvent((e) => cb(e.payload));
 export const listUserFolders = () => invoke<UserFolder[]>('user_folders');
 /** Resolves to the scan id. `target` is a drive ("C:", "c:\\", "C") or an existing folder path. */
 export const startScan = (target: string) => invoke<number>('start_scan', { target });
@@ -179,7 +199,6 @@ export const cancelScan = () => invoke<void>('cancel_scan');
 export const getChildren = (node: number, sort: SortKey, offset: number, limit: number, scanId?: number) =>
   invoke<NodeView[]>('get_children', { node, sort, offset, limit, scanId });
 export const getNode = (node: number) => invoke<NodeView>('get_node', { node });
-export const getPath = (node: number) => invoke<string>('get_path', { node });
 export interface FileFilter {
   name: string;
   extension: string;
@@ -194,9 +213,16 @@ export interface FileFilter {
   names?: string[];
   /** Any-of extensions (files only). */
   extensions?: string[];
+  /** Only what had not changed for this many days when it was scanned; a folder with all in it. */
+  unchanged_days?: number;
+  sort?: SearchSort;
+  /** Rows wanted, 1000 at most. With 0 only the totals are of interest. */
+  limit?: number;
 }
 
 export type SearchKind = 'files' | 'folders';
+export type SearchSort =
+  | 'size_desc' | 'size_asc' | 'modified_asc' | 'modified_desc' | 'name_asc' | 'name_desc';
 
 export interface FileMatch {
   id: number;
@@ -205,6 +231,8 @@ export interface FileMatch {
   /** Total size for folders. */
   size: number;
   is_dir: boolean;
+  /** FILETIME of the last change, for a folder of anything in it; 0 when it is unknown. */
+  modified: number;
 }
 
 export interface SearchResults {
@@ -245,10 +273,23 @@ export interface LocationStep {
   position: number | null;
 }
 
-export interface NodeDetails {
+/** Why an item must stay on the disk. */
+export type Protection = 'system' | 'programs' | 'profile' | 'app_data';
+
+/** What the size of an entry does not tell about moving it. */
+export interface Unseen {
+  /** The folder holds more than the scan shows, and all of it goes along. */
+  incomplete: boolean;
+  /** The contents, or those of a file in the folder, are in a cloud and not on this disk. */
+  in_cloud: boolean;
+}
+
+export interface NodeDetails extends Unseen {
   node: NodeView;
   path: string;
   has_native_path: boolean;
+  /** Set when the item cannot be moved to the Recycle Bin / Trash. */
+  protected: Protection | null;
 }
 
 export const searchFiles = (scanId: number, filter: FileFilter) =>
@@ -256,6 +297,17 @@ export const searchFiles = (scanId: number, filter: FileFilter) =>
 /** File-type breakdown of a folder; `top` (1..50, default 10) limits the extension list. */
 export const folderBreakdown = (scanId: number, node: number, top?: number) =>
   invoke<Breakdown>('folder_breakdown', { scanId, node, top });
+/** Bytes in a folder by how long they had not changed when the result was taken. */
+export interface AgeTotals {
+  /** Within the first of the limits, between it and the next one, and beyond the last. */
+  steps: number[];
+  /** Without a known date. */
+  unknown: number;
+}
+
+/** `days` are the limits between the ages, the shortest first. */
+export const folderAges = (scanId: number, node: number, days: readonly number[]) =>
+  invoke<AgeTotals>('folder_ages', { scanId, node, days });
 export const locateNode = (scanId: number, node: number) =>
   invoke<LocationStep[]>('locate_node', { scanId, node });
 export const nodeDetails = (scanId: number, node: number) =>
@@ -272,6 +324,8 @@ export interface TrashResult {
   dirs: number;
   /** Parent of the removed node. */
   parent: number;
+  /** The neighbour in the parent's size order; null when the folder is empty now. */
+  next: number | null;
 }
 /** Moves a node to the Recycle Bin / Trash; the path is resolved by the backend from the tree. */
 export const moveNodeToTrash = (scanId: number, node: number) =>
@@ -298,19 +352,86 @@ export interface FailedItem {
 export interface BatchTrashResult {
   moved: MovedItem[];
   failed: FailedItem[];
+  /** The batch ended early; what is in neither list was left alone. */
+  stopped: boolean;
   bytes: number;
   files: number;
   dirs: number;
 }
 
+/**
+ * How much thought a suggestion needs: programs create it again by themselves, getting it back
+ * takes a download or a decision, or only the system or its own program can remove it.
+ */
+export type CleanupLevel = 'safe' | 'review' | 'manual';
+
+/** Why something is suggested for cleanup. */
+export type CleanupRule =
+  | 'temp_files'
+  | 'browser_cache'
+  | 'app_cache'
+  | 'package_cache'
+  | 'build_output'
+  | 'crash_dumps'
+  | 'partial_downloads'
+  | 'dependencies'
+  | 'game_engine_cache'
+  | 'ai_models'
+  | 'old_installers'
+  | 'previous_windows'
+  | 'hibernation'
+  | 'recycle_bin'
+  | 'update_downloads'
+  | 'virtual_disks'
+  | 'device_backups';
+
+/** A file or folder that could go. */
+export interface CleanupItem {
+  id: number;
+  name: string;
+  path: string;
+  /** Space it takes on the disk. */
+  bytes: number;
+  is_dir: boolean;
+  /** The latest known change of anything in it, as a FILETIME; 0 when no date is known. */
+  newest: number;
+}
+
+/** Everything one rule found; no item lies inside another one. */
+export interface CleanupGroup {
+  rule: CleanupRule;
+  level: CleanupLevel;
+  /** Space of all items, also of those that are not listed. */
+  bytes: number;
+  count: number;
+  /** The largest items. */
+  items: CleanupItem[];
+  /** What can be selected all at once; empty unless the group is safe. */
+  ids: number[];
+}
+
+/** What could be cleaned up in the result `scanId`, a scan or a snapshot. Only reads. */
+export const cleanupSuggestions = (scanId: number) =>
+  invoke<CleanupGroup[]>('cleanup_suggestions', { scanId });
+
 /** One entry of the Discard Pile as the backend sees it. */
-export interface DiscardItem {
+export interface DiscardItem extends Unseen {
   id: number;
   name: string;
   path: string;
   /** Total size for folders. */
   size: number;
   is_dir: boolean;
+  /** The duplicate finder compared this file, which only holds for the scan it is part of. */
+  verified_copy: boolean;
+}
+
+/** Identical files that would all go with the queue. */
+export interface LastCopies {
+  /** One of the files. */
+  id: number;
+  name: string;
+  copies: number;
 }
 
 /** The queued nodes that still exist; nested ones are folded into their ancestor. */
@@ -318,10 +439,26 @@ export interface DiscardSummary {
   items: DiscardItem[];
   count: number;
   bytes: number;
+  /** The room they take up on the disk. */
+  alloc: number;
+  /** Protected places among the queued nodes; never part of `items`. */
+  refused: { id: number; name: string; protection: Protection }[];
+  /** Confirmed duplicates of which no copy would stay; at most as many as the search lists. */
+  last_copies: LastCopies[];
+  last_copies_total: number;
 }
 
 /** Most node ids the Discard Pile commands accept at once. */
 export const MAX_DISCARD_IDS = 10_000;
+
+/** An entry as an earlier scan described it. */
+export interface KnownEntry {
+  path: string;
+  is_dir: boolean;
+}
+/** The node of each entry in the result `scanId`; null for one that is gone or changed its kind. */
+export const findNodes = (scanId: number, entries: KnownEntry[]) =>
+  invoke<(number | null)[]>('find_nodes', { scanId, entries });
 
 /** Describes the queued nodes: outermost, still existing ones only. */
 export const discardSummary = (scanId: number, nodes: number[]) =>
@@ -329,6 +466,21 @@ export const discardSummary = (scanId: number, nodes: number[]) =>
 /** Moves the outermost of `nodes` to the Recycle Bin / Trash one by one; failures are reported per item. */
 export const moveNodesToTrash = (scanId: number, nodes: number[]) =>
   invoke<BatchTrashResult>('move_nodes_to_trash', { scanId, nodes });
+/** Shows the Recycle Bin / Trash in the file manager. */
+export const openTrash = () => invoke<void>('open_trash');
+/** Ends the running batch before its next item; `moveNodesToTrash` then resolves with its report. */
+export const cancelTrash = () => invoke<void>('cancel_trash');
+
+/** How far a batch is: `done` items had their turn, moved or not. */
+export interface TrashProgress {
+  done: number;
+  total: number;
+}
+
+export const onTrashProgress = (
+  cb: (e: TrashProgress & { scan_id: number }) => void,
+): Promise<UnlistenFn> =>
+  listen<TrashProgress & { scan_id: number }>('trash://progress', (e) => cb(e.payload));
 
 /**
  * Rectangles of the subtree under `node`, breadth-first (parents first). `header` (pixels)
@@ -340,13 +492,15 @@ export const getTreemap = (node: number, width: number, height: number, header =
 export const getSunburst = (scanId: number, node: number, maxDepth?: number) =>
   invoke<SunburstArc[]>('get_sunburst', { scanId, node, maxDepth });
 export const quitApp = () => invoke<void>('quit_app');
+/** Fires when the window was to be closed and stayed open, because items are being moved. */
+export const onCloseHeld = (cb: () => void): Promise<UnlistenFn> => listen('close-held', () => cb());
 export const isElevated = () => invoke<boolean>('is_elevated');
 
 export type ThemePreference = 'dark' | 'light' | 'system';
 export type AccentPreference = 'silver' | 'copper' | 'brass';
 export type BackgroundPreference = 'graphite' | 'carbon' | 'neutral';
 export type MapPalette = 'metals' | 'monochrome' | 'high_contrast';
-export type MapColorMode = 'depth' | 'category';
+export type MapColorMode = 'depth' | 'category' | 'age';
 export type Density = 'comfortable' | 'compact';
 export type ReduceMotion = 'system' | 'on' | 'off';
 export type UiScale = 90 | 100 | 110 | 125;
@@ -384,7 +538,15 @@ export const restartElevated = (target?: string) =>
   invoke<void>('restart_elevated', { target: target ?? null });
 /** The `--scan` startup argument; resolves once, then null. */
 export const takeStartupScan = () => invoke<string | null>('take_startup_scan');
-export const getSettings = () => invoke<Settings>('get_settings');
+/** What was found in the settings file. */
+export interface LoadedSettings {
+  settings: Settings;
+  /** The file holds no settings any more, so `settings` are the defaults. */
+  damaged: boolean;
+}
+
+/** Rejects when the settings file is there but cannot be read. */
+export const getSettings = () => invoke<LoadedSettings>('get_settings');
 export const setSettings = (settings: Settings) => invoke<void>('set_settings', { settings });
 export const openAppFolder = (folder: AppFolder) => invoke<void>('open_app_folder', { folder });
 
@@ -403,12 +565,20 @@ export interface BaselineInfo {
   removed: GoneInfo;
 }
 
-/** One row of the list of the biggest increases. */
+/** The biggest changes since the snapshot, with what they do not add up to on their own. */
+export interface ChangeList {
+  added: GoneInfo;
+  removed: GoneInfo;
+  /** Biggest change first. */
+  changes: ChangeEntry[];
+}
+
 export interface ChangeEntry {
+  /** The changed item; for something that is gone, the folder it was in. */
   id: number;
   name: string;
   path: string;
-  status: DiffStatus;
+  status: DiffStatus | 'removed';
   base: number | null;
   current: number;
   delta: number;
@@ -420,23 +590,27 @@ export const saveSnapshot = (scanId: number) => invoke<string | null>('save_snap
 export const compareWithSnapshot = (scanId: number) =>
   invoke<BaselineInfo | null>('compare_with_snapshot', { scanId });
 export const clearBaseline = () => invoke<void>('clear_baseline');
-/** The nodes that grew or are new since the snapshot, largest first (`limit` is capped at 200). */
+/** What grew, shrank, is new or is gone since the snapshot (`limit` is capped at 200). */
 export const topChanges = (scanId: number, limit: number) =>
-  invoke<ChangeEntry[]>('top_changes', { scanId, limit });
+  invoke<ChangeList>('top_changes', { scanId, limit });
 
-/** An automatic snapshot saved after a scan (stored in the app data folder). */
-export interface AutoSnapshot {
-  /** File name; the handle the other snapshot commands take. */
-  id: string;
+/** A finished scan that is remembered. */
+export interface PastScan {
   /** What was scanned: "C:" or a folder path. */
-  label: string;
-  created_unix_ms: number;
-  node_count: number;
-  bytes_on_disk: number;
+  target: string;
+  finished_unix_ms: number;
+  /** Total size; null until the snapshot was read for it. */
+  bytes: number | null;
+  /** Null when nobody noted it. */
+  method: ScanMethod | null;
+  /** Its automatic snapshot, which the commands below take, as long as there is one. */
+  snapshot: string | null;
 }
 
 /** Where the shown result came from; a snapshot result is read-only. */
-export type ResultSource = { kind: 'live' } | { kind: 'snapshot'; created_unix_ms: number };
+export type ResultSource =
+  | { kind: 'live'; finished_unix_ms?: number }
+  | { kind: 'snapshot'; created_unix_ms: number };
 
 /** What `openSnapshot` returns: the new current result, like `scan://done`. */
 export interface OpenedSnapshot {
@@ -450,15 +624,16 @@ export interface OpenedSnapshot {
   source: { kind: 'snapshot'; created_unix_ms: number };
 }
 
-/** Saved automatic snapshots, newest first. */
-export const listAutoSnapshots = () => invoke<AutoSnapshot[]>('list_auto_snapshots');
+/** The scans that are remembered, newest first. */
+export const listPastScans = () => invoke<PastScan[]>('list_past_scans');
 /** Makes the snapshot the current (read-only) result. Rejects while a scan is running. */
 export const openSnapshot = (id: string) => invoke<OpenedSnapshot>('open_snapshot', { id });
 /** Compares the live result with a saved snapshot. */
 export const compareWithAutoSnapshot = (scanId: number, id: string) =>
   invoke<BaselineInfo>('compare_with_auto_snapshot', { scanId, id });
-export const deleteAutoSnapshot = (id: string) => invoke<void>('delete_auto_snapshot', { id });
-/** Fires after automatic snapshots were added, pruned or deleted. */
+export const forgetPastScans = (target: string, finishedUnixMs: number | null) =>
+  invoke<void>('forget_past_scans', { target, finishedUnixMs });
+/** Fires after a scan was recorded or its snapshot was deleted. */
 export const onSnapshotsChanged = (cb: () => void): Promise<UnlistenFn> =>
   listen('snapshots-changed', () => cb());
 
@@ -491,7 +666,6 @@ export interface DuplicateCandidatesInfo {
   groups: number;
   files: number;
   bytes: number;
-  cached: boolean;
 }
 
 /** One copy inside a confirmed duplicate group. */
@@ -536,19 +710,18 @@ export interface HashProgress {
 
 export interface DupesProgressEvent {
   job_id: number;
-  scan_id: number;
   progress: HashProgress;
 }
 
+/** The end of a search; `getCachedDuplicates` has the groups. */
 export interface DupesDoneEvent {
   job_id: number;
-  scan_id: number;
-  result: DuplicateResult;
+  total_groups: number;
+  reclaimable_bytes: number;
 }
 
 export interface DupesErrorEvent {
   job_id: number;
-  scan_id: number;
   message: string;
 }
 
@@ -556,9 +729,10 @@ export const duplicateCandidates = (scanId: number, filter: DuplicateFilter) =>
   invoke<DuplicateCandidatesInfo>('duplicate_candidates', { scanId, filter });
 export const getCachedDuplicates = (scanId: number, filter: DuplicateFilter) =>
   invoke<DuplicateResult | null>('get_cached_duplicates', { scanId, filter });
-export const startDuplicates = (scanId: number, filter: DuplicateFilter) =>
-  invoke<number>('start_duplicates', { scanId, filter });
-export const cancelDuplicates = () => invoke<void>('cancel_duplicates');
+/** Starts a search under the new number `jobId`, which all its events carry. */
+export const startDuplicates = (scanId: number, jobId: number, filter: DuplicateFilter) =>
+  invoke<void>('start_duplicates', { scanId, jobId, filter });
+export const cancelDuplicates = (jobId: number) => invoke<void>('cancel_duplicates', { jobId });
 
 export const onDupesProgress = (cb: (e: DupesProgressEvent) => void): Promise<UnlistenFn> =>
   listen<DupesProgressEvent>('dupes://progress', (e) => cb(e.payload));

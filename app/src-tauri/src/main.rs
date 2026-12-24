@@ -3,14 +3,25 @@
 
 mod app_folders;
 mod autosnap;
+mod cleanup;
 mod commands;
+mod dialogs;
+mod dropped;
 mod dto;
+mod duplicates;
 #[cfg(windows)]
 mod elevation;
 mod logging;
+mod places;
+mod relocate;
+mod scan_log;
+mod search;
 mod settings;
 mod state;
 mod system_overview;
+mod trash_folder;
+mod trash_target;
+mod trashing;
 mod window_setup;
 
 #[tauri::command]
@@ -36,6 +47,7 @@ fn main() {
     let result = builder
         .manage(app_state)
         .setup(window_setup::setup)
+        .on_window_event(trashing::hold_window)
         .invoke_handler(tauri::generate_handler![
             quit_app,
             commands::list_drives,
@@ -43,16 +55,20 @@ fn main() {
             commands::cancel_scan,
             commands::get_children,
             commands::get_node,
-            commands::get_path,
-            commands::search_files,
+            search::search_files,
+            search::folder_ages,
             commands::folder_breakdown,
+            cleanup::cleanup_suggestions,
             commands::locate_node,
+            relocate::find_nodes,
             commands::node_details,
             commands::application_icon,
             commands::copy_node_path,
-            commands::move_node_to_trash,
-            commands::move_nodes_to_trash,
-            commands::discard_summary,
+            trashing::move_node_to_trash,
+            trashing::move_nodes_to_trash,
+            trashing::cancel_trash,
+            trashing::discard_summary,
+            trash_folder::open_trash,
             commands::reveal_node_in_file_manager,
             commands::get_treemap,
             commands::get_sunburst,
@@ -62,21 +78,22 @@ fn main() {
             commands::get_settings,
             commands::set_settings,
             app_folders::open_app_folder,
-            commands::pick_folder,
+            dialogs::pick_folder,
+            dropped::is_local_folder,
             commands::user_folders,
             commands::save_snapshot,
             commands::export_report,
             commands::compare_with_snapshot,
             commands::clear_baseline,
             commands::top_changes,
-            commands::duplicate_candidates,
-            commands::get_cached_duplicates,
-            commands::start_duplicates,
-            commands::cancel_duplicates,
-            autosnap::list_auto_snapshots,
+            duplicates::duplicate_candidates,
+            duplicates::get_cached_duplicates,
+            duplicates::start_duplicates,
+            duplicates::cancel_duplicates,
+            autosnap::list_past_scans,
             autosnap::open_snapshot,
             autosnap::compare_with_auto_snapshot,
-            autosnap::delete_auto_snapshot,
+            autosnap::forget_past_scans,
             system_overview::get_system_overview,
         ])
         .run(tauri::generate_context!());
@@ -90,8 +107,9 @@ fn main() {
 #[cfg(windows)]
 fn init_windows(app_state: &state::AppState) -> bool {
     let args: Vec<String> = std::env::args().collect();
-    let saved = settings::load_default_path();
-    if elevation::should_auto_elevate(saved.always_elevated, bf_scan::is_elevated(), &args) {
+    let always_elevated =
+        settings::load_default_path().is_ok_and(|loaded| loaded.settings.always_elevated);
+    if elevation::should_auto_elevate(always_elevated, bf_scan::is_elevated(), &args) {
         match elevation::relaunch_elevated(&elevation::build_elevated_args(
             elevation::parse_startup_scan(&args).as_deref(),
         )) {

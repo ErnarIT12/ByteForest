@@ -32,7 +32,7 @@ use flate2::write::DeflateEncoder;
 use crate::builder::TreeBuilder;
 use crate::flags::NodeFlags;
 use crate::record::EntryRecord;
-use crate::tree::{NONE, NodeId, Tree};
+use crate::tree::{DirAgg, NONE, NodeId, Tree};
 
 const MAGIC: &[u8; 6] = b"BFSNAP";
 /// Current format version.
@@ -45,6 +45,8 @@ pub const MAX_NAME_LEN: usize = 32 * 1024;
 pub const MAX_NODE_COUNT: u32 = 100_000_000;
 /// Largest uncompressed payload accepted by default, in bytes.
 pub const MAX_PAYLOAD_LEN: u64 = 8 * 1024 * 1024 * 1024;
+/// Shortest encoded node, in bytes: parent, flags and four varints of one byte each.
+const MIN_NODE_LEN: u64 = 4 + 2 + 4;
 /// Largest uncompressed-to-compressed size ratio [`SnapshotLimits::for_compressed_len`]
 /// accepts. Generated 100k-node trees measure about 1.8x (random names) and 12x (a
 /// maximally repetitive tree, see the `snapshot_compression_ratio` test); 64 leaves about
@@ -366,7 +368,7 @@ fn read_header<R: Read>(
     if node_count > limits.max_nodes {
         return Err(SnapshotError::LimitExceeded("too many nodes"));
     }
-    if u64::from(node_count) > payload_len / 4 {
+    if u64::from(node_count) > payload_len / MIN_NODE_LEN {
         return Err(SnapshotError::Corrupt("node count exceeds payload size"));
     }
     Ok((
@@ -390,52 +392,119 @@ pub fn read_snapshot_with_limits<R: Read>(
     r: R,
     limits: SnapshotLimits,
 ) -> Result<Snapshot, SnapshotError> {
+    let mut builder: Option<TreeBuilder> = None;
+    let header = visit_nodes(r, limits, |i, node| match builder.as_mut() {
+        None => {
+            let mut b = TreeBuilder::new(0, node.name);
+            if node.flags.contains(NodeFlags::INCOMPLETE) {
+                b.mark_incomplete(0);
+            }
+            builder = Some(b);
+            Ok(())
+        }
+        Some(b) => {
+            b.push(EntryRecord {
+                key: u64::from(i),
+                parent_key: u64::from(node.parent),
+                name: node.name.to_string(),
+                size: node.size,
+                alloc: node.alloc,
+                mtime: node.mtime,
+                flags: node.flags,
+            });
+            if b.len() == i as usize + 1 {
+                Ok(())
+            } else {
+                Err(SnapshotError::Corrupt("tree too large"))
+            }
+        }
+    })?;
+    let tree = builder
+        .map(TreeBuilder::finish)
+        .ok_or(SnapshotError::Corrupt("snapshot has no root"))?;
+    Ok(Snapshot {
+        label: header.label,
+        created_unix_ms: header.created_unix_ms,
+        tree,
+    })
+}
+
+/// The header of a snapshot and the total of its root, as [`Tree::total`] would give it. The
+/// whole file is read and checked, but no tree is built. Never panics.
+pub fn read_snapshot_total<R: Read>(
+    r: R,
+    limits: SnapshotLimits,
+) -> Result<(SnapshotHeader, DirAgg), SnapshotError> {
+    let mut total = DirAgg::default();
+    let header = visit_nodes(r, limits, |i, node| {
+        if i == 0 {
+            return Ok(());
+        }
+        total.size = total.size.saturating_add(node.size);
+        total.alloc = total.alloc.saturating_add(node.alloc);
+        if node.flags.contains(NodeFlags::DIR) {
+            total.dirs += 1;
+        } else {
+            total.files += 1;
+        }
+        Ok(())
+    })?;
+    Ok((header, total))
+}
+
+/// One node as the payload holds it, checked against the nodes before it.
+struct NodeRecord<'a> {
+    parent: u32,
+    flags: NodeFlags,
+    name: &'a str,
+    size: u64,
+    alloc: u64,
+    mtime: i64,
+}
+
+/// Reads a snapshot and hands its nodes to `visit`, the root first. What `visit` has collected
+/// is only good once this returned: the checksum comes last.
+fn visit_nodes<R: Read>(
+    r: R,
+    limits: SnapshotLimits,
+    visit: impl FnMut(u32, NodeRecord<'_>) -> Result<(), SnapshotError>,
+) -> Result<SnapshotHeader, SnapshotError> {
     let mut file = BufReader::new(r);
-    let header = read_header(&mut file, limits)?;
-    let SnapshotHeader {
-        label,
-        created_unix_ms,
-        node_count,
-        payload_len,
-    } = header.0;
-    let payload_crc = header.1;
+    let (header, payload_crc) = read_header(&mut file, limits)?;
 
     // The decompressed stream is capped one byte past the declared length, which catches
     // both decompression bombs and a payload longer than declared.
     let limited: Take<DeflateDecoder<&mut BufReader<R>>> =
-        DeflateDecoder::new(&mut file).take(payload_len.saturating_add(1));
+        DeflateDecoder::new(&mut file).take(header.payload_len.saturating_add(1));
     let mut hashing = Hashing {
         inner: limited,
         crc: crc32fast::Hasher::new(),
         count: 0,
     };
-    let tree = {
+    {
         let mut payload = BufReader::with_capacity(64 * 1024, &mut hashing);
-        let tree = parse_nodes(&mut payload, node_count)?;
+        parse_nodes(&mut payload, header.node_count, visit)?;
         // Drain the rest so the CRC covers everything and the deflate stream is finished.
         io::copy(&mut payload, &mut io::sink()).map_err(map_io)?;
-        tree
-    };
-    if hashing.count != payload_len {
+    }
+    if hashing.count != header.payload_len {
         return Err(SnapshotError::Corrupt("payload length mismatch"));
     }
     if hashing.crc.finalize() != payload_crc {
         return Err(SnapshotError::ChecksumMismatch);
     }
-
     if !file.fill_buf().map_err(map_io)?.is_empty() {
         return Err(SnapshotError::Corrupt("trailing data after snapshot"));
     }
-    Ok(Snapshot {
-        label,
-        created_unix_ms,
-        tree,
-    })
+    Ok(header)
 }
 
-/// Parses the node records. The result is only returned to callers after the CRC check.
-fn parse_nodes<R: Read>(r: &mut R, node_count: u32) -> Result<Tree, SnapshotError> {
-    let mut builder: Option<TreeBuilder> = None;
+/// Parses and checks the node records.
+fn parse_nodes<R: Read>(
+    r: &mut R,
+    node_count: u32,
+    mut visit: impl FnMut(u32, NodeRecord<'_>) -> Result<(), SnapshotError>,
+) -> Result<(), SnapshotError> {
     // One bit per node: is it a directory?
     let mut is_dir: Vec<u64> = Vec::new();
     let mut name_buf: Vec<u8> = Vec::new();
@@ -464,7 +533,6 @@ fn parse_nodes<R: Read>(r: &mut R, node_count: u32) -> Result<Tree, SnapshotErro
             if !flags.contains(NodeFlags::DIR) {
                 return Err(SnapshotError::Corrupt("root is not a directory"));
             }
-            builder = Some(TreeBuilder::new(0, name));
         } else {
             if parent >= i {
                 return Err(SnapshotError::Corrupt("parent index not before child"));
@@ -475,21 +543,6 @@ fn parse_nodes<R: Read>(r: &mut R, node_count: u32) -> Result<Tree, SnapshotErro
             if !parent_is_dir {
                 return Err(SnapshotError::Corrupt("parent is not a directory"));
             }
-            let Some(b) = builder.as_mut() else {
-                return Err(SnapshotError::Corrupt("missing root"));
-            };
-            b.push(EntryRecord {
-                key: u64::from(i),
-                parent_key: u64::from(parent),
-                name: name.to_string(),
-                size,
-                alloc,
-                mtime,
-                flags,
-            });
-            if b.len() != i as usize + 1 {
-                return Err(SnapshotError::Corrupt("tree too large"));
-            }
         }
         if i as usize / 64 >= is_dir.len() {
             is_dir.push(0);
@@ -497,8 +550,17 @@ fn parse_nodes<R: Read>(r: &mut R, node_count: u32) -> Result<Tree, SnapshotErro
         if flags.contains(NodeFlags::DIR) {
             is_dir[i as usize / 64] |= 1 << (i % 64);
         }
+        visit(
+            i,
+            NodeRecord {
+                parent,
+                flags,
+                name,
+                size,
+                alloc,
+                mtime,
+            },
+        )?;
     }
-    builder
-        .map(TreeBuilder::finish)
-        .ok_or(SnapshotError::Corrupt("snapshot has no root"))
+    Ok(())
 }

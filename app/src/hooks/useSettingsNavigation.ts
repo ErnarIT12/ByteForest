@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
+import { motionMs } from '../motion';
 import type { SettingsSectionId } from '../settingsModel';
 import { strings } from '../strings';
-import { useReducedMotion } from './useSettings';
+import { openView } from '../views';
 
 export const NAV_ITEMS: readonly { id: SettingsSectionId; label: string }[] = [
   { id: 'appearance', label: strings.settingsSectionAppearance },
@@ -12,8 +13,20 @@ export const NAV_ITEMS: readonly { id: SettingsSectionId; label: string }[] = [
   { id: 'about', label: strings.settingsSectionAbout },
 ];
 
+/** Puts a section at the top of the screen and the focus on its heading. */
+function showSection(id: SettingsSectionId, behavior: ScrollBehavior): void {
+  const section = document.getElementById(`settings-${id}`);
+  section?.querySelector('h2')?.focus({ preventScroll: true });
+  section?.scrollIntoView({ behavior, block: 'start' });
+}
+
+/** Opens the Settings at a section. */
+export function openSettings(id: SettingsSectionId): void {
+  openView('settings');
+  requestAnimationFrame(() => showSection(id, 'auto'));
+}
+
 export function useSettingsNavigation() {
-  const reducedMotion = useReducedMotion();
   const [active, setActive] = useState<SettingsSectionId>('appearance');
   const scrollRef = useRef<HTMLElement>(null);
 
@@ -50,9 +63,7 @@ export function useSettingsNavigation() {
 
   const jumpTo = (id: SettingsSectionId) => {
     setActive(id);
-    const target = document.getElementById(`settings-${id}`);
-    target?.querySelector('h2')?.focus({ preventScroll: true });
-    target?.scrollIntoView({ behavior: reducedMotion ? 'auto' : 'smooth', block: 'start' });
+    showSection(id, motionMs('--ease-ui') ? 'smooth' : 'auto');
   };
 
   return { active, scrollRef, jumpTo };

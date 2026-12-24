@@ -1,0 +1,60 @@
+/*
+ * Contrast themes of Windows give everything the few colors of the theme and take backgrounds and
+ * shadows away. What only these told gets one of the colors of the theme here.
+ */
+@media (forced-colors: active) {
+  /* Icons go with the text they belong to. Their own color is one of our theme, and is kept. */
+  svg { color: inherit !important; }
+
+  /* A frame that is there to keep the place of another one stays invisible. */
+  .sidebar-item:not(:hover),
+  .settings-nav-item:not(:hover),
+  .segmented button:not(:hover),
+  .legend-key:not(:hover) {
+    border-color: Canvas;
+  }
+
+  /* Where one is and what is chosen, with everything in it */
+  :is(
+    .sidebar-item[aria-current="page"],
+    .settings-nav-item[aria-current="true"],
+    .segmented button:is([aria-pressed="true"], [aria-checked="true"]),
+    .legend-key[aria-pressed="true"],
+    .chip[aria-pressed="true"],
+    .switch[aria-checked="true"],
+    .tree-row.selected,
+    .palette-row[aria-selected="true"],
+    .context-menu-item:is(:hover, :focus-visible):not([aria-disabled="true"])
+  ) {
+    border-color: Highlight;
+    background: Highlight;
+    forced-color-adjust: none;
+    &, * { color: HighlightText !important; }
+  }
+  .sidebar-item[aria-current="true"] { border-color: Highlight; }
+  .switch-thumb { background: CanvasText; }
+  .switch[aria-checked="true"] .switch-thumb { background: HighlightText; }
+
+  /* How much there is of something: a frame is the whole. */
+  .bar, .sidebar-meter, .share-meter, .type-bar, .usage-bar, .process-bar, .progress-track, .forecast-bar {
+    outline: 1px solid CanvasText;
+  }
+  .bar-fill, .sidebar-meter > span, .sidebar-meter.meter-warn > span, .share-meter > span, .usage-fill,
+  .process-bar > span, .progress-fill, .forecast-bar > .stays, .forecast-bar[data-tight] > .stays {
+    background: CanvasText;
+  }
+  .forecast-bar > .goes { background: Highlight; }
+  .platter-track { stroke: GrayText; }
+  .platter-ring .platter-used { stroke: CanvasText !important; }
+  .tree-row.selected .bar { outline-color: HighlightText; background: transparent; }
+  .tree-row.selected .bar-fill { background: HighlightText; }
+
+  /* The colors that types of files have on the map, and those that can be chosen */
+  .category-dot, .type-bar > span, .settings-swatch { forced-color-adjust: none; }
+
+  .spinner { border-color: GrayText; border-top-color: Canvas; }
+  .context-menu-sep, .splitter::after, .row-splitter::after { background: GrayText; }
+  .splitter:is(:hover, :focus-visible)::after, .row-splitter:is(:hover, :focus-visible)::after { background: Highlight; }
+  .drop-overlay { border: 2px solid Highlight; }
+  .drop-overlay.refused { border-color: GrayText; }
+}

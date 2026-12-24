@@ -40,6 +40,7 @@ export function Splitter({ value, min, max, onChange, horizontal = false }: Prop
     drag.current = null;
   };
   const onKeyDown = (e: KeyboardEvent<HTMLDivElement>) => {
+    if (e.altKey || e.ctrlKey || e.metaKey) return;
     if (e.key === (horizontal ? 'ArrowUp' : 'ArrowLeft')) onChange(clamp(value - 0.02));
     else if (e.key === (horizontal ? 'ArrowDown' : 'ArrowRight')) onChange(clamp(value + 0.02));
     else return;
@@ -51,7 +52,7 @@ export function Splitter({ value, min, max, onChange, horizontal = false }: Prop
       className={horizontal ? "splitter row-splitter" : "splitter"}
       role="separator"
       aria-orientation={horizontal ? "horizontal" : "vertical"}
-      aria-label={horizontal ? "Resize file tree and details" : strings.splitterLabel}
+      aria-label={horizontal ? strings.splitterRowsLabel : strings.splitterLabel}
       aria-valuemin={Math.round(min * 100)}
       aria-valuemax={Math.round(max * 100)}
       aria-valuenow={Math.round(value * 100)}

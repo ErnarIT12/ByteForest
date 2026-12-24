@@ -41,9 +41,69 @@ fn aggregates_sizes_bottom_up() {
     let users = child_named(&t, t.root(), "Users");
     assert_eq!(t.total(users).size, 300);
     assert_eq!(
-        t.path_of(child_named(&t, users, "b.txt")),
+        t.path_of(child_named(&t, users, "b.txt"), '\\'),
         r"C:\Users\b.txt"
     );
+}
+
+/// The names of everything that carries `flag`, in the order it was added.
+fn marked(t: &Tree, flag: NodeFlags) -> Vec<&str> {
+    (0..t.len() as u32)
+        .map(NodeId)
+        .filter(|&id| t.flags(id).contains(flag))
+        .map(|id| t.name(id))
+        .collect()
+}
+
+#[test]
+fn every_folder_above_a_gap_knows_about_it() {
+    let mut b = TreeBuilder::new(5, "C:");
+    b.push(rec(12, 11, "inner", 0, true)); // child before its parent
+    b.push(rec(10, 5, "outer", 0, true));
+    b.push(rec(11, 10, "gap", 0, true));
+    b.push(rec(13, 11, "file", 1, false));
+    b.push(rec(20, 5, "beside", 0, true));
+    b.mark_incomplete(11);
+    b.mark_incomplete(13); // a file holds nothing
+    b.mark_incomplete(99); // nobody knows this one
+    let t = b.finish();
+    assert_eq!(marked(&t, NodeFlags::INCOMPLETE), ["C:", "outer", "gap"]);
+}
+
+#[test]
+fn a_gap_in_the_root_stays_there() {
+    let mut b = TreeBuilder::new(5, "C:");
+    b.push(rec(10, 5, "folder", 0, true));
+    b.mark_incomplete(5);
+    assert_eq!(marked(&b.finish(), NodeFlags::INCOMPLETE), ["C:"]);
+}
+
+#[test]
+fn every_folder_above_a_file_in_the_cloud_knows_about_it() {
+    let mut b = TreeBuilder::new(5, "C:");
+    b.push(rec(10, 5, "synced", 0, true));
+    b.push(rec(11, 10, "here", 1, false));
+    b.push(EntryRecord {
+        flags: NodeFlags::REPARSE | NodeFlags::CLOUD,
+        ..rec(12, 10, "there", 1, false)
+    });
+    b.push(rec(20, 5, "beside", 0, true));
+    let t = b.finish();
+    assert_eq!(marked(&t, NodeFlags::CLOUD), ["C:", "synced", "there"]);
+    assert!(marked(&t, NodeFlags::INCOMPLETE).is_empty());
+}
+
+#[test]
+fn paths_use_the_separator_of_their_system() {
+    for (root, file) in [("/", "/etc/hosts"), ("/home/demo", "/home/demo/etc/hosts")] {
+        let mut b = TreeBuilder::new(5, root);
+        b.push(rec(10, 5, "etc", 0, true));
+        b.push(rec(11, 10, "hosts", 1, false));
+        let t = b.finish();
+        assert_eq!(t.path_of(t.root(), '/'), root);
+        let etc = child_named(&t, t.root(), "etc");
+        assert_eq!(t.path_of(child_named(&t, etc, "hosts"), '/'), file);
+    }
 }
 
 #[test]
@@ -57,7 +117,7 @@ fn orphans_go_to_orphaned_folder() {
     let lost = child_named(&t, orphaned, "lost.dat");
     assert_eq!(t.total(lost).size, 50);
     assert_eq!(t.total(t.root()).size, 150);
-    assert_eq!(t.path_of(lost), r"C:\$Orphaned\lost.dat");
+    assert_eq!(t.path_of(lost, '\\'), r"C:\$Orphaned\lost.dat");
 }
 
 #[test]
@@ -94,7 +154,7 @@ fn empty_tree_has_only_root() {
         }
     );
     assert_eq!(t.parent(t.root()), None);
-    assert_eq!(t.path_of(t.root()), "C:");
+    assert_eq!(t.path_of(t.root(), '\\'), "C:");
 }
 
 #[test]

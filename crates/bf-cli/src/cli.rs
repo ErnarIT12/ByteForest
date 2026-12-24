@@ -34,7 +34,7 @@ pub enum Command {
         /// Save the scanned tree as a snapshot file (written after any --diff comparison).
         #[arg(long, value_name = "FILE")]
         save_snapshot: Option<PathBuf>,
-        /// Compare the scan with a snapshot file and list what grew or is new.
+        /// Compare the scan with a snapshot file and list the biggest changes.
         #[arg(long, value_name = "FILE")]
         diff: Option<PathBuf>,
         /// Leave out a name (`node_modules`, `*.tmp`) or an absolute path below the target
@@ -68,6 +68,24 @@ pub enum Command {
         /// Also check hidden, system, and dot-files/folders.
         #[arg(long)]
         include_hidden: bool,
+        /// Print one JSON object instead of text.
+        #[arg(long)]
+        json: bool,
+    },
+    /// List caches, build output, old installers and other things that could go. Only reads.
+    Suggest {
+        /// Drive (`C:`) or folder path.
+        target: String,
+        /// Smallest item to list (e.g. `512`, `100K`, `1M`, `2GiB`).
+        #[arg(long, default_value = "1M", value_name = "SIZE", value_parser = crate::format::parse_size)]
+        min_size: u64,
+        /// How many items of each group to show (clamped to 1..=1000).
+        #[arg(long, default_value_t = 10)]
+        top: usize,
+        /// Leave out a name (`node_modules`, `*.tmp`) or an absolute path below the target
+        /// (`C:\Windows\WinSxS`). Repeatable.
+        #[arg(long, value_name = "PATTERN")]
+        exclude: Vec<String>,
         /// Print one JSON object instead of text.
         #[arg(long)]
         json: bool,

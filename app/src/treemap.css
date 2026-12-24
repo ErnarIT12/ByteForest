@@ -9,21 +9,19 @@
   min-height: 0;
 }
 .map-toolbar {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
+  display: grid;
   gap: 8px;
   padding: 8px 12px;
   background: var(--surface);
   border-bottom: 1px solid var(--border);
 }
+.map-toolbar > div { display: flex; flex-wrap: wrap; gap: 8px; min-width: 0; }
+.map-toolbar > div:first-child { flex-wrap: nowrap; }
 .breadcrumbs {
   display: flex;
   align-items: center;
   gap: 4px;
-  height: 32px;
-  flex: 1 1 100%;
-  order: -1;
+  flex: 1;
   min-width: 0;
   padding: 0 2px;
 }
@@ -41,7 +39,6 @@
   display: flex;
   align-items: center;
   min-width: 0;
-  flex-shrink: 1;
 }
 .breadcrumbs li:last-child {
   flex-shrink: 0;
@@ -60,7 +57,8 @@
   white-space: nowrap;
   transition: background-color var(--ease-ui), color var(--ease-ui);
 }
-button.crumb:hover {
+.crumb[aria-haspopup] { display: grid; flex: none; }
+button.crumb:is(:hover, [aria-expanded="true"]) {
   background: var(--hover);
   color: var(--text);
 }
@@ -89,62 +87,86 @@ button.crumb:hover {
   outline: 2px solid var(--focus-ring);
   outline-offset: -2px;
 }
-.treemap-layer {
+.treemap-layers, .treemap-layer {
   position: absolute;
   top: 0;
   left: 0;
   display: block;
+  transform-origin: 0 0;
 }
 .treemap-note {
   position: absolute;
   inset: 0;
   display: grid;
-  place-items: center;
+  place-content: center;
+  justify-items: center;
+  gap: 4px;
+  padding: 16px;
   color: var(--text-2);
+  text-align: center;
+  overflow-wrap: anywhere;
   pointer-events: none;
 }
+.treemap-note strong { color: var(--text); font-weight: 500; }
+.treemap-note .btn { margin-top: 8px; pointer-events: auto; }
 
-/* Floating hover details */
-.tooltip {
+/* The selected item when it is not drawn */
+.map-chip {
   position: absolute;
+  inset: auto auto 12px 12px;
+  display: flex;
+  gap: 4px;
+  max-width: calc(100% - 24px);
+  padding: 4px 8px;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius);
+  background: var(--surface);
+  color: var(--text);
+  font-size: 0.75rem;
+  white-space: nowrap;
+  pointer-events: none;
+}
+.map-chip-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; font-weight: 500; }
+
+/* What is under the pointer. The box is placed in the window, so the map does not cut it. */
+.tooltip {
+  position: fixed;
   z-index: 2;
-  max-width: 380px;
-  padding: 12px 12px;
+  display: grid;
+  gap: 4px;
+  width: 17.5rem;
+  padding: 12px;
   border: 1px solid var(--border-strong);
   border-radius: var(--radius-lg);
   background: var(--surface);
   box-shadow: var(--shadow);
+  color: var(--text-2);
   font-size: 0.75rem;
-  line-height: 1.0625rem;
+  line-height: 1rem;
   pointer-events: none;
 }
 .tooltip-name {
-  font-size: 0.8125rem;
-  font-weight: 500;
-  overflow-wrap: anywhere;
-}
-.tooltip-kind {
-  margin-right: 8px;
-  color: var(--text-3);
-  font-weight: 400;
-}
-.tooltip-path {
-  font: 400 0.8125rem var(--mono);
-  margin: 2px 0 8px;
-  color: var(--text-2);
-  overflow-wrap: anywhere;
-}
-.tooltip-category { color: var(--text-2); font-size: 0.75rem; }
-.tooltip-size {
-  font-family: var(--mono);
   display: flex;
   gap: 8px;
-  color: var(--text-2);
+  color: var(--text);
+  font-size: 0.8125rem;
+  font-weight: 500;
+}
+.tooltip-name svg { flex: none; color: var(--text-2); }
+.tooltip-name > span {
+  display: -webkit-box;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+.tooltip-size {
+  display: flex;
+  gap: 8px;
+  font-family: var(--mono);
   font-variant-numeric: tabular-nums;
 }
-.tooltip-size strong {
-  color: var(--text);
-}
+.tooltip-size strong { color: var(--text); font-weight: 500; }
 
 .treemap-legend {
   display: flex;
@@ -159,14 +181,47 @@ button.crumb:hover {
   font-size: 0.75rem;
 }
 .treemap-legend li { display: flex; align-items: center; gap: 8px; }
+/* The key of the colors is a row of switches. A map that is large enough also has room for how
+   much there is of each, always in the same width: from folder to folder the map must not change
+   its height. */
+.color-legend { align-items: center; gap: 4px; padding: 4px; container-type: inline-size; }
+.color-legend > span { padding: 0 8px; }
+.legend-key {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 24px;
+  padding: 0 7px;
+  border: 1px solid transparent;
+  border-radius: var(--radius);
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  transition: background-color var(--ease-ui), border-color var(--ease-ui), color var(--ease-ui);
+}
+.legend-key small { display: none; min-width: 9ch; font: 400 0.75rem var(--mono); text-align: left; }
+@container (min-width: 45rem) {
+  .legend-key small { display: inline; }
+}
+.legend-key:hover { background: var(--hover); color: var(--text); }
+.legend-key[aria-pressed="true"] {
+  border-color: var(--border-strong);
+  background: var(--surface);
+  color: var(--text);
+}
+.legend-key:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 0; }
 .legend-swatch {
   width: 8px;
   height: 8px;
   border-radius: 4px;
   border: 1px solid var(--border-strong);
 }
-.map-hint { color: var(--text-3); font-size: 0.75rem; }
-@media (max-width: 1120px) { .map-hint { display: none; } }
+/* A contrast theme of Windows takes the colors of a page away, but not those of the map. */
+.legend-swatch, .legend-mark { forced-color-adjust: none; }
+/* The steps of age follow what they are about in one line, and are larger, because only their
+   lightness tells them apart. */
+.treemap-legend ol { display: contents; list-style: none; }
+.treemap-legend ol .legend-swatch { width: 12px; height: 12px; }
 
 /* Snapshot comparison: the key under the toolbar and the tooltip line. */
 .legend-mark {

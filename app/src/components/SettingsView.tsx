@@ -1,4 +1,5 @@
-import { useSettingsStore } from '../hooks/useSettings';
+import { useEffect } from 'react';
+import { initializeSettings, useSettingsStore } from '../hooks/useSettings';
 import { NAV_ITEMS, useSettingsNavigation } from '../hooks/useSettingsNavigation';
 import { strings } from '../strings';
 import { SettingsAboutSection } from './SettingsAboutSection';
@@ -16,6 +17,9 @@ export function SettingsView() {
   const saveError = useSettingsStore((s) => s.saveError);
   const { active, scrollRef, jumpTo } = useSettingsNavigation();
   const errorMessage = saveError || loadError;
+
+  // Tries again if the settings could not be read before.
+  useEffect(() => void initializeSettings(), []);
 
   return (
     <main ref={scrollRef} className="settings-page" aria-label={strings.settings}>

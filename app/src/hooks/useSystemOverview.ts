@@ -5,6 +5,7 @@ import {
   recordLoadSample,
   type TimedSample,
 } from '../overviewModel';
+import { messageOf } from '../problems';
 import { useOverviewPauseHidden, useOverviewRefreshSecs } from './useSettings';
 
 export interface SystemOverviewState {
@@ -145,7 +146,7 @@ export function useSystemOverview(sort: ProcessSort = 'memory'): SystemOverviewS
         setState(cachedState);
       },
       onError: (err) => {
-        cachedState = { ...cachedState, error: String(err) };
+        cachedState = { ...cachedState, error: messageOf(err) };
         setState(cachedState);
       },
     });
