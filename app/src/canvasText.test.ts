@@ -11,6 +11,12 @@ describe('text on the maps', () => {
     expect(fitName(ctx, 'holiday.zip', 15)).toBe('');
   });
 
+  it('never cuts through the middle of a character', () => {
+    // Two units each.
+    expect(fitName(ctx, '🌲🌲🌲', 40)).toBe('🌲…');
+    expect(fitName(ctx, '🌲🌲🌲', 50)).toBe('🌲🌲…');
+  });
+
   it('spells out what would turn a name around', () => {
     expect(fitName(ctx, 'photo\u202Egnp.exe', 1000)).toBe('photo[U+202E]gnp.exe');
   });
