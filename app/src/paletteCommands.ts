@@ -34,7 +34,7 @@ import { useSettingsStore } from './hooks/useSettings';
 import { NAV_ITEMS, openSettings } from './hooks/useSettingsNavigation';
 import { COLOR_MODES, setTreemapColorMode } from './hooks/useTreemapColorMode';
 import { locationsOf } from './locations';
-import { folderOf, spellControls } from './names';
+import { folderOf, plain, spellControls } from './names';
 import type { PaletteEntry, PaletteGroup } from './paletteModel';
 import { openLocation, runScan, stopScan } from './scanController';
 import { shortcut, type ShortcutId } from './shortcuts';
@@ -189,7 +189,7 @@ export function itemGroup(
  * stay that fit, and how many there are in all is not told.
  */
 export function foundGroups({ scanId, name, found }: PaletteFiles, text: string): PaletteGroup[] {
-  const fits = (file: FileMatch) => name === text || file.name.toLowerCase().includes(text.toLowerCase());
+  const fits = (file: FileMatch) => name === text || plain(file.name).includes(plain(text));
   return (['folders', 'files'] as const).map((kind): PaletteGroup => {
     const { files: listed, total } = found[kind];
     const files = listed.filter(fits);

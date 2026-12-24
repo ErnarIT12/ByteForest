@@ -172,6 +172,46 @@ fn name_substring_search_is_case_insensitive() {
 }
 
 /// Files and folders with dates: `(key, parent, name, size, date, flags)`.
+/// A Mac stores many names with the marks of a letter apart from it, a keyboard types one
+/// character: "й" and "и" with a breve look the same.
+#[test]
+fn typed_letters_find_names_that_have_their_marks_apart() {
+    let mut b = TreeBuilder::new(0, "root");
+    let names = [
+        "Отче\u{308}т за маи\u{306}.pdf",
+        "Отчёт за июль.pdf",
+        "Rene\u{301}.txt",
+    ];
+    for (key, name) in (1..).zip(names) {
+        b.push(EntryRecord {
+            key,
+            parent_key: 0,
+            name: name.to_owned(),
+            size: 1,
+            alloc: 1,
+            mtime: 0,
+            flags: F,
+        });
+    }
+    let t = b.finish();
+    let found = |typed: &str| {
+        let filter = FileFilter {
+            name: typed.to_owned(),
+            ..Default::default()
+        };
+        let mut ids: Vec<u32> = t.search(&filter, 10).ids.iter().map(|id| id.0).collect();
+        ids.sort_unstable();
+        ids
+    };
+    assert_eq!(found("отчёт"), [1, 2]);
+    assert_eq!(found("ЗА МАЙ"), [1]);
+    assert_eq!(found("rené"), [3]);
+    // Typed or pasted with the marks apart as well.
+    assert_eq!(found("отче\u{308}т"), [1, 2]);
+    // Without its mark it is another letter.
+    assert_eq!(found("маи"), [0; 0]);
+}
+
 fn dated(entries: &[(u64, u64, &str, u64, i64, NodeFlags)]) -> Tree {
     let mut b = TreeBuilder::new(0, "root");
     for &(key, parent_key, name, size, mtime, flags) in entries {

@@ -4,6 +4,12 @@
 const CONTROLS = /[\p{Cc}\p{Zl}\p{Zp}\u200b\u202a-\u202e\u2060\u2066-\u2069\ufeff]/gu;
 
 /**
+ * `text` for comparing it with a name. The same letter can be written in more than one way, above
+ * all on a Mac: "й" as one character or as "и" with a breve.
+ */
+export const plain = (text: string) => text.normalize('NFC').toLocaleLowerCase();
+
+/**
  * `name` with its invisible controls spelled out, so that it cannot pass for another one:
  * `"photo\u202Egnp.exe" → "photo[U+202E]gnp.exe"`.
  */

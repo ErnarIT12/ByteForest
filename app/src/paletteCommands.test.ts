@@ -165,6 +165,15 @@ describe('the files that the palette finds', () => {
     expect(rows('repor', 'invoice')).toEqual([]);
   });
 
+  it('stay while a letter is typed that the disk stores with its mark apart, as a Mac does', () => {
+    const name = 'Мои\u0306 отче\u0308т.pdf';
+    const files = { total: 1, total_bytes: 0, files: [match(5, name)] };
+    const shown = (text: string) => foundGroups({ scanId: 1, name: 'мо', found: { ...found, files } }, text)
+      .find(({ id }) => id === 'files')?.entries.map(({ label }) => label);
+    expect(shown('Мой отчёт')).toEqual([name]);
+    expect(shown('мои')).toBeUndefined();
+  });
+
   it('open the list of all with the text that is there now', () => {
     run('all-files', foundGroups({ scanId: 1, name: 'repor', found }, 'report'));
     expect(useFileSearch.getState()).toMatchObject({ kind: 'files', name: 'report', extension: '' });

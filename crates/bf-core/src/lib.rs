@@ -22,6 +22,7 @@ mod suggest;
 mod sunburst;
 mod tree;
 mod treemap;
+mod typed;
 mod view;
 
 pub use age::{AgeTotals, days_before, filetime_of_unix_ms};

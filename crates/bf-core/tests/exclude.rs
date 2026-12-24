@@ -129,6 +129,32 @@ fn path_rule_relative_to_folder_root_and_foreign_paths_ignored() {
     assert!(s.names.is_empty());
 }
 
+/// A Mac stores many names with the marks of a letter apart from it, a keyboard types one
+/// character: "й" and "и" with a breve look the same.
+#[test]
+fn typed_letters_match_names_that_have_their_marks_apart() {
+    let tree = || {
+        let mut b = TreeBuilder::new(1, "/Users/me/Мои\u{306}");
+        b.push(rec(2, 1, "Архив фаи\u{306}лов", 0, true));
+        b.push(rec(3, 2, "a", 5, false));
+        b.push(rec(4, 1, "заме\u{308}тка.txt", 7, false));
+        b.finish()
+    };
+    let root = "/Users/me/Мои\u{306}";
+    for (pattern, id) in [
+        ("архив файлов", 1),
+        ("архив фаи\u{306}лов", 1),
+        ("зам?тка.txt", 3),
+        ("*мётка.txt", 3),
+        ("/Users/me/Мой/Архив файлов", 1),
+    ] {
+        let mut t = tree();
+        let excluded = t.apply_exclusions(&set(&[pattern], root), true);
+        assert_eq!(excluded.items, 1, "{pattern}");
+        assert!(t.is_removed(NodeId(id)), "{pattern}");
+    }
+}
+
 #[test]
 fn path_rule_does_not_match_same_name_elsewhere() {
     let mut t = sample();
