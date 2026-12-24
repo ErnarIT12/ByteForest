@@ -13,15 +13,24 @@ import {
 } from './api';
 import { refreshDrives } from './drives';
 import { driveLetterOf, isAcceptableStartupTarget, isDeclined } from './elevation';
+import { useFileActions } from './fileActions';
+import { heldBy } from './interlock';
 import { locationOf, scanTargetFor } from './scanTargets';
 import { acceptEvent, useAppStore } from './store';
 import { strings } from './strings';
+
+/** Whether items are being moved, which a scan would break off. Says so then. */
+function mustWait(): boolean {
+  if (heldBy() !== 'moving') return false;
+  useFileActions.getState().setNotice(strings.moveRunning);
+  return true;
+}
 
 let choosing = false;
 
 /** Scans a folder the user chooses. Nothing happens while the dialog is open already. */
 export async function chooseFolderAndScan(): Promise<void> {
-  if (choosing) return;
+  if (choosing || mustWait()) return;
   choosing = true;
   try {
     const folder = await pickFolder();
@@ -33,18 +42,22 @@ export async function chooseFolderAndScan(): Promise<void> {
   }
 }
 
-/** Selects the folder or drive at `path` and scans it. */
-export async function scanFolder(path: string): Promise<void> {
-  const location = locationOf(path);
-  useAppStore.getState().setTarget(location);
-  await runScan(scanTargetFor(location));
+/** Selects the location `value` and scans it. */
+export async function scanLocation(value: string): Promise<void> {
+  if (mustWait()) return;
+  useAppStore.getState().setTarget(value);
+  await runScan(scanTargetFor(value));
 }
+
+/** Selects the folder or drive at `path` and scans it. */
+export const scanFolder = (path: string) => scanLocation(locationOf(path));
 
 /** Counts `startScan` calls so that only the latest one's id becomes current. */
 let requestSeq = 0;
 
 /** Starts scanning `target`: a drive root ("C:") or a folder path. It is stored as given. */
 export async function runScan(target: string): Promise<void> {
+  if (mustWait()) return;
   const store = useAppStore.getState();
   const request = ++requestSeq;
   store.beginScan(target);
@@ -65,9 +78,12 @@ export function openLocation(value: string): void {
   const target = scanTargetFor(value);
   const { resultTarget, resultSource, scanning, scanTarget } = useAppStore.getState();
   const shown = resultTarget === target && resultSource.kind === 'live';
-  useAppStore.getState().setTarget(value);
-  if (shown || (scanning && scanTarget === target)) useAppStore.setState({ resultView: 'map' });
-  else void runScan(target);
+  if (shown || (scanning && scanTarget === target)) {
+    useAppStore.getState().setTarget(value);
+    useAppStore.setState({ resultView: 'map' });
+  } else {
+    void scanLocation(value);
+  }
 }
 
 /** Scans the shown location again; on the overview, reads the drives again. */
@@ -90,7 +106,7 @@ export function stopScan(): void {
  * `elevating` stays set to avoid the button flickering back.
  */
 export async function requestElevation(target: string): Promise<void> {
-  if (useAppStore.getState().elevating) return;
+  if (useAppStore.getState().elevating || mustWait()) return;
   useAppStore.getState().setElevating(true);
   const letter = driveLetterOf(target);
   try {

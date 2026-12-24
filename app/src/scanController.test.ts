@@ -1,6 +1,7 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-vi.mock('./api', () => ({
+vi.mock('./api', async (importOriginal) => ({
+  ...(await importOriginal<object>()),
   restartElevated: vi.fn(),
   takeStartupScan: vi.fn(),
   listDrives: vi.fn(),
@@ -15,14 +16,19 @@ vi.mock('./api', () => ({
 }));
 
 import * as api from './api';
+import { useDiscardPile } from './discardPile';
+import { useFileActions } from './fileActions';
 import {
   chooseFolderAndScan,
   listenToScanEvents,
   loadEnvironment,
   openLocation,
   requestElevation,
+  runScan,
+  scanFolder,
 } from './scanController';
 import { useAppStore } from './store';
+import { strings } from './strings';
 
 const drive = { letter: 'C', label: '', fs: 'NTFS', total: 100, free: 50 };
 
@@ -81,6 +87,29 @@ describe('chooseFolderAndScan', () => {
     await chooseFolderAndScan();
     expect(api.startScan).toHaveBeenCalledExactlyOnceWith('D:');
     expect(useAppStore.getState().target).toBe('D');
+  });
+});
+
+describe('while items are being moved', () => {
+  beforeEach(() => {
+    useAppStore.setState({ target: 'C', resultTarget: 'C:', resultScanId: 1 });
+    useDiscardPile.setState({ busy: true });
+    useFileActions.setState({ notice: '' });
+  });
+  afterEach(() => useDiscardPile.setState({ busy: false }));
+
+  it.each([
+    ['another location', () => openLocation('D')],
+    ['the shown one', () => runScan('C:')],
+    ['a chosen folder', chooseFolderAndScan],
+    ['a dropped folder', () => scanFolder('C:\\Demo')],
+    ['a drive as administrator', () => requestElevation('C')],
+  ])('no scan of %s ends that, and it is said why', async (_what, start) => {
+    await start();
+    expect([api.startScan, api.pickFolder, api.restartElevated].map((f) => vi.mocked(f).mock.calls.length))
+      .toEqual([0, 0, 0]);
+    expect(useAppStore.getState()).toMatchObject({ target: 'C', scanning: false, elevating: false });
+    expect(useFileActions.getState().notice).toBe(strings.moveRunning);
   });
 });
 
