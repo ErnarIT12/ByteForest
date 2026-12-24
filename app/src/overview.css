@@ -193,6 +193,11 @@
   stroke-dasharray: 5 5;
   stroke: var(--text-2);
 }
+@media (forced-colors: active) {
+  .load-grid line { stroke: GrayText; }
+  .load-line:is(.series-cpu, .series-mem) { stroke: CanvasText; }
+  .load-area { fill: CanvasText; }
+}
 
 .load-axis-x {
   grid-column: 2;
