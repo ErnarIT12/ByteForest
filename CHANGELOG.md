@@ -83,7 +83,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - When two items are moved one right after the other, both leave the folder tree. The first one could stay there.
 - With the trash confirmation turned off, pressing or holding Shift+Delete again no longer moves the parent folder: a held key does nothing, a second request waits for the first move to finish, and a folder is never selected in place of its last item.
 - Cleanup moves exactly the items its confirmation lists. An item taken out of the list right before is no longer moved, and a change of the list closes an open confirmation.
-- When a new scan interrupts a cleanup, the result still says what was moved and what was not.
+- A new scan or a restart as administrator no longer breaks off a cleanup that is moving items. ByteForest asks to wait for its end or to stop it first, and so does everything that would change the list meanwhile.
 - **Choose folder…** works on Windows, where it only showed an error. File dialogs belong to the window now: they stay in front of it, and there is never a second one.
 - F5, Ctrl+R and the browser menu under the right mouse button no longer reload the window, which lost the result, the cleanup list and the progress of everything that ran. The menu remains where text can be edited or copied.
 - Backspace goes up only while the map is open. In other views it moved the hidden map, and on the sunburst it went up two folders at once.

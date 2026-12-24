@@ -2,8 +2,8 @@ import type { SystemOverview, VolumeSummary } from '../api';
 import { formatBytes } from '../format';
 import { useDrivesRetry } from '../hooks/useDrivesRetry';
 import { drivePercent, formatWholePercent, memoryPercent } from '../overviewModel';
-import { runScan } from '../scanController';
-import { driveName, scanTargetFor } from '../scanTargets';
+import { scanLocation } from '../scanController';
+import { driveName } from '../scanTargets';
 import { useAppStore } from '../store';
 import { strings } from '../strings';
 import { DrivesRetryTile } from './DrivesRetry';
@@ -41,9 +41,7 @@ export function OverviewResourcesCard({ data }: { data: SystemOverview | null })
 
   const scanDrive = (drive: VolumeSummary) => {
     const value = driveValue(drive);
-    if (!value) return;
-    useAppStore.getState().setTarget(value);
-    void runScan(scanTargetFor(value));
+    if (value) void scanLocation(value);
   };
 
   return (
