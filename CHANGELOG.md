@@ -102,7 +102,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - When more than 10,000 items are selected for cleanup, ByteForest says how many had no room. They used to be left out silently.
 - The cleanup list survives a new scan of the same location: its items are found again by path, and ByteForest says how many are gone. Files listed as duplicates have to be compared again first.
 - A duplicate search that a new scan interrupts ends right away and says why, instead of showing its progress forever.
-- The shortcut for quitting works on keyboards without Latin letters, such as Russian.
+- The shortcut for quitting works on keyboards without Latin letters, such as Russian, and while a text field has the focus.
 - Shortcuts work while a checkbox has the focus. They do nothing under an open menu or dialog, and a held key counts once.
 - After a change of view or a new scan the keyboard and screen readers go on from the heading of the view. The focus used to fall out of it.
 - A settings file that cannot be read no longer counts as missing. Nothing is saved over it, and a scan does not start without knowing which folders to leave out.

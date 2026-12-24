@@ -109,7 +109,14 @@ export const SHORTCUTS: readonly Shortcut[] = [
     mac: [{ key: '/', mod: true }, { key: 'F1' }],
     run: () => useShortcutList.setState({ open: true }),
   },
-  { id: 'quit', label: strings.quitApp, ...everywhere({ key: 'q', mod: true }), always: true, run: requestQuit },
+  {
+    id: 'quit',
+    label: strings.quitApp,
+    ...everywhere({ key: 'q', mod: true }),
+    always: true,
+    typing: true,
+    run: requestQuit,
+  },
 ];
 
 export const shortcut = (id: ShortcutId) => SHORTCUTS.find((s) => s.id === id)!;
