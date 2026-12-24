@@ -84,8 +84,8 @@ impl Tree {
             }
             folder.locked |= signs.contains(Signs::NODE_PACKAGE | Signs::NODE_LOCK);
             for id in self.children_ids(folder.id) {
-                let gone = NodeFlags::SYNTHETIC | NodeFlags::REMOVED | NodeFlags::REPARSE;
-                if self.flags(id).intersects(gone) {
+                let gone = NodeFlags::SYNTHETIC | NodeFlags::REMOVED;
+                if self.flags(id).intersects(gone) || self.is_link(id) {
                     continue;
                 }
                 let at = folder.at.enter(self.name(id));

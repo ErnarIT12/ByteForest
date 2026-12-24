@@ -733,9 +733,21 @@ fn links_and_what_is_not_on_the_disk_are_never_suggested() {
             .file(&format!("{modules}/a.js"))
     };
     assert_eq!(disk(NodeFlags::empty()).suggested().len(), 1);
-    for flags in [NodeFlags::REPARSE, NodeFlags::SYNTHETIC, NodeFlags::SYSTEM] {
+    for flags in [NodeFlags::SYNTHETIC, NodeFlags::SYSTEM] {
         assert_eq!(disk(flags).suggested(), [], "{flags:?}");
     }
+    // Links have no size, but a search may ask for everything, whatever its size.
+    let everything = SuggestOptions {
+        min_bytes: 0,
+        ..OPTIONS
+    };
+    let modules_of = |flags| {
+        let disk = Disk::of("D:", &["web/package.json", "web/yarn.lock"]);
+        let tree = disk.put("web/node_modules/", 0, NOW - DAY, flags).tree;
+        tree.finish().cleanup_suggestions(&everything).len()
+    };
+    assert_eq!(modules_of(NodeFlags::empty()), 1);
+    assert_eq!(modules_of(NodeFlags::REPARSE), 0);
     // Another name of the same file: nothing would become free.
     let linked = |flags| {
         Disk::new("C:")
@@ -766,6 +778,24 @@ fn what_holds_more_than_the_scan_saw_is_not_suggested() {
     let bin = Disk::of("D:", &["$Recycle.Bin/x", "$Recycle.Bin/plan.psd"]);
     let found = without_plans(bin);
     assert_eq!(found, [(RecycleBin, "$Recycle.Bin".to_owned())]);
+}
+
+#[test]
+fn folders_that_a_cloud_service_keeps_in_step_are_searched_like_any_other() {
+    // It marks its files and folders as reparse points, whether they are here or not.
+    let here = NodeFlags::REPARSE;
+    let found = Disk::new("C:/Users/me")
+        .put("OneDrive/", 0, NOW - DAY, here)
+        .put("OneDrive/web/", 0, NOW - DAY, here)
+        .put("OneDrive/web/package.json", 1, NOW - DAY, here)
+        .put("OneDrive/web/yarn.lock", 1, NOW - DAY, here)
+        .put("OneDrive/web/node_modules/", 0, NOW - DAY, here)
+        .put("OneDrive/web/node_modules/a.js", 3 * MIB, NOW - DAY, here)
+        .suggested();
+    assert_eq!(
+        found,
+        [(Dependencies, "OneDrive/web/node_modules".to_owned())]
+    );
 }
 
 #[test]
