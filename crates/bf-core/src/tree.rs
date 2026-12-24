@@ -91,6 +91,17 @@ impl Tree {
         self.flags[id.idx()]
     }
 
+    /// Whether the node is a symlink or a junction. Scans record those without a size and
+    /// without what they lead to. The files and folders of a cloud service and compressed
+    /// system files are reparse points as well, but no links.
+    pub fn is_link(&self, id: NodeId) -> bool {
+        let flags = self.flags(id);
+        flags.contains(NodeFlags::REPARSE)
+            && !flags.contains(NodeFlags::CLOUD)
+            && self.first_child[id.idx()] == NONE
+            && self.total(id).size == 0
+    }
+
     /// Modification time of the node as a Windows FILETIME.
     pub fn mtime(&self, id: NodeId) -> i64 {
         self.mtime[id.idx()]

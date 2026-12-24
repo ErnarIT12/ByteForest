@@ -139,21 +139,20 @@ impl FileCheck {
     }
 }
 
-/// Flags that never make a file worth comparing: links share their data with another entry
+/// Flags that never make a file worth comparing: hard links share their data with another entry
 /// and synthetic or removed nodes are not on the disk.
 const NEVER: NodeFlags = NodeFlags::DIR
     .union(NodeFlags::HARDLINK)
-    .union(NodeFlags::REPARSE)
     .union(NodeFlags::SYNTHETIC)
     .union(NodeFlags::REMOVED);
 
 impl Tree {
     /// Groups the files matching `filter` by exact size, without reading the disk.
     ///
-    /// Hard links, reparse points (symlinks, junctions), synthetic and removed nodes, empty
-    /// files and whatever is in a bin are always left out. Unless `filter.include_hidden` is
-    /// set, so are hidden and system files, dot-files and the contents of hidden or system
-    /// folders. Folder reparse points are never entered.
+    /// Hard links, synthetic and removed nodes, empty files and whatever is in a bin are always
+    /// left out, and so are symlinks and junctions, which have neither size nor contents here.
+    /// Unless `filter.include_hidden` is set, hidden and system files, dot-files and the
+    /// contents of hidden or system folders are left out as well.
     pub fn duplicate_candidates(&self, filter: &DuplicateFilter) -> DuplicateCandidates {
         let start = filter.under.map_or(self.root(), NodeId);
         // A folder that was picked by hand may lie in a hidden one, but not in a bin.
@@ -275,8 +274,7 @@ impl Tree {
     fn passes_over(&self, id: NodeId, include_hidden: bool) -> bool {
         let flags = self.flags(id);
         let hidden = || !include_hidden && looks_hidden(self.name(id), flags);
-        flags.intersects(NodeFlags::REMOVED | NodeFlags::REPARSE)
-            || (id != self.root() && (hidden() || self.is_bin(id)))
+        flags.contains(NodeFlags::REMOVED) || (id != self.root() && (hidden() || self.is_bin(id)))
     }
 
     /// Whether a search that begins at `start` comes to `id`: the node lies there, is still in

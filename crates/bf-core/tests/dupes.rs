@@ -9,10 +9,8 @@ const D: NodeFlags = NodeFlags::DIR;
 const F: NodeFlags = NodeFlags::empty();
 const MB: u64 = 1 << 20;
 
-/// Keys double as node ids because nodes are pushed in key order after the root (0).
 fn sample() -> Tree {
-    let mut b = TreeBuilder::new(0, "root");
-    for (key, parent_key, name, size, flags) in [
+    tree_of(&[
         (1, 0, "photos", 0, D),
         (2, 1, "a.jpg", 5 * MB, F),
         (3, 1, "a copy.jpg", 5 * MB, F),
@@ -26,7 +24,7 @@ fn sample() -> Tree {
         (11, 0, "empty1", 0, F),
         (12, 0, "empty2", 0, F),
         (13, 0, "link.jpg", 5 * MB, NodeFlags::HARDLINK),
-        (14, 0, "sym.jpg", 5 * MB, NodeFlags::REPARSE),
+        (14, 0, "sym.jpg", 0, NodeFlags::REPARSE),
         (15, 0, "ghost.jpg", 5 * MB, NodeFlags::SYNTHETIC),
         (16, 0, "hidden.jpg", 5 * MB, NodeFlags::HIDDEN),
         (17, 0, "system.jpg", 5 * MB, NodeFlags::SYSTEM),
@@ -34,12 +32,19 @@ fn sample() -> Tree {
         (19, 0, "$Secret", 0, D.union(NodeFlags::HIDDEN)),
         (20, 19, "inner.mp4", 40 * MB, F),
         (21, 0, "junction", 0, D.union(NodeFlags::REPARSE)),
-        (22, 21, "through.mp4", 40 * MB, F),
+        (22, 0, "sym2.jpg", 0, NodeFlags::REPARSE),
         (23, 0, "$RECYCLE.BIN", 0, D.union(NodeFlags::HIDDEN)),
         (24, 23, "S-1-5-21", 0, D),
         (25, 24, "$R1.mp4", 40 * MB, F),
         (26, 24, "$R2.mp4", 40 * MB, F),
-    ] {
+    ])
+}
+
+/// A tree of `(key, parent key, name, size, flags)`. The keys double as node ids, because nodes
+/// are pushed in key order after the root (0).
+fn tree_of(entries: &[(u64, u64, &str, u64, NodeFlags)]) -> Tree {
+    let mut b = TreeBuilder::new(0, "root");
+    for &(key, parent_key, name, size, flags) in entries {
         b.push(EntryRecord {
             key,
             parent_key,
@@ -131,6 +136,36 @@ fn candidates_never_include_links_synthetic_or_unique_sizes() {
             "node {never} must not be a candidate"
         );
     }
+}
+
+#[test]
+fn files_of_a_cloud_service_are_compared_like_any_other() {
+    // It marks its files and folders as reparse points, whether they are here or not.
+    const HERE: NodeFlags = NodeFlags::REPARSE;
+    const AWAY: NodeFlags = NodeFlags::REPARSE.union(NodeFlags::CLOUD);
+    let mut t = tree_of(&[
+        (1, 0, "a.jpg", 5 * MB, F),
+        (2, 0, "OneDrive", 0, D.union(HERE)),
+        (3, 2, "Photos", 0, D.union(HERE)),
+        (4, 3, "a.jpg", 5 * MB, HERE),
+        // What reads the files leaves this one alone and says so.
+        (5, 3, "b.jpg", 5 * MB, AWAY),
+    ]);
+    let everywhere = DuplicateFilter::default();
+    assert_eq!(
+        t.duplicate_candidates(&everywhere).groups[0].ids,
+        ids(&[1, 4, 5])
+    );
+    let there = DuplicateFilter {
+        under: Some(3),
+        ..Default::default()
+    };
+    assert_eq!(t.duplicate_candidates(&there).groups[0].ids, ids(&[4, 5]));
+    assert!(t.duplicate_search_covers(&everywhere, &there));
+    let found = [group(5 * MB, 1, &[1, 4])];
+    assert_eq!(t.narrow_duplicate_groups(&found, &everywhere), found);
+    t.remove_subtree(NodeId(3)).unwrap();
+    assert_eq!(t.narrow_duplicate_groups(&found, &everywhere), []);
 }
 
 #[test]

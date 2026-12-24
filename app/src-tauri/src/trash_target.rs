@@ -177,7 +177,7 @@ fn trash_plan(
         path,
         seen: Seen {
             is_dir: flags.contains(NodeFlags::DIR),
-            is_link: flags.contains(NodeFlags::REPARSE),
+            is_link: tree.is_link(id),
             copy,
         },
     })
@@ -590,6 +590,32 @@ mod tests {
         };
         assert_eq!(seen(true).check(&link, &found), Ok(()));
         assert!(seen(false).check(&link, &found).is_err());
+    }
+
+    #[test]
+    #[cfg(unix)]
+    fn a_synced_file_that_became_a_link_is_refused_as_well() {
+        let dir = tempfile::tempdir().unwrap();
+        let real = dir.path().canonicalize().unwrap();
+        std::os::unix::fs::symlink(real.join("other"), real.join("file")).unwrap();
+        // A cloud service marks its files as reparse points, just like links.
+        let of_size = |size| {
+            let mut b = TreeBuilder::new(1, real.to_str().unwrap());
+            b.push(EntryRecord {
+                key: 2,
+                parent_key: 1,
+                name: "file".into(),
+                flags: NodeFlags::REPARSE,
+                size,
+                alloc: size,
+                mtime: 0,
+            });
+            let tree = b.finish();
+            let target = trash_plan(scanned(&tree, &real), 1, None).unwrap();
+            verify_trash_target(&target).map(|_| ())
+        };
+        assert!(of_size(4).unwrap_err().contains("changed since the scan"));
+        assert_eq!(of_size(0), Ok(()), "a link when it was scanned");
     }
 
     #[test]
