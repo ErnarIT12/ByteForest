@@ -2,14 +2,16 @@ import { useRef, type KeyboardEvent } from 'react';
 import { deleteKeyIntent, isContextMenuKey } from '../contextMenu';
 import { useDiscardPile } from '../discardPile';
 import { useFileActions } from '../fileActions';
+import type { FolderTree } from '../folderTree';
 import { guardWritable } from '../readOnly';
 import { useAppStore } from '../store';
+import type { Row } from '../treeModel';
 import { itemRow, rowAfter } from '../treeNav';
 import { findTyped, typeKey, type Typed } from '../typeAhead';
-import type { TreeController } from './useTreeModel';
 
 interface Tree {
-  tree: TreeController;
+  tree: Pick<FolderTree, 'model' | 'setExpanded' | 'loadEnd'>;
+  rows: Row[];
   scanId: number;
   /** Row of every loaded item. */
   rowOf: ReadonlyMap<number, number>;
@@ -19,8 +21,8 @@ interface Tree {
 }
 
 /** What the keys do in the folder tree: move, open, find by name, ask for the menu, delete. */
-export function useTreeKeys({ tree, scanId, rowOf, onMove, onActivate }: Tree) {
-  const { model, rows, setExpanded, loadEnd } = tree;
+export function useTreeKeys({ tree, rows, scanId, rowOf, onMove, onActivate }: Tree) {
+  const { model, setExpanded, loadEnd } = tree;
   const typed = useRef<Typed | null>(null);
   /** Counts the keys. A way to the end that still loads gives way to the next one. */
   const keys = useRef(0);

@@ -39,9 +39,8 @@ function ChangeRow({ change, onOpen }: { change: ChangeEntry; onOpen: (change: C
  * The biggest changes since the snapshot; a row opens the item, or the folder it was in.
  * `first` limits the rows until the user asks for all of them.
  */
-export function ChangesList({ scanId, active, first, onOpen, opening, navigationError }: {
+export function ChangesList({ scanId, first, onOpen, opening, navigationError }: {
   scanId: number;
-  active: boolean;
   first?: number;
   onOpen: (change: ChangeEntry) => void;
   opening: boolean;
@@ -55,14 +54,14 @@ export function ChangesList({ scanId, active, first, onOpen, opening, navigation
   const current = loaded?.key === key ? loaded : null;
 
   useEffect(() => {
-    if (!active || !comparing || current) return;
+    if (!comparing || current) return;
     let alive = true;
     topChanges(scanId, LIMIT).then(
       (list) => { if (alive) setLoaded({ key, list }); },
       (error: unknown) => { if (alive) setLoaded({ key, error: messageOf(error) }); },
     );
     return () => { alive = false; };
-  }, [active, comparing, current, key, scanId]);
+  }, [comparing, current, key, scanId]);
 
   const list = current?.list;
   const cut = first !== undefined && (list?.changes.length ?? 0) > first;

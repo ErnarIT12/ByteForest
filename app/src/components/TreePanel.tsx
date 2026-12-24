@@ -1,12 +1,12 @@
 import { useVirtualizer } from '@tanstack/react-virtual';
-import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
-import type { NodeView } from '../api';
+import { useCallback, useEffect, useMemo, useRef, type CSSProperties } from 'react';
+import { useStore } from 'zustand';
 import { useDensity, useUiScale } from '../hooks/useSettings';
 import { useResultName } from '../hooks/useResultName';
 import { useTreeKeys } from '../hooks/useTreeKeys';
-import { useTreeModel } from '../hooks/useTreeModel';
 import { useDiscardPile } from '../discardPile';
 import { useFileActions } from '../fileActions';
+import type { FolderTree } from '../folderTree';
 import { treeRowHeight } from '../settingsModel';
 import { TREE_ID, focusTree } from '../showNode';
 import { waitsForClick } from '../treeNav';
@@ -14,16 +14,15 @@ import { useAppStore } from '../store';
 import { strings } from '../strings';
 import { MoreRow, TreeRow } from './TreeRow';
 
-/** Lazily loaded, virtualized folder tree of one scan result. */
-export function TreePanel({ root, scanId }: { root: NodeView; scanId: number }) {
-  const tree = useTreeModel(root, scanId);
-  const { model, rows, loadMore, requestMore, setExpanded, revealPath, crumbsOf } = tree;
+/** The virtualized list of the folder tree `tree` of one scan result. */
+export function TreePanel({ tree, scanId }: { tree: FolderTree; scanId: number }) {
+  const { model, loadMore, requestMore, setExpanded, crumbsOf } = tree;
+  const { rows, target } = useStore(tree.shown);
   const density = useDensity();
   const uiScale = useUiScale();
   const rowHeight = treeRowHeight(density, uiScale);
   const selectedId = useAppStore((s) => s.selectedId);
   const focusId = useAppStore((s) => s.focusId);
-  const reveal = useAppStore((s) => s.reveal);
   const select = useAppStore((s) => s.select);
   const comparing = useAppStore((s) => s.baseline !== null);
   const queued = useDiscardPile((s) => s.idSet);
@@ -31,9 +30,6 @@ export function TreePanel({ root, scanId }: { root: NodeView; scanId: number }) 
   const rootName = useResultName();
 
   const scrollRef = useRef<HTMLDivElement>(null);
-  /** Node to scroll to once the rows that contain it are rendered. */
-  const [scrollTarget, setScrollTarget] = useState<{ id: number } | null>(null);
-  const scrolledTo = useRef<{ id: number } | null>(null);
 
   // The app does not use React Compiler; the virtualizer re-renders this component itself.
   // eslint-disable-next-line react-hooks/incompatible-library
@@ -41,6 +37,7 @@ export function TreePanel({ root, scanId }: { root: NodeView; scanId: number }) 
     count: rows.length,
     getScrollElement: () => scrollRef.current,
     estimateSize: () => rowHeight,
+    initialOffset: () => tree.rowsAbove() * rowHeight,
     overscan: 12,
     // Room for the focus ring around the list.
     scrollPaddingStart: 4,
@@ -57,27 +54,12 @@ export function TreePanel({ root, scanId }: { root: NodeView; scanId: number }) 
     return m;
   }, [rows]);
 
-  // Reveal requests (zoom from the treemap, a clicked file): expand the path, then scroll.
-  // Search positions let the tree jump directly to a distant page.
   useEffect(() => {
-    if (!reveal) return;
-    let alive = true;
-    revealPath(reveal.path, () => !alive, reveal.positions).then((found) => {
-      if (alive) setScrollTarget(found ? { id: reveal.path[reveal.path.length - 1] } : null);
-    });
-    return () => {
-      alive = false;
-    };
-  }, [reveal, revealPath]);
-
-  useEffect(() => {
-    if (!scrollTarget || scrolledTo.current === scrollTarget) return;
-    const i = rowIndex.get(scrollTarget.id);
-    if (i !== undefined) {
-      scrolledTo.current = scrollTarget;
-      virtualizer.scrollToIndex(i, { align: 'auto' });
-    }
-  }, [scrollTarget, rowIndex, virtualizer]);
+    const row = target === null ? undefined : rowIndex.get(target);
+    if (row === undefined) return;
+    virtualizer.scrollToIndex(row, { align: 'auto' });
+    tree.reached();
+  }, [target, rowIndex, virtualizer, tree]);
 
   // Load the next page when a directory's "loading" line scrolls into view.
   const items = virtualizer.getVirtualItems();
@@ -107,9 +89,9 @@ export function TreePanel({ root, scanId }: { root: NodeView; scanId: number }) 
 
   const moveTo = (id: number) => {
     select(id);
-    setScrollTarget({ id });
+    tree.bringIntoView(id);
   };
-  const onKeyDown = useTreeKeys({ tree, scanId, rowOf: rowIndex, onMove: moveTo, onActivate: activate });
+  const onKeyDown = useTreeKeys({ tree, rows, scanId, rowOf: rowIndex, onMove: moveTo, onActivate: activate });
 
   const openMenu = useCallback(
     (id: number, x: number, y: number) => void useFileActions.getState().openMenu(scanId, id, x, y),
@@ -138,6 +120,7 @@ export function TreePanel({ root, scanId }: { root: NodeView; scanId: number }) 
         tabIndex={0}
         aria-activedescendant={selectedId !== null && rowIndex.has(selectedId) ? `tree-row-${selectedId}` : undefined}
         onKeyDown={onKeyDown}
+        onScroll={(e) => tree.noteRowsAbove(e.currentTarget.scrollTop / rowHeight)}
       >
         <div className="tree-canvas" style={{ height: virtualizer.getTotalSize() }}>
           {items.map((it) => {
