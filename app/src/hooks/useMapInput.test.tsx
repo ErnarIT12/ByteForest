@@ -46,7 +46,7 @@ function inputOf(selected = NOTHING, drawn: MapShape | null = shape) {
   };
   /** Something done with the pointer over item `i`. */
   const over = (i: number, more: object = {}) =>
-    event({ clientX: 100 + i, clientY: 60, detail: 1, ...more }) as unknown as MouseEvent<HTMLElement> & WheelEvent<HTMLElement>;
+    event({ clientX: 100 + i, clientY: 60, detail: 1, deltaX: 0, ...more }) as unknown as MouseEvent<HTMLElement> & WheelEvent<HTMLElement>;
   return {
     ...input.props,
     over,
@@ -94,6 +94,18 @@ describe('the pointer on a map', () => {
     const { onWheel, over } = inputOf();
     onWheel(over(0, { deltaY: 120 }));
     now.mockRestore();
+    expect(goUp).toHaveBeenCalledOnce();
+  });
+
+  it('is not moved by a swipe to the side, but by one up or down that is not quite straight', () => {
+    const swipe = (...moves: [number, number][]) => {
+      const { onWheel, over } = inputOf();
+      for (const [deltaX, deltaY] of moves) onWheel(over(0, { deltaX, deltaY }));
+      return goUp.mock.calls.length + setFocus.mock.calls.length;
+    };
+    expect(swipe([12, 3], [40, -6], [25, 2])).toBe(0);
+    expect(swipe([0, 1], [30, 1], [40, 0])).toBe(0);
+    expect(swipe([1, 0], [1, 2], [2, 30], [0, 25])).toBe(1);
     expect(goUp).toHaveBeenCalledOnce();
   });
 
