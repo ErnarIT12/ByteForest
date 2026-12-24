@@ -32,7 +32,8 @@ const ROOT_KEY: u64 = 0;
 /// Works on any file system, without elevation, and on plain folders. Links to other folders
 /// (junctions, symlinks) are recorded with size 0 and never entered, unlike the folders of a
 /// cloud service, which are reparse points as well. File reparse points (WOF-compressed files,
-/// cloud files) keep their logical size. Hard links are not de-duplicated.
+/// cloud files) keep their logical size. Hard links are not de-duplicated. What macOS shows a
+/// second time below `/System/Volumes/Data` is left out there if the scan has it already.
 ///
 /// A folder that could not be read to the end, and every folder above it, is marked
 /// [`NodeFlags::INCOMPLETE`].
@@ -44,6 +45,8 @@ struct Shared<'a> {
     cluster: u64,
     #[cfg(target_os = "macos")]
     device: u64,
+    #[cfg(target_os = "macos")]
+    root: &'a Path,
     next_key: AtomicU64,
     errors: AtomicU64,
     records: Mutex<Vec<EntryRecord>>,
@@ -90,6 +93,8 @@ impl Scanner for WalkScanner {
             cluster: cluster_size(&root_path),
             #[cfg(target_os = "macos")]
             device: std::fs::metadata(&root_path).map_err(root_error)?.dev(),
+            #[cfg(target_os = "macos")]
+            root: &root_path,
             next_key: AtomicU64::new(ROOT_KEY + 1),
             errors: AtomicU64::new(0),
             records: Mutex::new(Vec::new()),
@@ -207,6 +212,10 @@ fn process_dir<'s>(
             shared.left_out(dir_key);
             continue;
         }
+        #[cfg(target_os = "macos")]
+        if meta.is_dir() && is_shown_twice(shared.root, &dir.join(entry.file_name())) {
+            continue;
+        }
         #[cfg(windows)]
         let (flags, size, alloc, mtime) = {
             let attributes = meta.file_attributes();
@@ -247,6 +256,29 @@ fn process_dir<'s>(
         }
     }
     flush(shared, &mut batch, &mut counts);
+}
+
+/// Whether `path` is a folder of the data volume that a scan of `root` also finds elsewhere.
+///
+/// macOS keeps the files of its users on a volume apart from the system and joins the two: the
+/// folder at `/System/Volumes/Data/Users` is the one at `/Users`, on the same device by all
+/// accounts.
+#[cfg(target_os = "macos")]
+fn is_shown_twice(root: &Path, path: &Path) -> bool {
+    use crate::file_id::FileId;
+    joined_path(root, path).is_some_and(|joined| {
+        let here = FileId::at(path);
+        here.is_some() && here == FileId::at(&joined)
+    })
+}
+
+/// Where the folder `path` of the data volume would show up below `root` a second time.
+#[cfg(any(target_os = "macos", all(test, unix)))]
+fn joined_path(root: &Path, path: &Path) -> Option<PathBuf> {
+    let inside = path.strip_prefix("/System/Volumes/Data").ok()?;
+    let joined = Path::new("/").join(inside);
+    // Only folders of the volume are joined, never the volume itself.
+    (!inside.as_os_str().is_empty() && joined.starts_with(root)).then_some(joined)
 }
 
 /// Moves a worker's records to the shared list and reports (then resets) its counters.
@@ -309,6 +341,32 @@ fn unix_entry(meta: &std::fs::Metadata) -> (NodeFlags, u64, u64, i64) {
         .filter(|value| *value > 0)
         .unwrap_or(0);
     (flags, size, alloc, mtime)
+}
+
+#[cfg(all(test, unix))]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn folders_of_the_data_volume_show_up_twice_only_in_a_scan_that_holds_both() {
+        let joined = |root: &str, path: &str| {
+            let path = joined_path(Path::new(root), Path::new(path))?;
+            Some(path.to_str().unwrap().to_owned())
+        };
+        let users = "/System/Volumes/Data/Users";
+        assert_eq!(joined("/", users).as_deref(), Some("/Users"));
+        // The tile of the data volume scans just that, and `/Users` is not in it.
+        assert_eq!(joined("/System/Volumes/Data", users), None);
+        assert_eq!(joined("/System", users), None);
+        let caches = "/System/Volumes/Data/System/Library/Caches";
+        assert_eq!(
+            joined("/System", caches).as_deref(),
+            Some("/System/Library/Caches")
+        );
+        for elsewhere in ["/System/Volumes/Data", "/Users", "/System/Volumes/Database"] {
+            assert_eq!(joined("/", elsewhere), None, "{elsewhere}");
+        }
+    }
 }
 
 #[cfg(all(test, windows))]
