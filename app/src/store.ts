@@ -232,11 +232,11 @@ const initialState: AppState = {
   elevationBarDismissed: false,
 };
 
-/** Gate after scan `id` finished: no longer pending on it, and it is the newest known id. */
 /** Whether an event tagged `scanId` is about the scan that runs until the pending one starts. */
 const isEarlier = ({ gate, earlierScan }: AppState, scanId: number): boolean =>
   gate.pending && earlierScan !== null && scanId === gate.current;
 
+/** Gate after scan `id` finished: no longer pending on it, and it is the newest known id. */
 function finishedGate(gate: ScanGate, id: number): ScanGate {
   return { ...gate, lastKnown: Math.max(gate.lastKnown, id) };
 }
