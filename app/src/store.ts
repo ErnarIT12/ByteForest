@@ -74,7 +74,17 @@ export interface RevealRequest {
   showTree?: boolean;
 }
 
-interface AppState {
+/** What is known about a scan while it runs. */
+interface RunningScan {
+  /** Its exact target: "C:" or a folder path. */
+  scanTarget: string | null;
+  scanStartedAt: number | null;
+  /** The view that was open when it began. */
+  scanView: AppState['resultView'];
+  progress: ScanProgress | null;
+}
+
+interface AppState extends RunningScan {
   drives: VolumeSummary[] | null;
   drivesError: string | null;
   /** Desktop, Downloads and Documents of the user, in display order. */
@@ -90,13 +100,9 @@ interface AppState {
   isMac: boolean;
 
   scanning: boolean;
-  /** Exact target of the running scan: "C:" or a folder path. */
-  scanTarget: string | null;
-  scanStartedAt: number | null;
-  /** The view that was open when it began. */
-  scanView: AppState['resultView'];
-  progress: ScanProgress | null;
   gate: ScanGate;
+  /** The scan `gate.current` as long as another one is only asked for: it ends when that starts. */
+  earlierScan: RunningScan | null;
   /** Id of the last scan that finished (done or error). */
   lastFinished: number;
   /** How the last scan ended, for screen reader announcements. */
@@ -147,8 +153,8 @@ interface AppActions {
   /** `target` is exactly what is passed to `startScan` ("C:" or a folder path). */
   beginScan(target: string): void;
   scanResolved(scanId: number): void;
-  /** A `startScan` call that was superseded by a newer one still tells us its id. */
-  noteScanId(scanId: number): void;
+  /** A `startScan` call for `target` that was superseded by a newer one still tells us its id. */
+  noteScanId(scanId: number, target: string): void;
   /** `error` is what `startScan` rejected with. */
   scanFailedToStart(error: unknown): void;
   handleProgress(p: ScanProgress): void;
@@ -202,6 +208,7 @@ const initialState: AppState = {
   scanView: 'overview',
   progress: null,
   gate: { pending: false, current: null, lastKnown: 0 },
+  earlierScan: null,
   lastFinished: 0,
   lastOutcome: null,
   stats: null,
@@ -226,6 +233,10 @@ const initialState: AppState = {
 };
 
 /** Gate after scan `id` finished: no longer pending on it, and it is the newest known id. */
+/** Whether an event tagged `scanId` is about the scan that runs until the pending one starts. */
+const isEarlier = ({ gate, earlierScan }: AppState, scanId: number): boolean =>
+  gate.pending && earlierScan !== null && scanId === gate.current;
+
 function finishedGate(gate: ScanGate, id: number): ScanGate {
   return { ...gate, lastKnown: Math.max(gate.lastKnown, id) };
 }
@@ -318,6 +329,9 @@ export const useAppStore = create<AppStore>()((set, get) => ({
     // Whoever starts a scan in Settings wants to see it. The first one fills the map.
     const view = resultView === 'settings' || root === null ? 'map' : resultView;
     set((s) => ({
+      earlierScan: s.gate.pending || !s.scanning ? s.earlierScan : {
+        scanTarget: s.scanTarget, scanStartedAt: s.scanStartedAt, scanView: s.scanView, progress: s.progress,
+      },
       resultView: view,
       scanView: view,
       scanning: true,
@@ -333,22 +347,35 @@ export const useAppStore = create<AppStore>()((set, get) => ({
   scanResolved: (scanId) =>
     set((s) => ({
       gate: { pending: false, current: scanId, lastKnown: Math.max(s.gate.lastKnown, scanId) },
+      earlierScan: null,
       // The outcome may already have arrived while the call was pending.
       scanning: s.scanning && s.lastFinished !== scanId,
     })),
 
-  noteScanId: (scanId) =>
-    set((s) => ({ gate: { ...s.gate, lastKnown: Math.max(s.gate.lastKnown, scanId) } })),
+  noteScanId: (scanId, target) =>
+    set(({ gate, scanView }) => {
+      const lastKnown = Math.max(gate.lastKnown, scanId);
+      if (!gate.pending) return { gate: { ...gate, lastKnown } };
+      return {
+        gate: { ...gate, current: scanId, lastKnown },
+        earlierScan: { scanTarget: target, scanStartedAt: Date.now(), scanView, progress: null },
+      };
+    }),
 
   scanFailedToStart: (error) =>
-    set((s) => ({
-      scanning: false,
-      target: targetAfterFailure(s),
-      progress: null,
-      problem: scanFailure(s, error),
-      lastOutcome: 'failed',
-      gate: { ...s.gate, pending: false },
-    })),
+    set((s) => {
+      const goesOn = s.earlierScan;
+      return {
+        progress: null,
+        ...goesOn,
+        scanning: goesOn !== null,
+        earlierScan: null,
+        target: goesOn?.scanTarget ? locationOf(goesOn.scanTarget) : targetAfterFailure(s),
+        problem: scanFailure(s, error),
+        lastOutcome: 'failed',
+        gate: { ...s.gate, pending: false },
+      };
+    }),
 
   handleProgress: (p) => {
     const s = get();
@@ -358,10 +385,12 @@ export const useAppStore = create<AppStore>()((set, get) => ({
 
   handleDone: (d) => {
     const s = get();
-    if (!acceptEvent(s.gate, d.scan_id)) return;
-    const recentScans = s.scanTarget
+    const isLast = acceptEvent(s.gate, d.scan_id);
+    if (!isLast && !isEarlier(s, d.scan_id)) return;
+    const { scanTarget, scanView } = isLast ? s : s.earlierScan!;
+    const recentScans = scanTarget
       ? addRecentScan(s.recentScans, {
-          target: s.scanTarget,
+          target: scanTarget,
           label: d.root.name,
           finishedAt: d.finished_unix_ms,
           bytes: d.root.size,
@@ -370,8 +399,8 @@ export const useAppStore = create<AppStore>()((set, get) => ({
     if (recentScans !== s.recentScans) saveRecentScans(recentScans);
     set({
       recentScans,
-      scanning: false,
-      progress: null,
+      ...(isLast && { scanning: false, progress: null }),
+      earlierScan: null,
       gate: finishedGate(s.gate, d.scan_id),
       lastFinished: d.scan_id,
       lastOutcome: 'done',
@@ -379,8 +408,8 @@ export const useAppStore = create<AppStore>()((set, get) => ({
       excluded: d.excluded && d.excluded.items > 0 ? d.excluded : null,
       root: d.root,
       rootId: d.root.id,
-      resultTarget: s.scanTarget,
-      target: s.scanTarget === null ? s.target : locationOf(s.scanTarget),
+      resultTarget: scanTarget,
+      target: !isLast || scanTarget === null ? s.target : locationOf(scanTarget),
       resultScanId: d.scan_id,
       resultSource: { kind: 'live', finished_unix_ms: d.finished_unix_ms },
       generation: s.generation + 1,
@@ -391,13 +420,15 @@ export const useAppStore = create<AppStore>()((set, get) => ({
       selectedId: null,
       reveal: null,
       invalidation: null,
-      resultView: viewAfterScan(s),
+      resultView: viewAfterScan({ ...s, scanTarget, scanView }),
     });
   },
 
   handleError: (e) => {
     const s = get();
-    if (!acceptEvent(s.gate, e.scan_id)) return;
+    const isLast = acceptEvent(s.gate, e.scan_id);
+    if (isLast || isEarlier(s, e.scan_id)) set({ earlierScan: null });
+    if (!isLast) return;
     const cancelled = e.cause === 'cancelled';
     set({
       scanning: false,
@@ -417,6 +448,7 @@ export const useAppStore = create<AppStore>()((set, get) => ({
       progress: null,
       problem: null,
       gate: { pending: false, current: o.scan_id, lastKnown: Math.max(s.gate.lastKnown, o.scan_id) },
+      earlierScan: null,
       lastFinished: o.scan_id,
       lastOutcome: 'done',
       stats: {

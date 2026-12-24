@@ -94,6 +94,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - Scan history shows how large every scan was. The number beside a saved scan used to be the size of its file.
 - The command line writes paths the way the system does. On macOS and Linux it joined them with `\`.
 - After a cancelled or failed scan the previous result stays usable: its items can be moved, compared and checked for duplicates again, and a snapshot comparison stays open. Cancelling at the last moment no longer replaces the result after all, and the shown location is selected again.
+- When a scan cannot start, for example because its folder is gone, the one that runs goes on under its own name. Its result used to appear, and to be kept, under the name of the other location.
 - While a scan runs, the shown items can still be collected for cleanup. Moving them waits for the end of the scan, and the menu, the inspector and Cleanup say so.
 - Scanning the shown location again keeps Largest files, Duplicates or Cleanup open, and a scan that finishes never leaves Settings.
 - When more than 10,000 items are selected for cleanup, ByteForest says how many had no room. They used to be left out silently.
