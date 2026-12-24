@@ -1,7 +1,7 @@
 import { useEffect, useLayoutEffect, useRef } from 'react';
 import { clampMenuPosition, nextEnabledIndex, type MenuEntry, type MenuKey } from '../contextMenu';
 import { coverWindow } from '../interlock';
-import { menuClosedOn } from '../menuButton';
+import { closeOutside } from '../menuButton';
 import { leaveFading } from '../motion';
 import { FileName } from './FileName';
 import './contextMenu.css';
@@ -62,27 +62,7 @@ export function ContextMenu<Action extends string | number>({
     if (opener.current instanceof HTMLElement && opener.current.isConnected) opener.current.focus();
   }, []);
 
-  // Close on anything that would leave the menu pointing at the wrong place.
-  useEffect(() => {
-    const close = () => onCloseRef.current();
-    const onPointerDown = (e: PointerEvent) => {
-      if (ref.current?.contains(e.target as Node)) return;
-      menuClosedOn(e.target as Node);
-      close();
-    };
-    window.addEventListener('pointerdown', onPointerDown, true);
-    window.addEventListener('scroll', close, true);
-    window.addEventListener('wheel', close, { capture: true, passive: true });
-    window.addEventListener('resize', close);
-    window.addEventListener('blur', close);
-    return () => {
-      window.removeEventListener('pointerdown', onPointerDown, true);
-      window.removeEventListener('scroll', close, true);
-      window.removeEventListener('wheel', close, true);
-      window.removeEventListener('resize', close);
-      window.removeEventListener('blur', close);
-    };
-  }, []);
+  useEffect(() => closeOutside(() => ref.current, () => onCloseRef.current()), []);
 
   const items = () => [...(ref.current?.querySelectorAll<HTMLElement>('[role="menuitem"]') ?? [])];
 
