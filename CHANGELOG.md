@@ -121,6 +121,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 - Right before a move to the Recycle Bin / Trash, ByteForest checks that the item is still what the scan saw: a file that became a folder or a link, or a scanned folder that now leads elsewhere, stays where it is.
 - A duplicate only moves while it is unchanged since it was compared and an identical copy is still in place.
+- Duplicates leaves out what is in the Recycle Bin / Trash, also with hidden and system files included. A copy that was deleted already could be the one that stays, while the last real one was moved.
 - Cleanup says when a selection would leave no copy of a duplicate, also when the last one lies in a selected folder, and then always asks first, even with the confirmation turned off.
 - The confirmation says when more goes than the sizes tell: a folder with something the scan left out or could not read, or files that are only in the cloud. It then always asks, even with the confirmation turned off, and the inspector explains it as well.
 - The confirmation for several items names the largest ones with their paths.
