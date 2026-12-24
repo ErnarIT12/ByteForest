@@ -172,6 +172,47 @@ fn skips_hardlinks_symlinks_missing_and_resized_files() {
 }
 
 #[test]
+fn one_file_at_two_paths_is_no_copy_of_itself() {
+    let dir = temp_dir();
+    let root = dir.path();
+    let filter = DuplicateFilter {
+        min_size: 1,
+        ..Default::default()
+    };
+    // The first is compared in one step, the second in two.
+    for len in [100, 64 * 1024] {
+        let payload = vec![0x5Au8; len];
+        for name in ["here.bin", "there.bin"] {
+            std::fs::write(root.join(name), &payload).unwrap();
+        }
+        // As if the folder were mounted at a second place: both paths lead to `here.bin`.
+        let search = |tree: &Tree| {
+            find_duplicates(
+                &tree.duplicate_candidates(&filter),
+                &|id| match tree.name(id) {
+                    "there.bin" => Some(root.join("here.bin")),
+                    name => Some(root.join(name)),
+                },
+                &HashOptions { threads: 2 },
+                &|_| {},
+                &CancelToken::new(),
+            )
+            .unwrap()
+        };
+        let found = search(&scan_dir(root));
+        assert_eq!((found.groups.len(), found.skipped), (0, 1), "{len} bytes");
+
+        std::fs::write(root.join("copy.bin"), &payload).unwrap();
+        let tree = scan_dir(root);
+        let found = search(&tree);
+        assert_eq!((found.groups.len(), found.skipped), (1, 1), "{len} bytes");
+        let names: Vec<&str> = found.groups[0].ids.iter().map(|&n| tree.name(n)).collect();
+        assert!(names.contains(&"copy.bin") && names.len() == 2, "{names:?}");
+        std::fs::remove_file(root.join("copy.bin")).unwrap();
+    }
+}
+
+#[test]
 fn respects_cancel_token() {
     let dir = temp_dir();
     let root = dir.path();
