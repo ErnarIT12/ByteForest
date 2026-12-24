@@ -6,12 +6,11 @@ import { formatSince, formatUnixMsFull } from '../snapshotsModel';
 import { strings } from '../strings';
 import { nearestPoint, trendOf, type TrendPoint } from '../trendModel';
 import { ChangeText } from './ChangeText';
+import { ChartPoint } from './ChartPoint';
 import './storageTrend.css';
 
-/** Of more scans than this the dots would run into each other. */
-const MAX_DOTS = 40;
-
-const dot = ({ x, y }: TrendPoint) => `M${x} ${y}h0`;
+/** Of more scans than this the points would run into each other. */
+const MAX_POINTS = 40;
 
 /** What is known of the scan at `point`. It stands above the chart, where it covers none of it. */
 function PointDetails({ point: { scan, change } }: { point: TrendPoint }) {
@@ -63,11 +62,9 @@ export function StorageTrend({ scans }: { scans: readonly PastScan[] }) {
           <path className="trend-grid" d={ticks.map(({ y }) => `M0 ${y}H100`).join('')} />
           {point && <path className="trend-cross" d={`M${point.x} 0V100`} />}
           <path className="trend-line" d={`M${points.map(({ x, y }) => `${x} ${y}`).join('L')}`} />
-          {points.length <= MAX_DOTS && points.map((each) => (
-            <g key={each.scan.finished_unix_ms} className="trend-dot"><path d={dot(each)} /><path d={dot(each)} /></g>
-          ))}
-          {point && <g className="trend-dot is-shown"><path d={dot(point)} /><path d={dot(point)} /></g>}
         </svg>
+        {points.length <= MAX_POINTS && points.map(({ scan, x, y }) => <ChartPoint key={scan.finished_unix_ms} x={x} y={y} />)}
+        {point && <ChartPoint large x={point.x} y={point.y} />}
         <input type="range" min={0} max={last} value={reached} aria-label={strings.trendPick}
           aria-valuetext={pointText(points[reached])}
           onChange={({ target }) => setPicked(Number(target.value))}

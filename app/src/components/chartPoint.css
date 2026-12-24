@@ -1,0 +1,15 @@
+.chart-point {
+  position: absolute;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--accent);
+  /* A gap where it lies on a line */
+  box-shadow: 0 0 0 2px var(--surface);
+  transform: translate(-50%, -50%);
+  pointer-events: none;
+}
+.chart-point[data-large] { width: 10px; height: 10px; }
+@media (forced-colors: active) {
+  .chart-point { background: CanvasText; box-shadow: 0 0 0 2px Canvas; forced-color-adjust: none; }
+}

@@ -163,7 +163,8 @@
   transform: translateY(-50%);
 }
 
-.load-plot {
+.load-plot { position: relative; min-width: 0; }
+.load-plot > svg {
   overflow: visible;
   display: block;
   width: 100%;
@@ -187,7 +188,6 @@
 }
 
 .load-area { fill: var(--accent); opacity: .07; }
-.load-node { stroke: var(--accent); stroke-width: 6; stroke-linecap: round; }
 .load-line.series-mem {
   stroke-width: 1.5;
   stroke-dasharray: 5 5;
