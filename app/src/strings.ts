@@ -405,6 +405,7 @@ export const strings = {
   searchNameHint: (folders: boolean) => (folders ? 'Filter folders' : 'Filter files'),
   searchClearName: 'Clear search',
   searchExtension: 'Extension',
+  searchExtensionHint: 'ext',
   searchClearExtension: 'Clear extension',
   searchMinSize: 'Minimum size',
   searchAnySize: 'Any size',

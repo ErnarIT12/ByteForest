@@ -31,7 +31,8 @@ function ExtensionField() {
   return (
     <div className="swift-ext-field">
       <span className="swift-ext-prefix" aria-hidden="true">.</span>
-      <input value={extension} maxLength={64} aria-label={strings.searchExtension} placeholder="ext"
+      <input value={extension} maxLength={64} aria-label={strings.searchExtension}
+        placeholder={strings.searchExtensionHint}
         onChange={(event) => change({ extension: event.target.value.replace(/^\./, '') })} />
       {extension.length > 0 && (
         <button type="button" className="swift-clear" aria-label={strings.searchClearExtension}
