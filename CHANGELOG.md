@@ -121,6 +121,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - On macOS the lists for the size and age of files have the look of the other controls.
 - The menu of an item on the map no longer closes by itself when the folder tree scrolls to that item.
 - The tooltip of the map never shows behind an open menu.
+- A swipe to the side on a trackpad no longer opens or leaves a folder on the map.
 - On macOS a scan of the whole disk (`/`) lists the files of its users once. They showed up again below `/System/Volumes/Data` and counted twice.
 - Searches, name filters and excluded names find letters with marks, such as "й", "ё" or "é", also where a Mac stores the mark apart from the letter.
 - A folder that its program makes again right after it was moved, as many do with their cache, no longer counts as not moved.

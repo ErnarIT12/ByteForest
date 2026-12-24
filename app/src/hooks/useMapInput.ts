@@ -7,8 +7,10 @@ import { joinPath } from '../names';
 import { guardWritable } from '../readOnly';
 import { useAppStore } from '../store';
 
-/** Wheel steps closer together than this count as one. */
+/** Steps of the wheel, or of a swipe, that are closer together than this belong to one turn. */
 const WHEEL_GAP_MS = 350;
+/** Less than this is a finger that trembles. */
+const WHEEL_MIN_PX = 3;
 
 const ARROWS: readonly string[] = ['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown'];
 
@@ -29,7 +31,8 @@ export interface Hover {
  */
 export function useMapInput(shape: MapShape | null, selected: number) {
   const [over, setOver] = useState<(Hover & { shape: MapShape }) | null>(null);
-  const lastWheel = useRef(-Infinity);
+  /** The turn of the wheel that goes on: when it last moved, how far in all, and if it was heard. */
+  const turn = useRef({ at: -Infinity, x: 0, y: 0, done: false });
   // What was under the pointer says nothing about another drawing.
   const hover: Hover | null = over?.shape === shape ? over : null;
 
@@ -147,12 +150,14 @@ export function useMapInput(shape: MapShape | null, selected: number) {
         openMenu(i, event.clientX, event.clientY);
       },
       onWheel: (event: WheelEvent<HTMLElement>) => {
-        if (event.deltaY === 0) return;
         const now = performance.now();
-        const within = now - lastWheel.current <= WHEEL_GAP_MS;
-        lastWheel.current = now;
-        if (within) return;
-        if (event.deltaY > 0) useAppStore.getState().goUp();
+        const before = now - turn.current.at <= WHEEL_GAP_MS ? turn.current : { x: 0, y: 0, done: false };
+        const [x, y] = [before.x + event.deltaX, before.y + event.deltaY];
+        // A swipe to the side means nothing here.
+        const counts = !before.done && Math.abs(y) >= WHEEL_MIN_PX && Math.abs(y) > Math.abs(x);
+        turn.current = { at: now, x, y, done: before.done || counts };
+        if (!counts) return;
+        if (y > 0) useAppStore.getState().goUp();
         else comeCloser(under(event));
       },
     },
