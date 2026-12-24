@@ -136,6 +136,11 @@ describe('the folder tree after items have gone', () => {
     expect(ids()).toEqual([0, 1, 11, 110, 2, 20, 21, 3]);
     expect(reads().sort()).toEqual([0, 1]);
     expect(tree.model.get(0)!.node.size).toBe(99);
+    vi.mocked(getChildren).mockClear();
+    remove(20, 2);
+    await settle();
+    expect(ids()).toEqual([0, 1, 11, 110, 2, 21, 3]);
+    expect(reads().sort()).toEqual([0, 2]);
   });
 
   it('does not believe a page that was read before the item went', async () => {
@@ -145,6 +150,15 @@ describe('the folder tree after items have gone', () => {
     go();
     await settle();
     expect(ids()).toEqual([0, 1, 10, 11, 110, 2, 20, 21, 3, 31]);
+  });
+
+  it('leaves no row behind when two items go shortly after each other', async () => {
+    const go = holdUp(1);
+    remove(10, 1);
+    remove(20, 2);
+    go();
+    await settle();
+    expect(ids()).toEqual([0, 1, 11, 110, 2, 21, 3]);
   });
 
   it('reads every open folder again after many items, or one from a folder that was never opened', async () => {

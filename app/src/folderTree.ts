@@ -100,15 +100,18 @@ export function createFolderTree(root: NodeView, scanId: number): FolderTree {
     if (wish === wishes) shown.setState({ target: found ? request.path[request.path.length - 1] : null });
   };
 
-  /** Counts the removals. What one still reads again gives way to the next. */
+  /** Counts the removals. What one still reads again gives way to the next, which makes up for it. */
   let removals = 0;
+  let unfinished = false;
   const readAgain = async (gone: TreeInvalidation) => {
     const removal = (removals += 1);
     const alive = () => removal === removals;
     // The sizes change on the way to one removed item; without it, or for many, anywhere.
-    const way = gone.all ? null : model.pathTo(gone.parentId);
+    const way = gone.all || unfinished ? null : model.pathTo(gone.parentId);
+    unfinished = true;
     const readable = await readFoldersAgain(model, way, page, alive, inflight);
     if (!alive()) return;
+    unfinished = false;
     refresh();
     // Only the scanned folder itself is left then.
     if (!readable) void loadMore(model.rootId);
