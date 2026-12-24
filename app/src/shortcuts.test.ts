@@ -50,7 +50,7 @@ beforeEach(() => {
     resultView: 'map', focusId: 2, focusPath: crumbs, isMac: false,
   });
   useDiscardPile.setState({ busy: false, confirming: null });
-  useFileActions.setState({ confirm: null, notice: '' });
+  useFileActions.setState({ confirm: null, trashing: false, notice: '' });
   useDupesSearch.setState({ job: null });
   useNavHistory.setState({ step });
 });
@@ -269,8 +269,12 @@ describe('quitting', () => {
     expect(api.quitApp).not.toHaveBeenCalled();
   });
 
-  it('has to be asked twice in the middle of a move', () => {
-    useDiscardPile.setState({ busy: true });
+  it.each([
+    ['of the cleanup list', () => useDiscardPile.setState({ busy: true })],
+    ['of one item that was confirmed', () => useFileActions.setState({ confirm: { busy: true } as never })],
+    ['of one item that needs no question', () => useFileActions.setState({ trashing: true })],
+  ])('has to be asked twice in the middle of a move %s', (_what, begin) => {
+    begin();
     press({ key: 'q', ctrlKey: true });
     expect(api.quitApp).not.toHaveBeenCalled();
     expect(useFileActions.getState().notice).toBe(strings.quitWhileMoving);
