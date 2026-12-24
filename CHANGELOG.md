@@ -112,6 +112,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - In the Largest files of one folder, the search for folders lists what is inside it, not the folder itself.
 - A scan without administrator rights shows what OneDrive and other cloud folders hold. They used to look empty.
 - On macOS the point at the end of the Load chart is round. It was stretched along with the drawing.
+- On macOS the lists for the size and age of files have the look of the other controls.
 
 ### Security
 

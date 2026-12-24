@@ -147,7 +147,7 @@
   align-items: center;
   gap: 8px;
 }
-.file-toolbar > .swift-select:not([data-set]) { color: var(--text-2); }
+.file-toolbar .swift-select:not([data-set]) { color: var(--text-2); }
 .file-status {
   display: flex;
   flex: none;
