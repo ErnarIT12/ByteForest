@@ -52,7 +52,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - A long path above the map no longer shrinks to unreadable stubs: it shows the scanned location, a menu with the folders in between, and the last two. The button that expands the map stands beside it, so the controls take one row less in a small window.
 - The scanned location goes by its short name, such as `C: System` or `Downloads`, in the heading, above the map and in the folder tree. The full path is in the tooltip.
 - The menu of a folder has **Export report…** as well.
-- After moving an item to the Recycle Bin / Trash, its neighbour in the list is selected, so several items can be removed in a row from the keyboard.
+- After moving the selected item to the Recycle Bin / Trash, its neighbour in the list is selected, so several items can be removed in a row from the keyboard. Moving something else leaves the selection as it is.
 - The treemap also shows the sizes of folders, at the end of their name strips, and never cuts a size: it leaves it out where it does not fit. In the middle of the sunburst the scanned location has its short name. The hatching of items chosen for cleanup leaves their names readable.
 - The box beside the pointer on the map tells everything at once and keeps its size. The path used to arrive a moment later and made it jump, and the edge of the map could cut it off. In the sunburst it leaves the middle in sight, and the small items that are drawn as one have a name.
 - Turn the mouse wheel up over the map, or double-click a file, to come one folder closer to what is under the pointer. Only the narrow name strips of folders used to open them.

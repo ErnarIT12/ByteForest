@@ -7,7 +7,6 @@ import { create } from 'zustand';
 import {
   cancelTrash,
   discardSummary,
-  locateNode,
   moveNodesToTrash,
   onTrashProgress,
   type DiscardSummary,
@@ -18,6 +17,7 @@ import { recallQueue, rememberQueue, type QueueLoss } from './discardMemory';
 import { addIds, affectsMore, leftOut, pruneIds, removeIds, type DiscardOutcome } from './discardModel';
 import { refreshDrives } from './drives';
 import { useSettingsStore } from './hooks/useSettings';
+import { isSelectionGone } from './movedSelection';
 import { messageOf } from './problems';
 import { folderAbove } from './selectionModel';
 import { showNode } from './showNode';
@@ -98,17 +98,6 @@ const emptyQueue = {
   left: null,
 };
 const idle = { busy: false, stopping: false, progress: null };
-
-/** The path root..selection, to tell whether the selection goes with something above it. */
-async function selectionChain(scanId: number): Promise<number[] | null> {
-  const selected = useAppStore.getState().selectedId;
-  if (selected === null) return null;
-  try {
-    return (await locateNode(scanId, selected)).map((step) => step.id);
-  } catch {
-    return null;
-  }
-}
 
 const nothing = Promise.resolve<DiscardSummary | null>(null);
 
@@ -199,7 +188,6 @@ export const useDiscardPile = create<DiscardState>()((set, get) => {
       stopping: false,
       progress: { done: 0, total: nodes.length },
     });
-    const chain = await selectionChain(scanId);
     const unlisten = await onTrashProgress(({ scan_id, done, total }) => {
       if (scan_id === scanId) set({ progress: { done, total } });
     }).catch(() => () => {});
@@ -208,13 +196,13 @@ export const useDiscardPile = create<DiscardState>()((set, get) => {
       // Stopped before the backend heard of the batch: nothing to do.
       if (!get().stopping) {
         const result = await moveNodesToTrash(scanId, nodes);
+        const moved = new Set(result.moved.map((item) => item.id));
+        const selectionGone = await isSelectionGone(scanId, moved);
         // One pass over the UI state, even for hundreds of items.
         if (useAppStore.getState().resultScanId === scanId) {
-          useAppStore.getState().applyBatchRemoval(result, chain);
+          useAppStore.getState().applyBatchRemoval(result, selectionGone);
         }
-        if (get().scanId === scanId) {
-          set(queueOf(removeIds(get().ids, new Set(result.moved.map((item) => item.id)))));
-        }
+        if (get().scanId === scanId) set(queueOf(removeIds(get().ids, moved)));
         outcome = {
           moved: result.moved.length,
           bytes: result.bytes,

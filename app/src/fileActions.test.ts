@@ -2,11 +2,11 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const api = vi.hoisted(() => ({
   nodeDetails: vi.fn(), revealNodeInFileManager: vi.fn(), openTrash: vi.fn(), listDrives: vi.fn(),
-  moveNodeToTrash: vi.fn(), exportReport: vi.fn(),
+  moveNodeToTrash: vi.fn(), exportReport: vi.fn(), locateNode: vi.fn(),
 }));
 vi.mock('./api', async (importOriginal) => ({ ...(await importOriginal<object>()), ...api }));
 
-import type { NodeDetails } from './api';
+import type { NodeDetails, NodeView } from './api';
 import { refreshDrives, refreshDrivesOnReturn } from './drives';
 import { openMenuOn, showTrash, useFileActions } from './fileActions';
 import { useSettingsStore } from './hooks/useSettings';
@@ -101,6 +101,65 @@ describe('moving an item', () => {
     useFileActions.getState().act('trash', 1, details);
     await settle();
     expect(api.moveNodeToTrash).not.toHaveBeenCalled();
+  });
+});
+
+describe('the selection after a move', () => {
+  const details = { node: { id: 7, name: 'old' }, incomplete: false, in_cloud: false } as NodeDetails;
+  const select = (id: number | null) => useAppStore.getState().select(id);
+
+  /** Moves 7 while `before` is selected, and selects `during` before that is over. */
+  const selectedAfter = async (before: number | null, during = before): Promise<number | null> => {
+    let finish: (result: unknown) => void = () => {};
+    api.moveNodeToTrash.mockImplementation(() => new Promise((resolve) => { finish = resolve; }));
+    api.listDrives.mockResolvedValue([]);
+    useAppStore.setState({ root: { id: 0, size: 9, files: 9, dirs: 9 } as NodeView });
+    select(before);
+    useFileActions.getState().act('trash', 2, details);
+    await settle();
+    select(during);
+    finish({ bytes: 1, files: 1, dirs: 0, parent: 3, next: 8 });
+    await settle();
+    expect(useAppStore.getState().invalidation?.nodeId).toBe(7);
+    return useAppStore.getState().selectedId;
+  };
+
+  beforeEach(() => {
+    useSettingsStore.setState({ settings: { ...DEFAULT_SETTINGS, confirm_before_trash: false } });
+    // Whatever was in 7 has gone with it.
+    api.locateNode.mockImplementation(async (_scan: number, id: number) => {
+      if (id >= 70) throw new Error('unknown node');
+      return [];
+    });
+  });
+  afterEach(() => useSettingsStore.setState({ settings: DEFAULT_SETTINGS }));
+
+  it('goes on to the neighbour of what was selected', async () => {
+    expect(await selectedAfter(7)).toBe(8);
+  });
+
+  it('stays with what the user has selected in the meantime', async () => {
+    expect(await selectedAfter(7, 5)).toBe(5);
+    expect(await selectedAfter(7, null)).toBeNull();
+  });
+
+  it('stays as it is when something else was moved, as from a list', async () => {
+    expect(await selectedAfter(5)).toBe(5);
+    expect(await selectedAfter(null)).toBeNull();
+  });
+
+  it('is empty when the selected item went with its folder', async () => {
+    expect(await selectedAfter(71)).toBeNull();
+    expect(await selectedAfter(7, 71)).toBeNull();
+  });
+
+  it('is not touched once another result is shown', async () => {
+    api.locateNode.mockImplementation(async () => {
+      useAppStore.setState({ resultScanId: 3, selectedId: 6, invalidation: null });
+      throw new Error('scan results have changed');
+    });
+    await expect(selectedAfter(5)).rejects.toThrow();
+    expect(useAppStore.getState()).toMatchObject({ selectedId: 6, invalidation: null });
   });
 });
 

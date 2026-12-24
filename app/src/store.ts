@@ -167,14 +167,13 @@ interface AppActions {
   revealSearchResult(scanId: number, steps: LocationStep[]): void;
   /** Opens the folder at the end of `steps` on the map. Nothing is selected in it. */
   showFolder(scanId: number, steps: LocationStep[]): void;
-  /** Applies a successful move to the trash: totals, focus, selection and view refresh. */
-  applyRemoval(id: number, result: TrashResult): void;
   /**
-   * Applies a batch move to the trash in one pass. `selectionChain` is the path root..selection
-   * from before the move (null when unknown): the selection stays only when nothing on it was
-   * removed.
+   * Applies a successful move to the trash: totals, focus, selection and view refresh.
+   * `selectionGone` says whether the selected item went along.
    */
-  applyBatchRemoval(result: BatchTrashResult, selectionChain: readonly number[] | null): void;
+  applyRemoval(id: number, result: TrashResult, selectionGone: boolean): void;
+  /** The same for a batch, in one pass. */
+  applyBatchRemoval(result: BatchTrashResult, selectionGone: boolean): void;
   /** Starts (info) or stops (null) comparing; views refetch to pick up the changes. */
   setBaseline(info: BaselineInfo | null): void;
   /** Shows that something else than a scan went wrong: `title` says what, `error` why. */
@@ -523,26 +522,27 @@ export const useAppStore = create<AppStore>()((set, get) => ({
     });
   },
 
-  applyRemoval: (id, result) => {
+  applyRemoval: (id, result, selectionGone) => {
     const s = get();
     if (!s.root) return;
+    const left = selectionGone ? null : s.selectedId;
     set({
       ...shrink(s, result, new Set([id])),
-      // Never the parent: the next Shift+Delete would then take the whole folder.
-      selectedId: result.next,
+      // On to the neighbour, but only from the item itself and never to the parent: the next
+      // Shift+Delete must not take what nobody chose.
+      selectedId: s.selectedId === id ? result.next : left,
       invalidation: { seq: (s.invalidation?.seq ?? 0) + 1, nodeId: id, parentId: result.parent },
     });
   },
 
-  applyBatchRemoval: (result, selectionChain) => {
+  applyBatchRemoval: (result, selectionGone) => {
     const s = get();
     if (!s.root || result.moved.length === 0) return;
     const removed = new Set(result.moved.map((m) => m.id));
-    const kept = selectionChain !== null && !selectionChain.some((id) => removed.has(id));
     const first = result.moved[0];
     set({
       ...shrink(s, result, removed),
-      selectedId: kept ? s.selectedId : null,
+      selectedId: selectionGone ? null : s.selectedId,
       invalidation: {
         seq: (s.invalidation?.seq ?? 0) + 1,
         nodeId: first.id,

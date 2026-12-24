@@ -379,15 +379,41 @@ describe('Discard Pile batch move', () => {
     expect(unlisten).toHaveBeenCalledTimes(1);
   });
 
+  it('leaves the selection as it is at the end, unless that went along', async () => {
+    let finish: (value: BatchTrashResult) => void = () => {};
+    api.moveNodesToTrash.mockImplementation(() => new Promise((resolve) => { finish = resolve; }));
+    // Whatever was in 7 has gone with it.
+    api.locateNode.mockImplementation(async (_scan: number, id: number) => {
+      if (id >= 70) throw new Error('unknown node');
+      return [];
+    });
+    const selectedAfter = async (before: number, during: number | null) => {
+      useAppStore.getState().select(before);
+      useDiscardPile.getState().add([7]);
+      await useDiscardPile.getState().requestMoveAll();
+      const running = useDiscardPile.getState().confirmMoveAll();
+      await settle();
+      useAppStore.getState().select(during);
+      finish({ moved: [{ id: 7, parent: 0, bytes: 1, files: 1, dirs: 0 }], failed: [], stopped: false, bytes: 1, files: 1, dirs: 0 });
+      await running;
+      return useAppStore.getState().selectedId;
+    };
+    expect(await selectedAfter(5, 5)).toBe(5);
+    expect(await selectedAfter(5, 6)).toBe(6);
+    expect(await selectedAfter(7, 6)).toBe(6);
+    expect(await selectedAfter(5, null)).toBeNull();
+    expect(await selectedAfter(7, 7)).toBeNull();
+    expect(await selectedAfter(5, 71)).toBeNull();
+  });
+
   it('moves nothing when it is stopped before the batch has started', async () => {
-    let locate: (steps: unknown[]) => void = () => {};
-    api.locateNode.mockImplementation(() => new Promise((resolve) => { locate = resolve; }));
-    useAppStore.setState({ selectedId: 7 });
+    let listen: (unlisten: () => void) => void = () => {};
+    api.onTrashProgress.mockImplementation(() => new Promise((resolve) => { listen = resolve; }));
     useDiscardPile.getState().add([4]);
     await useDiscardPile.getState().requestMoveAll();
     const running = useDiscardPile.getState().confirmMoveAll();
     useDiscardPile.getState().stopMoveAll();
-    locate([]);
+    listen(() => {});
     await running;
     expect(api.moveNodesToTrash).not.toHaveBeenCalled();
     expect(useDiscardPile.getState().outcome).toMatchObject({ moved: 0, stopped: true });

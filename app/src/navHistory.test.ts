@@ -280,7 +280,7 @@ describe('a removal', () => {
     finishScan();
     openFolder(4);
     openFolder(5);
-    app().applyRemoval(5, removed);
+    app().applyRemoval(5, removed, false);
     expect(app().focusId).toBe(0);
     expect(way().back).toEqual([
       { view: 'map', folder: 4 },
@@ -293,7 +293,7 @@ describe('a removal', () => {
   it('leaves no step that would lead to where the user is', () => {
     finishScan();
     openFolder(5);
-    app().applyRemoval(5, removed);
+    app().applyRemoval(5, removed, false);
     expect(way().back).toEqual([{ view: 'overview', folder: null }]);
     expect(way().here).toEqual({ view: 'map', folder: 0 });
   });
