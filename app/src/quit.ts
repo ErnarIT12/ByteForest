@@ -4,7 +4,7 @@ import { heldBy } from './interlock';
 import { useAppStore } from './store';
 import { strings } from './strings';
 
-/** Closes the app. While items are being moved it has to be asked twice. */
+/** Closes the app. While items are being moved it has to be asked twice, whichever way. */
 export function requestQuit(): void {
   const { notice, setNotice } = useFileActions.getState();
   if (heldBy() === 'moving' && notice !== strings.quitWhileMoving) {

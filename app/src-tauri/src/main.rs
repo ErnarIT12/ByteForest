@@ -47,6 +47,7 @@ fn main() {
     let result = builder
         .manage(app_state)
         .setup(window_setup::setup)
+        .on_window_event(trashing::hold_window)
         .invoke_handler(tauri::generate_handler![
             quit_app,
             commands::list_drives,
