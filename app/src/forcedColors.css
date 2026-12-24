@@ -3,6 +3,9 @@
  * shadows away. What only these told gets one of the colors of the theme here.
  */
 @media (forced-colors: active) {
+  /* Icons go with the text they belong to. Their own color is one of our theme, and is kept. */
+  svg { color: inherit !important; }
+
   /* A frame that is there to keep the place of another one stays invisible. */
   .sidebar-item:not(:hover),
   .settings-nav-item:not(:hover),
@@ -41,6 +44,8 @@
     background: CanvasText;
   }
   .forecast-bar > .goes { background: Highlight; }
+  .platter-track { stroke: GrayText; }
+  .platter-ring .platter-used { stroke: CanvasText !important; }
   .tree-row.selected .bar { outline-color: HighlightText; background: transparent; }
   .tree-row.selected .bar-fill { background: HighlightText; }
 
