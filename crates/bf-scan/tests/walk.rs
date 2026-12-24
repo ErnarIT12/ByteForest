@@ -113,6 +113,29 @@ fn walk_does_not_follow_junction_loop() {
     assert_eq!((stats.files, stats.bytes), (1, 5));
 }
 
+#[test]
+#[cfg(windows)]
+fn walk_counts_the_space_that_a_compressed_file_takes() {
+    const FILE_ATTRIBUTE_COMPRESSED: u32 = 0x800;
+    use std::os::windows::fs::MetadataExt;
+
+    let tmp = temp_dir();
+    let file = tmp.path().join("zeros.bin");
+    fs::write(&file, vec![0u8; 1 << 20]).unwrap();
+    let _ = Command::new("compact").arg("/c").arg(&file).output();
+    if fs::metadata(&file).unwrap().file_attributes() & FILE_ATTRIBUTE_COMPRESSED == 0 {
+        eprintln!("the file system does not compress files");
+        return;
+    }
+
+    let (tree, _) = scan_folder(tmp.path()).unwrap();
+    let node = child_named(&tree, tree.root(), "zeros.bin").unwrap();
+    assert!(tree.flags(node).contains(NodeFlags::COMPRESSED));
+    let total = tree.total(node);
+    assert_eq!(total.size, 1 << 20);
+    assert!(total.alloc < total.size / 2, "{total:?}");
+}
+
 /// Removes the deny ACE on drop so the temp dir can be deleted even if an assertion fails.
 #[cfg(windows)]
 struct RestoreAcl<'a>(&'a Path);

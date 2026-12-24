@@ -111,6 +111,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - A menu near the bottom of the window opens above its button instead of on top of it, and a second click on the button closes it.
 - In the Largest files of one folder, the search for folders lists what is inside it, not the folder itself.
 - A scan without administrator rights shows what OneDrive and other cloud folders hold. They used to look empty.
+- A scan of Windows without administrator rights counts compressed and sparse files with the space they take up on the disk, as one with these rights does. It used to count their full length.
 - On Windows, Duplicates compares what is in OneDrive and other cloud folders as well. It used to pass over all of it without saying so.
 - On macOS the point at the end of the Load chart is round. It was stretched along with the drawing.
 - On macOS the lists for the size and age of files have the look of the other controls.
