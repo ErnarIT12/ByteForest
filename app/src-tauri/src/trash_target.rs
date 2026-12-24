@@ -323,17 +323,24 @@ pub(crate) fn trash_target_live(
 /// Moves `target` to the Recycle Bin / Trash on a blocking thread after checking it on disk,
 /// then checks it is gone.
 pub(crate) async fn trash_path(target: TrashTarget) -> Result<(), String> {
-    let check_path = target.path.clone();
     tauri::async_runtime::spawn_blocking(move || {
         let _pinned = verify_trash_target(&target)?;
+        let moved = FileId::at(&target.path);
         trash::delete(&target.path)
-            .map_err(|err| format!("Could not move the item to the trash: {err}"))
+            .map_err(|err| format!("Could not move the item to the trash: {err}"))?;
+        check_gone(&target.path, moved)
     })
     .await
-    .map_err(|err| err.to_string())??;
-    match fs::symlink_metadata(&check_path) {
+    .map_err(|err| err.to_string())?
+}
+
+/// Refuses when `moved` is still at `path`. Something new there is all right: many programs
+/// make the folder of their cache again as soon as it is gone.
+fn check_gone(path: &Path, moved: Option<FileId>) -> Result<(), String> {
+    match fs::symlink_metadata(path) {
         Err(err) if err.kind() == io::ErrorKind::NotFound => Ok(()),
         Err(err) => Err(format!("Unable to verify the item was removed: {err}")),
+        Ok(_) if moved.is_some() && FileId::at(path) != moved => Ok(()),
         Ok(_) => Err("The item is still on disk after moving it to the trash.".to_owned()),
     }
 }
@@ -678,6 +685,22 @@ mod tests {
         std::os::unix::fs::symlink(base.join("two"), &link).unwrap();
         let err = verify_trash_target(&target).unwrap_err();
         assert!(err.contains("leads somewhere else"), "{err}");
+    }
+
+    #[test]
+    fn an_item_is_gone_also_when_a_new_one_takes_its_place() {
+        let dir = tempfile::tempdir().unwrap();
+        let cache = dir.path().join("cache");
+        fs::create_dir(&cache).unwrap();
+        let moved = FileId::at(&cache);
+        assert!(check_gone(&cache, moved).unwrap_err().contains("still on"));
+
+        fs::rename(&cache, dir.path().join("bin")).unwrap();
+        assert_eq!(check_gone(&cache, moved), Ok(()));
+        fs::create_dir(&cache).unwrap();
+        assert_eq!(check_gone(&cache, moved), Ok(()));
+        // Where files have no number, anything at the path counts as the item.
+        assert!(check_gone(&cache, None).is_err());
     }
 
     #[test]
