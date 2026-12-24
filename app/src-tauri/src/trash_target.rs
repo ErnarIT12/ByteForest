@@ -7,7 +7,7 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, PoisonError};
 
 use bf_core::{NodeFlags, NodeId, Removed, Tree};
-use bf_scan::{DuplicateOutcome, FileStamp};
+use bf_scan::{DuplicateOutcome, FileId, FileStamp};
 
 use crate::commands::{
     case_insensitive_names, lineage, native_path, node_id_checked, with_live_scan,
@@ -58,8 +58,8 @@ struct VerifiedCopy {
 }
 
 impl Seen {
-    /// Refuses when `found`, which is at the path now, is not what the scan saw.
-    fn check(&self, found: &Metadata) -> Result<(), String> {
+    /// Refuses when `found`, which is at `path` now, is not what the scan saw.
+    fn check(&self, path: &Path, found: &Metadata) -> Result<(), String> {
         if is_directory(found) != self.is_dir || (found.is_symlink() && !self.is_link) {
             return Err("This item changed since the scan. Rescan to refresh.".to_owned());
         }
@@ -71,9 +71,13 @@ impl Seen {
                 "This copy changed after it was compared. Search for duplicates again.".to_owned(),
             );
         }
-        let stays = |(path, stamp): &(PathBuf, FileStamp)| {
-            fs::symlink_metadata(path)
+        let going = FileId::at(path);
+        // Another path may lead to the very file that goes.
+        let is_other = |kept: &Path| going.is_none() || FileId::at(kept) != going;
+        let stays = |(kept, stamp): &(PathBuf, FileStamp)| {
+            fs::symlink_metadata(kept)
                 .is_ok_and(|meta| meta.is_file() && FileStamp::of(&meta) == *stamp)
+                && is_other(kept)
         };
         if !copy.kept.is_empty() && !copy.kept.iter().any(stays) {
             return Err(
@@ -282,7 +286,7 @@ fn verify_trash_target(target: &TrashTarget) -> Result<Pinned, String> {
     {
         return Err(places::refusal(why).to_owned());
     }
-    target.seen.check(&found)?;
+    target.seen.check(&target.path, &found)?;
     Ok(pinned)
 }
 
@@ -570,14 +574,15 @@ mod tests {
         let real = dir.path().canonicalize().unwrap();
         fs::write(real.join("other"), b"real").unwrap();
         std::os::unix::fs::symlink(real.join("other"), real.join("link")).unwrap();
-        let found = fs::symlink_metadata(real.join("link")).unwrap();
+        let link = real.join("link");
+        let found = fs::symlink_metadata(&link).unwrap();
         let seen = |is_link| Seen {
             is_dir: false,
             is_link,
             copy: None,
         };
-        assert_eq!(seen(true).check(&found), Ok(()));
-        assert!(seen(false).check(&found).is_err());
+        assert_eq!(seen(true).check(&link, &found), Ok(()));
+        assert!(seen(false).check(&link, &found).is_err());
     }
 
     #[test]
@@ -632,6 +637,25 @@ mod tests {
         let all = plan_batch(batch, &[ids["a"], ids["b"], ids["sub"]]);
         let copy = all.iter().find(|item| item.name == "b").unwrap();
         assert_eq!(check(copy), Ok(()));
+    }
+
+    #[test]
+    fn a_copy_stays_when_the_one_to_keep_has_become_the_same_file() {
+        let dir = tempfile::tempdir().unwrap();
+        let real = dir.path().canonicalize().unwrap();
+        for name in ["a", "b"] {
+            fs::write(real.join(name), b"same").unwrap();
+        }
+        let (tree, ids) = scanned_tree(&real, &["a", "b"]);
+        fs::remove_file(real.join("a")).unwrap();
+        fs::hard_link(real.join("b"), real.join("a")).unwrap();
+        let found = duplicates(&real, &ids, &["a", "b"]);
+        let batch = Scanned {
+            duplicates: Some(&found),
+            ..scanned(&tree, &real)
+        };
+        let err = check(&plan_batch(batch, &[ids["b"]])[0]).unwrap_err();
+        assert!(err.contains("should stay is gone"), "{err}");
     }
 
     #[test]

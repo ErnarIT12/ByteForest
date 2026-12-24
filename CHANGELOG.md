@@ -120,7 +120,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 ### Security
 
 - Right before a move to the Recycle Bin / Trash, ByteForest checks that the item is still what the scan saw: a file that became a folder or a link, or a scanned folder that now leads elsewhere, stays where it is.
-- A duplicate only moves while it is unchanged since it was compared and an identical copy is still in place.
+- A duplicate only moves while it is unchanged since it was compared and an identical copy is still in place, as a file of its own and not as another path to the same one.
 - Duplicates leaves out what is in the Recycle Bin / Trash, also with hidden and system files included. A copy that was deleted already could be the one that stays, while the last real one was moved.
 - A file that shows up at two paths, for example because its folder is mounted twice, is no longer listed as a duplicate of itself.
 - Cleanup says when a selection would leave no copy of a duplicate, also when the last one lies in a selected folder, and then always asks first, even with the confirmation turned off.
