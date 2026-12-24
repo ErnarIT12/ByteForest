@@ -1,7 +1,27 @@
 import { renderToStaticMarkup } from 'react-dom/server';
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { strings } from '../strings';
-import { MapNote } from './MapFrame';
+import { MapFrame, MapNote } from './MapFrame';
+
+const actions = vi.hoisted(() => ({ menu: null as object | null }));
+vi.mock('../fileActions', () => ({ useFileActions: (select: (state: typeof actions) => unknown) => select(actions) }));
+
+afterEach(() => vi.unstubAllGlobals());
+
+describe('MapFrame', () => {
+  it('tells about the item under the pointer as long as no menu is open', () => {
+    vi.stubGlobal('window', { innerWidth: 1280, innerHeight: 800 });
+    const item = { id: 3, name: 'trip.mp4', size: 5, is_dir: false, category: null, modified: 0, diff: null };
+    const map = () => renderToStaticMarkup(
+      <MapFrame ref={{ current: null }} label="Map" kind="treemap" folderId={1} size={null} selected={null} viewSize={10}
+        input={{ hover: { i: 0, x: 40, y: 40, middle: { x: 200, y: 200 }, folder: '/home/me' }, props: {} as never }}
+        hovered={item} empty={false} failed={null} onRetry={() => {}}>{null}</MapFrame>,
+    );
+    expect(map()).toContain('role="tooltip"');
+    actions.menu = {};
+    expect(map()).not.toContain('role="tooltip"');
+  });
+});
 
 const htmlOf = (note: Omit<Parameters<typeof MapNote>[0], 'onRetry'>) =>
   renderToStaticMarkup(<MapNote {...note} onRetry={() => {}} />);
