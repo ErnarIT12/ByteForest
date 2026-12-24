@@ -12,6 +12,8 @@ export function ScanButton({ compact = false, label }: { compact?: boolean; labe
   const target = useAppStore((s) => s.target);
   const shownTarget = useAppStore((s) => s.resultTarget);
   const scanTarget = target === null ? null : scanTargetFor(target);
+  // The key does nothing for a snapshot.
+  const live = useAppStore((s) => s.resultSource.kind === 'live');
   const hint = useShortcutHint('refresh');
 
   if (scanning) {
@@ -27,7 +29,7 @@ export function ScanButton({ compact = false, label }: { compact?: boolean; labe
     <button
       type="button"
       className={iconOnly ? 'icon-btn refresh-scan' : 'btn primary'}
-      {...(refresh && hint)}
+      {...(refresh && live && hint)}
       aria-label={refresh ? strings.rescan : label ?? strings.scanAria}
       disabled={!scanTarget}
       onClick={() => scanTarget && void runScan(scanTarget)}
