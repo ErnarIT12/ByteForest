@@ -1,9 +1,9 @@
 import { beforeEach, describe, expect, it } from 'vitest';
-import { toggleHighlight, useMapHighlight } from './mapHighlight';
+import { clearHighlight, toggleHighlight, useMapHighlight } from './mapHighlight';
 
 const highlighted = () => {
-  const { category, age } = useMapHighlight.getState();
-  return { category: [...category], age: [...age] };
+  const { category, age, diff } = useMapHighlight.getState();
+  return { category: [...category], age: [...age], diff: [...diff] };
 };
 
 describe('toggleHighlight', () => {
@@ -19,9 +19,18 @@ describe('toggleHighlight', () => {
     expect(highlighted().category).toEqual([]);
   });
 
-  it('keeps types and ages apart', () => {
+  it('keeps types, ages, and diff tones apart', () => {
     toggleHighlight('category', 'video');
     toggleHighlight('age', '4');
-    expect(highlighted()).toEqual({ category: ['video'], age: ['4'] });
+    toggleHighlight('diff', 'shrunk');
+    expect(highlighted()).toEqual({ category: ['video'], age: ['4'], diff: ['shrunk'] });
+  });
+
+  it('clears only the requested mode', () => {
+    toggleHighlight('category', 'video');
+    toggleHighlight('diff', 'added');
+    toggleHighlight('diff', 'grown');
+    clearHighlight('diff');
+    expect(highlighted()).toEqual({ category: ['video'], age: [], diff: [] });
   });
 });

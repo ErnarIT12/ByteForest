@@ -22,7 +22,7 @@ import { MapColorToggle } from './MapColorToggle';
 import { MapViewToggle } from './MapViewToggle';
 import { Splitter } from './Splitter';
 import { TreemapCanvas } from './TreemapCanvas';
-import { DiffLegend, TreemapLegend } from './TreemapLegend';
+import { ComparisonDiffLegend, TreemapLegend } from './TreemapLegend';
 import { SunburstCanvas } from './SunburstCanvas';
 import { TreePanel } from './TreePanel';
 
@@ -164,7 +164,7 @@ export function Explorer({ root, scanId, split, onSplitChange }: {
           </div>
         </div>
         <TreemapLegend />
-        {comparing && <DiffLegend />}
+        <ComparisonDiffLegend />
         <DiskMapCanvas />
         {mapOnly && <SelectionBar scanId={scanId} scanSize={root.size} />}
       </section>

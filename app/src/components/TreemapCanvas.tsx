@@ -56,7 +56,7 @@ export function TreemapCanvas() {
       grow: token('--delta-grow'),
       shrink: token('--delta-shrink'),
       halo: token('--tm-sel-inner'),
-    });
+    }, look);
   }), [layout, look, scale]);
   const marks = useMemo<Paint | null>(() => layout && ((ctx, token) => {
     paintHighlights(ctx, layout, hovered, selected, queued, {

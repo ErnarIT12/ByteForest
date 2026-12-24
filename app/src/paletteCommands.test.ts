@@ -94,6 +94,16 @@ describe('the commands of the palette', () => {
     expect(update).toHaveBeenLastCalledWith({ map_color_mode: 'age' });
   });
 
+  it('offer Map colors: Changes only while comparing and without persisting it', () => {
+    expect(entries().some(({ id }) => id === 'map-diff')).toBe(false);
+    useAppStore.setState({ baseline: {} as BaselineInfo, resultView: 'files' });
+    const diffEntry = entries().find(({ id }) => id === 'map-diff');
+    expect(diffEntry?.label).toBe('Map colors: Changes');
+    diffEntry?.run();
+    expect(app().resultView).toBe('map');
+    expect(update).not.toHaveBeenCalled();
+  });
+
   it('have ids that name one entry each and can stand in the page', () => {
     useAppStore.setState({ target: 'D:\\My files', baseline: {} as BaselineInfo });
     const ids = entries().map(({ id }) => id);

@@ -1,28 +1,45 @@
 /** Which color a tile of the treemap or a segment of the sunburst has. */
 import { ageStep } from './age';
 import type { MapColorMode, MapPalette, Rect } from './api';
-import { FOLDER_METALS, ageColor, categoryColor, fadedColor, treemapColor, type Role, type Theme } from './metals';
+import { diffTone } from './diffMarks';
+import {
+  FOLDER_METALS,
+  ageColor,
+  categoryColor,
+  diffColor,
+  fadedColor,
+  treemapColor,
+  type Role,
+  type Theme,
+} from './metals';
+
+/** Active map color mode, including the transient snapshot-comparison mode. */
+export type ActiveMapColorMode = MapColorMode | 'diff';
 
 /** How the map is colored. */
 export interface MapLook {
   theme: Theme;
   palette: MapPalette;
   /** What the colors tell. */
-  mode: MapColorMode;
+  mode: ActiveMapColorMode;
   /** When the result was taken, in ms since 1970. */
   taken: number | null;
   /** Entries of the legend that are singled out, or none of them. */
   only: ReadonlySet<string>;
 }
 
-export type Tile = Pick<Rect, 'category' | 'depth' | 'modified'>;
+export type Tile = Pick<Rect, 'category' | 'depth' | 'modified' | 'diff'>;
 
 /** The entry of the legend for files without a date. Those with one have that of their `ageStep`. */
 export const AGE_UNKNOWN = 'unknown';
 
 /** Whether a tile fades because the legend singles out something else. */
-export function isDimmed({ mode, taken, only }: MapLook, { category, modified }: Tile): boolean {
+export function isDimmed({ mode, taken, only }: MapLook, { category, modified, diff }: Tile): boolean {
   if (only.size === 0) return false;
+  if (mode === 'diff') {
+    const tone = diffTone(diff);
+    return tone === null || !only.has(tone);
+  }
   // Folders and the merged rest of one have no type. Nobody can tell whether the rest is meant.
   if (category === null) return true;
   return !only.has(mode === 'age' ? String(ageStep(modified, taken) ?? AGE_UNKNOWN) : category);
@@ -55,6 +72,10 @@ export function tileColors(look: MapLook, background: string) {
       case 'age': {
         const step = ageStep(tile.modified, taken);
         return once(`${step}|${role}`, () => ageColor(theme, step, role, palette));
+      }
+      case 'diff': {
+        const tone = diffTone(tile.diff);
+        return once(`diff|${tone}|${role}`, () => diffColor(theme, tone, role, palette));
       }
     }
   };

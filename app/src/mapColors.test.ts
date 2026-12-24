@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { mixSrgb } from './contrast';
 import { isDimmed, slotPicker, tileColors as colorsOn, type MapLook, type Tile } from './mapColors';
-import { FOLDER_METALS, ageColor, categoryColor, treemapColor } from './metals';
+import { FOLDER_METALS, ageColor, categoryColor, diffColor, treemapColor } from './metals';
 
 const DAY = 86_400_000;
 const TAKEN = Date.UTC(2026, 5, 1);
@@ -48,6 +48,17 @@ describe('tileColors', () => {
     // A folder has a date as well, but that one tells when something was put into it.
     expect(color({ ...folder, modified: daysOld(1000) }, 0, 'dirFill')).toBe(ageColor('dark', null, 'dirFill'));
   });
+
+  it('colors files and folders by diff tone and leaves unchanged tiles neutral', () => {
+    const diff = (status: 'added' | 'grown' | 'shrunk' | 'unchanged') =>
+      ({ status, base: status === 'added' ? null : 10, delta: status === 'shrunk' ? -5 : 5, removed: null });
+    const color = tileColors(look('diff', { theme: 'light', palette: 'high_contrast' }));
+    expect(color(file({ diff: diff('added') }), 0, 'file')).toBe(diffColor('light', 'added', 'file', 'high_contrast'));
+    expect(color(file({ diff: diff('grown') }), 0, 'file')).toBe(diffColor('light', 'grown', 'file', 'high_contrast'));
+    expect(color({ ...folder, diff: diff('shrunk') }, 0, 'header')).toBe(diffColor('light', 'shrunk', 'header', 'high_contrast'));
+    expect(color(file({ diff: diff('unchanged') }), 0, 'file')).toBe(diffColor('light', null, 'file', 'high_contrast'));
+    expect(color(folder, 0, 'dirFill')).toBe(diffColor('light', null, 'dirFill', 'high_contrast'));
+  });
 });
 
 describe('what the legend singles out', () => {
@@ -83,6 +94,19 @@ describe('what the legend singles out', () => {
     expect(isDimmed(look('age', only('unknown')), rest)).toBe(true);
     // Without a choice nothing fades.
     expect(isDimmed(look('category'), rest)).toBe(false);
+  });
+
+  it('filters files and folders by diff tone in Changes mode', () => {
+    const diff = (status: 'added' | 'grown' | 'shrunk' | 'unchanged') =>
+      ({ status, base: status === 'added' ? null : 10, delta: status === 'shrunk' ? -5 : 5, removed: null });
+    const shrunkOnly = look('diff', only('shrunk'));
+    expect(isDimmed(shrunkOnly, file({ diff: diff('shrunk') }))).toBe(false);
+    expect(isDimmed(shrunkOnly, { ...folder, diff: diff('shrunk') })).toBe(false);
+    expect(isDimmed(shrunkOnly, file({ diff: diff('grown') }))).toBe(true);
+    expect(isDimmed(shrunkOnly, { ...folder, diff: diff('added') })).toBe(true);
+    expect(isDimmed(shrunkOnly, file({ diff: diff('unchanged') }))).toBe(true);
+    expect(isDimmed(shrunkOnly, file())).toBe(true);
+    expect(isDimmed(look('diff'), file())).toBe(false);
   });
 });
 

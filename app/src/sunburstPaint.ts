@@ -391,7 +391,7 @@ export function paintSunburst(
   ctx.font = `${Math.round(12 * dpr)}px ${UI_FONT}`;
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
-  const marks = diffColors ? markLevels(layout) : null;
+  const marks = diffColors ? markLevels(layout, look) : null;
   const colorOf = arcColors(look, colors.background);
   for (let i = 0; i < arcs.length; i += 1) {
     const a = arcs[i];
@@ -476,8 +476,10 @@ interface Marks {
   tones: (DiffTone | null)[];
 }
 
-function markLevels(layout: SunburstLayout): Marks | null {
-  const tones = layout.arcs.map((a) => diffTone(a.diff));
+function markLevels(layout: SunburstLayout, look: MapLook): Marks | null {
+  const tones = layout.arcs.map((a) =>
+    look.mode === 'diff' && isDimmed(look, a) ? null : diffTone(a.diff),
+  );
   if (!tones.some((t) => t !== null)) return null;
   return { levels: computeMarkLevels(layout.parentIndex, tones), tones };
 }

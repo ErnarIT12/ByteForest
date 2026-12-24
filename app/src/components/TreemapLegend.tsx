@@ -1,10 +1,18 @@
 import { formatBytes } from '../format';
 import { useLegendSizes, type LegendSizes } from '../hooks/useLegendSizes';
 import { useMapLook } from '../hooks/useMapLook';
+import { useTreemapColorMode } from '../hooks/useTreemapColorMode';
 import { AGE_UNKNOWN, type MapLook } from '../mapColors';
 import { toggleHighlight } from '../mapHighlight';
-import { CATEGORIES, ageColor, categoryColor } from '../metals';
+import { CATEGORIES, ageColor, categoryColor, diffColor } from '../metals';
+import { useAppStore } from '../store';
 import { strings } from '../strings';
+
+const DIFF_ITEMS = [
+  ['grown', strings.diffLegendGrown],
+  ['added', strings.diffLegendNew],
+  ['shrunk', strings.diffLegendShrunk],
+] as const;
 
 /**
  * Key of the colors in `look`, whose entries single out on the map what they stand for. Colors
@@ -34,6 +42,11 @@ export function ColorLegend({ look: { theme, palette, mode, only }, sizes, onTog
       {CATEGORIES.map((type) => row(type, strings.categoryNames[type], categoryColor(theme, type, 'file', palette)))}
     </ul>
   );
+  if (mode === 'diff') return (
+    <ul className="treemap-legend color-legend" aria-label={strings.diffLegendLabel}>
+      {DIFF_ITEMS.map(([tone, text]) => row(tone, text, diffColor(theme, tone, 'file', palette)))}
+    </ul>
+  );
   // Hardly any file has no date. The entry would often take a row of its own for nothing.
   const undated = sizes[AGE_UNKNOWN] > 0 || only.has(AGE_UNKNOWN);
   return (
@@ -55,14 +68,9 @@ export function TreemapLegend() {
 
 /** Key of the change marks of the map, shown while comparing with a snapshot. */
 export function DiffLegend() {
-  const items = [
-    ['grown', strings.diffLegendGrown],
-    ['added', strings.diffLegendNew],
-    ['shrunk', strings.diffLegendShrunk],
-  ] as const;
   return (
     <ul className="treemap-legend diff-legend" aria-label={strings.diffLegendLabel}>
-      {items.map(([tone, text]) => (
+      {DIFF_ITEMS.map(([tone, text]) => (
         <li key={tone}>
           <span className="legend-mark" data-tone={tone} aria-hidden="true" />
           {text}
@@ -70,4 +78,11 @@ export function DiffLegend() {
       ))}
     </ul>
   );
+}
+
+/** Shows the change-mark legend while comparing, except in Changes mode where ColorLegend replaces it. */
+export function ComparisonDiffLegend() {
+  const comparing = useAppStore((s) => s.baseline !== null);
+  const mode = useTreemapColorMode();
+  return comparing && mode !== 'diff' ? <DiffLegend /> : null;
 }
