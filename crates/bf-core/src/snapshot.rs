@@ -395,7 +395,11 @@ pub fn read_snapshot_with_limits<R: Read>(
     let mut builder: Option<TreeBuilder> = None;
     let header = visit_nodes(r, limits, |i, node| match builder.as_mut() {
         None => {
-            builder = Some(TreeBuilder::new(0, node.name));
+            let mut b = TreeBuilder::new(0, node.name);
+            if node.flags.contains(NodeFlags::INCOMPLETE) {
+                b.mark_incomplete(0);
+            }
+            builder = Some(b);
             Ok(())
         }
         Some(b) => {

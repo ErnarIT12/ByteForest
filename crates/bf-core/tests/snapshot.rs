@@ -194,6 +194,21 @@ fn a_snapshot_remembers_what_the_scan_did_not_see() {
 }
 
 #[test]
+fn a_snapshot_remembers_that_the_scanned_folder_itself_was_not_read_completely() {
+    let read_again = |incomplete: bool| {
+        let mut b = TreeBuilder::new(1, "root");
+        b.push(rec(2, 1, "whole", 0, true));
+        if incomplete {
+            b.mark_incomplete(1);
+        }
+        let tree = read_snapshot(encode(&b.finish()).as_slice()).unwrap().tree;
+        [0, 1].map(|id| tree.flags(NodeId(id)).contains(NodeFlags::INCOMPLETE))
+    };
+    assert_eq!(read_again(true), [true, false]);
+    assert_eq!(read_again(false), [false, false]);
+}
+
+#[test]
 fn removed_flag_never_reaches_the_snapshot() {
     let snap = read_snapshot(encode(&sample()).as_slice()).unwrap();
     assert!(
